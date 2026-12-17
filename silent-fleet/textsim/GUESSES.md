@@ -90,3 +90,12 @@ that the counter tests pass. Current results, 12 seeds each:
   Shades as ambushers. Task units now coordinate joint attacks; the AI side still doesn't use the jump to escape except when beaten.
 - A heavy cruiser can't scratch a battleship at all (its shells are under the threshold). That may be too absolute.
 - Results barely vary between seeds; most of the randomness is in shell scatter.
+
+## Bomber tuning (2026-12-17, Jared: "bombers need to be tougher... more ordnance?")
+- Finding: carrier-vs-battle-group battles were all draws because escort point defence shot down
+  every air torpedo (21 of 21 in a traced game). Bomber toughness alone changed nothing.
+- Change: bomber hp 30 -> 45, torpedoes per bomber 3 -> 4, air torpedo hp 3 -> 5 (data/classes.cfg).
+- Result (arena, 40 battles each way): carrier group beats an equal battle group ~77% (was all draws),
+  battle group loses ~40% of its points, carrier side loses 3-9%. A battleship with two AA cruisers
+  still survives (10/12). Torpedo hp 8+ with these bombers breaks that counter.
+- Carrier duels are still all draws (both air groups wipe each other out); separate fix.

@@ -1,0 +1,151 @@
+=== Carrier Duel in the Sellis Gap ===
+Two carrier groups hunt each other across the Sellis Gap. Scout, strike first, keep your CAP up.
+Your flagship is the carrier Wayfarer, escorted by AA cruiser Lantern and two destroyers.
+You command: Reach Assembly. Flagship: Wayfarer (CV).
+Type 'help' for orders, 'status' for your fleet, 'until' to run the clock to the next event.
+> org
+Fleet organization (orders to a name or number go to every ship under it):
+TF 1  Reach Assembly
+     1 carrier, 1 aa cruiser, 2 destroyers
+  TG 1.1  Alpha
+       1 carrier, 1 aa cruiser, 1 destroyer
+       duties: air defence aa1, anti-stealth dd1, strike cv1
+    TU 1.1.1  Beta
+         1 carrier, 1 aa cruiser
+         - cv1 Wayfarer, leader
+         - aa1 Lantern
+    TU 1.1.2  Gamma
+         1 destroyer
+         - dd1 Brisk, leader
+  TG 1.2  Delta
+       1 destroyer
+       duties: anti-stealth dd2
+    TU 1.2.1  Epsilon
+         1 destroyer
+         - dd2 Wren, leader
+> cover cv1
+cv1 air boss: aye, keeping fighters over ourselves. We'll rotate them as fuel runs down.
+> scout cv1 2 30
+cv1 air boss: aye, sending scouts toward 2.0,30.
+> until 60
+[00:12:24] vs1 lead: Bogeys! 1 flight, about 2 craft, bearing 005, 21 spans.
+[00:14:27] vs1 lead: Enemy encountered! K1 (capital-size contact), bearing 006, 30 spans.
+-- paused at 00:14:27 (something needs your attention)
+> contacts
+Desig  What                               From flagship            Quality    Last seen
+K1     K1 (capital-size contact)          bearing 006, 30 spans    contact    now
+A1     A1 (bogeys)                        bearing 006, 19 spans    contact    now
+> sel cv1
+Orders for Wayfarer:
+   1  Move
+   2  Attack
+   3  Air
+   4  Groups
+   5  Jump
+   0  close menu
+> 3
+Air - Wayfarer:
+   1  Keep air cover over a ship
+   2  Strike a contact
+   3  Scout an area
+   4  Recall all aircraft
+   0  back
+> 2
+Strike a contact - which contact?
+   1  K1 (capital-size contact), bearing 006, 30 spans
+   0  back
+> 1
+> strike cv1 K1
+cv1 air boss: aye, strike on K1. We'll pick the aircraft and escort and tell you when they're away.
+(Back at orders for Wayfarer. Pick another, or 0 to close.)
+> 0
+Menu closed.
+> attack aa1 K1
+aa1 (Lantern): "Our guns won't scratch her and the tubes are empty. Closing in would just get us killed." Not carried out.
+> resupply aa1
+Exec: "What are you talking about, Admiral? We don't have the ability to order resupply. There's no oiler or ammunition ship with this fleet. We fight with what's in the magazines."
+> until 60
+[00:15:45] vs1 lead: Enemy encountered! K2 (capital-size contact), bearing 004, 32 spans.
+[00:17:20] vs1 lead: Bogeys! 1 flight, about 8 craft, bearing 004, 32 spans.
+[00:19:20] vs1 lead: Bogeys! 1 flight, about 16 craft, bearing 003, 31 spans.
+-- paused at 00:19:20 (something needs your attention)
+> air
+Call   Type          Craft Mission    Target/guard             Fuel Where
+vs1    Scout             2 scout      to 2.0,30               281m bearing 004, 19 spans
+vi2    Interceptor       8 CAP        over cv1                 72m bearing 140, 0.5 spans
+vf3    Multirole fighter     8 CAP        over cv1                162m bearing 220, 0.5 spans
+vt4    Bomber            8 strike     K1 (capital-size conta  236m bearing 006, 2.9 spans, 3 torps each
+vf5    Multirole fighter    16 escort     escorting vt4           176m bearing 007, 2.8 spans
+> recall vt4
+Wayfarer air boss: "vt4 flies for us, sir. Tell us to recall, or go around us." Use 'recall cv1' or 'override vt4 recall'.
+> override vf3 cover cv1
+Signal sent past the carrier. Watch the feed for the answer.
+> screen Gamma cv1
+TU 1.1.2 (Gamma, 1 destroyer): aye, screening Wayfarer. Brisk has the lead.
+> until 60
+[00:19:20] Fleet ops: Admiral's direct order to vf3: disregard the carrier and cover Wayfarer. vf3 lead: "Wilco, Admiral." Wayfarer captain: "Understood, Admiral. Noted." (Wayfarer crew morale now 90%)
+[00:20:57] vs1 lead: Bogeys! 1 flight, about 8 craft, bearing 003, 32 spans.
+[00:21:36] vs1 lead: Enemy encountered! K3 (cruiser-size contact), bearing 003, 32 spans.
+-- paused at 00:21:36 (something needs your attention)
+> until 60
+[00:22:02] vs1 lead: New radar contact. K4 (destroyer-size contact), bearing 006, 30 spans.
+[00:22:19] vs1 lead: Bogeys! 1 flight, about 8 craft, bearing 004, 33 spans.
+[00:26:19] Air ops: We've lost vs1, all 2 craft.
+[00:27:20] Radar: We've lost K2 (carrier). Last known bearing 004, 32 spans.
+[00:27:20] Radar: We've lost K1 (battleship). Last known bearing 006, 29 spans.
+[00:27:20] Radar: We've lost K3 (cruiser-size contact). Last known bearing 003, 32 spans.
+[00:27:20] Radar: We've lost K4 (destroyer). Last known bearing 006, 30 spans.
+[00:32:41] Fleet ops: Scratch A1 (scouts)!
+[00:40:14] vt4 lead: Fighters on us! Close up and keep going.
+[00:41:55] vf5 lead: Tally ho! Engaging A3 (3 multirole fighters).
+[00:49:13] Radar: Reacquired K1 (battleship), bearing 006, 27 spans.
+[00:49:14] vt4 lead: On target, K1 (battleship) in sight soon. Beginning attack run.
+[00:52:56] Radar: Reacquired K4 (destroyer), bearing 006, 27 spans.
+[00:53:35] vt4 lead: Torpedoes away, 24 fish on K1 (battleship)! Heading home.
+[00:55:07] vt4 lead: 3 torpedo hits on K1 (battleship)!
+[00:55:07] vt4 lead: K1 (battleship)'s shields are down!
+[00:55:08] vt4 lead: Torpedo hit on K1 (battleship)!
+[00:55:10] vt4 lead: 2 torpedo hits on K1 (battleship)!
+[00:55:12] vt4 lead: 8 torpedo hits on K1 (battleship)!
+[00:55:12] Fleet ops: K1 (battleship) is breaking up. Good kill!
+-- paused at 00:55:12 (something needs your attention)
+> until 60
+[00:55:15] Wayfarer (CV): Strike target is gone. Keeping air cover up over the group.
+[00:55:19] Radar: K4 (destroyer) is missing from radar. Last seen bearing 006, 27 spans.
+[01:02:35] vi2 lead: Tally ho! Engaging A3 (2 multirole fighters).
+[01:02:36] vf3 lead: Tally ho! Engaging A3 (2 multirole fighters).
+[01:04:02] Air ops: We've lost vi2, all 8 craft.
+[01:04:04] Fleet ops: A2 (bombers) destroyed!
+[01:04:09] Fleet ops: A3 (multirole fighters) is breaking up. Good kill!
+[01:30:00] Sensors: Jump exit burst, bearing 038, 18 spans! Light mass came through.
+-- paused at 01:30:00 (something needs your attention)
+> status
+Battle clock 01:30:00
+Call   Name               Cls   Hull  Shld   km/h  Hdg    Pos(spans) Order          Notes
+cv1    Wayfarer           CV    100%  100%    0.0    0    0.0,   0.0 holding        all stop, 60 salvos, aboard: multirole 4, air torps 24, TU 1.1.1 Beta lead, regular crew, FLAG
+aa1    Lantern            CLAA  100%  100%    0.0    0   -0.2,   0.1 follow cv1     cruise, 150 salvos, TU 1.1.1 Beta, regular crew
+dd1    Brisk              DD    100%  100%    0.0    0    0.2,   0.5 follow cv1     cruise, 150 salvos, 8 torps, TU 1.1.2 Gamma lead, regular crew
+dd2    Wren               DD    100%  100%    0.0    0   -0.4,   0.4 follow cv1     cruise, 150 salvos, 8 torps, TU 1.2.1 Epsilon lead, regular crew
+> org
+Fleet organization (orders to a name or number go to every ship under it):
+TF 1  Reach Assembly
+     1 carrier, 1 aa cruiser, 2 destroyers
+  TG 1.1  Alpha
+       1 carrier, 1 aa cruiser, 1 destroyer
+       duties: air defence aa1, anti-stealth dd1, strike cv1
+    TU 1.1.1  Beta
+         1 carrier, 1 aa cruiser
+         - cv1 Wayfarer, leader
+         - aa1 Lantern
+    TU 1.1.2  Gamma  [screening cv1]
+         1 destroyer
+         - dd1 Brisk, leader
+  TG 1.2  Delta
+       1 destroyer
+       duties: anti-stealth dd2
+    TU 1.2.1  Epsilon
+         1 destroyer
+         - dd2 Wren, leader
+=== After-action report at 01:30:00 ===
+Reach Assembly         ships lost 0 (0 pts of 510), jumped out 0, craft lost 22
+Hearth Directorate     ships lost 1 (240 pts of 820), jumped out 0, craft lost 26

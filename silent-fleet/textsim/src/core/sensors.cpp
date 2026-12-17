@@ -1,0 +1,160 @@
+// Detection: radar, passive hearing of cloaked ships, pings, and the contact ladder
+// (blip -> contact -> identified). Each side only ever acts on its own contact table.
+#include "sf/world.hpp"
+#include <algorithm>
+#include <set>
+
+namespace sf {
+
+double World::noiseFactor(const Ship& s) const {
+    double n = 1.0;
+    if (s.speed > s.cls->quiet_kmh + 1) n = 2.5;
+    if (t_ - s.lastFiredT < 60 || t_ - s.lastLaunchT < 60) n = std::max(n, 4.0);
+    if (s.pingLoudUntil > t_) n = std::max(n, 6.0);
+    if (s.jumping) n = std::max(n, 10.0);
+    return n;
+}
+
+double World::sigFactor(const Ship& s) const {
+    double f = s.cls->signature;
+    if (t_ < s.baysOpenUntil) f *= 1.3;
+    if (s.jumping) f *= 3;
+    if (s.speed > s.cls->cruise_kmh + 1) f *= 1.1;
+    return f;
+}
+
+void World::see(int side, int obj, ObjKind kind, ContactLevel lvl, Vec2 pos, Vec2 vel, std::vector<int>& fresh) {
+    auto& sd = sides[side];
+    auto it = sd.contacts.find(obj);
+    if (it == sd.contacts.end()) {
+        Contact c; c.obj = obj; c.kind = kind; c.firstSeen = t_;
+        if (kind == ObjKind::Ship) c.desig = "K" + std::to_string(sd.nextDesig++);
+        else if (kind == ObjKind::Air) c.desig = "A" + std::to_string(sd.nextAirDesig++);
+        else c.desig = "T";
+        it = sd.contacts.emplace(obj, c).first;
+        fresh.push_back(obj);
+    } else if (it->second.gone) {
+        return;
+    } else if (it->second.lost) {
+        it->second.lost = false;
+        if (kind == ObjKind::Ship) ev(side, 2, Ev::ContactReacquired, -1, obj);
+    }
+    Contact& c = it->second;
+    if (lvl > c.level || t_ - c.lastSeen > 0.5) c.level = lvl; else c.level = std::max(c.level, lvl);
+    if (c.level > c.best) {
+        bool ident = c.level == ContactLevel::Identified && c.best < ContactLevel::Identified;
+        c.best = c.level;
+        if (ident && kind == ObjKind::Ship && c.firstSeen < t_) ev(side, 1, Ev::ContactIdentified, -1, obj);
+    }
+    c.lastSeen = t_;
+    if (lvl == ContactLevel::Blip) { c.estPos = pos + Vec2(rng_.normal() * 3, rng_.normal() * 3); c.estVel = {}; }
+    else { c.estPos = pos; c.estVel = vel; }
+}
+
+void World::doSensors() {
+    for (size_t si = 0; si < sides.size(); ++si) {
+        int S = int(si);
+        auto& sd = sides[si];
+        std::vector<int> freshShips, freshAir, freshTorps, dummy;
+        std::set<int> seen;
+        auto mark = [&](int obj, ObjKind k, ContactLevel l, Vec2 p, Vec2 v) {
+            std::vector<int>& fr = k == ObjKind::Ship ? freshShips : k == ObjKind::Air ? freshAir : freshTorps;
+            see(S, obj, k, l, p, v, fr); seen.insert(obj);
+        };
+        // --- enemy ships
+        for (auto& e : ships) {
+            if (!e.alive() || e.side == S) continue;
+            ContactLevel best = ContactLevel::None;
+            double sig = sigFactor(e), noise = noiseFactor(e);
+            for (auto& o : ships) {
+                if (!o.alive() || o.side != S) continue;
+                double sens = (o.comp[size_t(Comp::Sensors)] == CompState::Ok ? 1.0 : o.comp[size_t(Comp::Sensors)] == CompState::Damaged ? 0.5 : 0.2) * db_.tuning.sk(db_.tuning.sensors, o.skill);
+                double d = dist(o.pos, e.pos);
+                if (!e.cloaked) {
+                    double r = o.cls->radar_surface_km * sens * sig;
+                    if (d <= r * 0.6) best = std::max(best, ContactLevel::Identified);
+                    else if (d <= r) best = std::max(best, ContactLevel::Contact);
+                } else {
+                    double h = o.cls->hearing_km * sens * noise;
+                    if (d <= h * 0.5) best = std::max(best, ContactLevel::Identified);
+                    else if (d <= h) best = std::max(best, ContactLevel::Contact);
+                    else if (noise > 1.0 && d <= o.cls->radar_surface_km * sens * 0.04 * noise) best = std::max(best, ContactLevel::Blip);
+                }
+                if (e.pingLoudUntil > t_ && d <= e.cls->ping_km * 4) best = std::max(best, ContactLevel::Contact);
+            }
+            for (auto& q : squads) {
+                if (!q.alive() || q.side != S) continue;
+                double d = dist(q.pos, e.pos);
+                double r = q.cls->sensor_km * (e.cloaked ? 0.1 : e.cls->signature);
+                if (d <= r * 0.5) best = std::max(best, ContactLevel::Identified);
+                else if (d <= r) best = std::max(best, ContactLevel::Contact);
+            }
+            if (sd.pingRevealUntil > t_ && dist(sd.pingPos, e.pos) <= sd.pingRadius) best = ContactLevel::Identified;
+            if (best != ContactLevel::None) mark(e.id, ObjKind::Ship, best, e.pos, objVel(e.id));
+        }
+        // --- enemy squadrons
+        for (auto& q : squads) {
+            if (!q.alive() || q.side == S) continue;
+            ContactLevel best = ContactLevel::None;
+            double sigScale = std::sqrt(std::max(0.01, q.cls->signature / 0.1));
+            for (auto& o : ships) {
+                if (!o.alive() || o.side != S) continue;
+                double sens = (o.comp[size_t(Comp::Sensors)] == CompState::Ok ? 1.0 : 0.5) * db_.tuning.sk(db_.tuning.sensors, o.skill);
+                double d = dist(o.pos, q.pos), r = o.cls->radar_air_km * sens * sigScale;
+                if (d <= r * 0.4) best = std::max(best, ContactLevel::Identified);
+                else if (d <= r) best = std::max(best, ContactLevel::Contact);
+            }
+            for (auto& f : squads) {
+                if (!f.alive() || f.side != S) continue;
+                double d = dist(f.pos, q.pos), r = f.cls->sensor_km * sigScale;
+                if (d <= r * 0.5) best = std::max(best, ContactLevel::Identified);
+                else if (d <= r) best = std::max(best, ContactLevel::Contact);
+            }
+            if (best != ContactLevel::None) mark(q.id, ObjKind::Air, best, q.pos, objVel(q.id));
+        }
+        // --- enemy torpedoes (small, fast, only seen fairly close)
+        for (auto& t : torps) {
+            if (!t.alive || t.side == S) continue;
+            bool det = false;
+            for (auto& o : ships) if (o.alive() && o.side == S && dist(o.pos, t.pos) <= std::min(o.cls->radar_air_km, 30.0) * 0.5) det = true;
+            for (auto& f : squads) if (f.alive() && f.side == S && dist(f.pos, t.pos) <= f.cls->sensor_km * 0.5) det = true;
+            if (det) mark(t.id, ObjKind::Torp, ContactLevel::Contact, t.pos, objVel(t.id));
+        }
+        // --- contacts not seen this step
+        for (auto& [id, c] : sd.contacts) {
+            if (seen.count(id) || c.gone) continue;
+            c.level = ContactLevel::None;
+            if (!c.lost && t_ - c.lastSeen > 60) {
+                c.lost = true;
+                if (c.kind == ObjKind::Ship) ev(S, 2, Ev::ContactLost, -1, id);
+                else if (c.kind == ObjKind::Air) ev(S, 0, Ev::ContactLost, -1, id);
+            }
+            if (c.kind == ObjKind::Air && !objAlive(id)) c.gone = true;
+        }
+        // --- reports on fresh contacts, grouped into forces
+        auto nearestOwn = [&](Vec2 p) {
+            int best = -1; double bd = 1e18;
+            for (auto& o : ships) if (o.alive() && o.side == S) { double d = dist(o.pos, p); if (d < bd) { bd = d; best = o.id; } }
+            for (auto& f : squads) if (f.alive() && f.side == S) { double d = dist(f.pos, p) * 1.5; if (d < bd) { bd = d; best = f.id; } }
+            return best;
+        };
+        if (!freshShips.empty()) {
+            Vec2 c{0, 0}; for (int id : freshShips) c += sd.contacts[id].estPos; c = c * (1.0 / freshShips.size());
+            Event e; e.side = S; e.prio = 3; e.kind = freshShips.size() > 1 ? Ev::NewForce : Ev::NewContact;
+            e.subject = freshShips.front(); e.count = int(freshShips.size()); e.pos = c; e.actor = nearestOwn(c); emit(e);
+        }
+        if (!freshAir.empty()) {
+            int craft = 0; Vec2 c{0, 0};
+            for (int id : freshAir) { if (auto q = squad(id)) craft += q->count; c += sd.contacts[id].estPos; }
+            c = c * (1.0 / freshAir.size());
+            Event e; e.side = S; e.prio = craft >= 12 ? 3 : 2; e.kind = Ev::NewContact; e.subject = freshAir.front();
+            e.count = int(freshAir.size()); e.value = craft; e.pos = c; e.actor = nearestOwn(c); e.text = "air"; emit(e);
+        }
+        if (!freshTorps.empty()) {
+            Vec2 c{0, 0}; for (int id : freshTorps) c += sd.contacts[id].estPos; c = c * (1.0 / freshTorps.size());
+            Event e; e.side = S; e.prio = t_ - sd.lastTorpWarnT < 30 ? 1 : 3; e.kind = Ev::TorpsInbound; sd.lastTorpWarnT = t_; e.count = int(freshTorps.size()); e.pos = c; e.actor = nearestOwn(c); emit(e);
+        }
+    }
+}
+
+} // namespace sf

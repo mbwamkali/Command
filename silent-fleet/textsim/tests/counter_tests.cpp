@@ -1,0 +1,238 @@
+// Scripted battles that check the intended counters still hold after any tuning change.
+// Each case runs many seeds with AI on both sides and checks how often the expected side wins.
+#include "console.hpp"
+#include "sf/ai.hpp"
+#include "sf/battle.hpp"
+#include "sf/world.hpp"
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
+#include <memory>
+#include <string>
+#include <vector>
+
+using namespace sf;
+
+struct ShipSpec { int side; const char* cls; const char* cs; double xkm, ykm, hdg; };
+
+struct Outcome { std::vector<const Ship*> ships; World* w; };
+
+static std::unique_ptr<World> makeWorld(const ClassDB& db, uint64_t seed, const std::vector<ShipSpec>& specs, Vec2 search0, Vec2 search1) {
+    auto w = std::make_unique<World>(db);
+    w->sides.resize(2);
+    w->sides[0].name = "Blue"; w->sides[0].ai = true; w->sides[0].searchDir = search0;
+    w->sides[1].name = "Red"; w->sides[1].ai = true; w->sides[1].searchDir = search1;
+    w->seed = seed;
+    std::string err;
+    Rng jit(seed * 31 + 7); // jitter start positions so seeds give different battles
+    for (auto& s : specs) if (w->addShip(s.side, s.cls, s.cs, s.cs, Vec2(s.xkm + jit.normal() * 3, s.ykm + jit.normal() * 3), s.hdg + jit.normal() * 10, 0.5, err) < 0) { std::printf("setup error: %s\n", err.c_str()); std::exit(2); }
+    w->start();
+    return w;
+}
+
+static unsigned redFeatures = 0;   // doctrine switches for the red side in a case
+static void runBattle(World& w, double hours) {
+    AIController a0(0), a1(1); a0.setLevel(2); a1.setLevel(2); if (redFeatures) a1.features = redFeatures;   // the counters are checked against the current doctrine
+    while (!w.result().over && w.time() < hours * 3600) {
+        a0.update(w); a1.update(w); w.step(); w.drainEvents();
+    }
+}
+
+static int failures = 0;
+static bool verbose = false;
+static void diag(World& w, const char* label) {
+    if (!verbose) return;
+    std::printf("  [%s] t=%.0fmin", label, w.time() / 60);
+    for (auto& s : w.ships) std::printf(" %s:%s hull%.0f%% sh%.0f", s.callsign.c_str(), s.status == Status::Sunk ? "SUNK" : s.status == Status::Jumped ? "JUMPED" : "ok", 100 * s.hull / s.cls->hull, s.shield);
+    int sent = 0, lost = 0; for (auto& q : w.squads) { sent += q.launched; lost += q.launched - q.count; }
+    std::printf(" craft lost %d/%d torps left %zu\n", lost, sent, w.torps.size());
+}
+static void check(const char* name, int passes, int runs, double need) {
+    bool ok = passes >= need * runs;
+    std::printf("%-58s %2d/%2d  (need %.0f%%)  %s\n", name, passes, runs, need * 100, ok ? "PASS" : "FAIL");
+    if (!ok) ++failures;
+}
+
+static const Ship* find(World& w, const char* cs) { return w.shipByCallsign(cs); }
+static bool crippled(const Ship* s) { return s->status == Status::Sunk || s->hull < 0.5 * s->cls->hull; }
+
+int main(int argc, char** argv) {
+    std::string dir = argc > 1 ? argv[1] : "data";
+    ClassDB db; std::string err;
+    if (!db.load(dir + "/classes.cfg", err)) { std::printf("%s\n", err.c_str()); return 2; }
+    const int N = 12;
+    verbose = argc > 2;
+
+    { // 1. An unescorted battleship loses to a carrier.
+        int pass = 0;
+        for (int i = 0; i < N; ++i) {
+            auto w = makeWorld(db, 100 + i, {{0, "battleship", "bb", 0, 0, 90}, {1, "carrier", "cv", 220, 30, 270}, {1, "destroyer_escort", "de", 223, 33, 270}}, {1, 0}, {-1, 0});
+            runBattle(*w, 6); diag(*w, "case");
+            if (crippled(find(*w, "bb")) && !crippled(find(*w, "cv"))) ++pass;
+        }
+        check("Lone battleship is crippled or sunk by a carrier", pass, N, 0.7);
+    }
+    { // 2. Two AA cruisers turn a carrier strike into a slaughter.
+        int pass = 0, bombersLost = 0, bombersSent = 0;
+        for (int i = 0; i < N; ++i) {
+            auto w = makeWorld(db, 200 + i, {{0, "battleship", "bb", 0, 0, 90}, {0, "aa_cruiser", "aa1", 2, 2, 90}, {0, "aa_cruiser", "aa2", 2, -2, 90},
+                                            {1, "carrier", "cv", 220, 30, 270}, {1, "destroyer_escort", "de", 223, 33, 270}}, {1, 0}, {-1, 0});
+            runBattle(*w, 3); diag(*w, "case");
+            for (auto& q : w->squads) if (q.side == 1 && q.cls->key == "bomber") { bombersSent += q.launched; bombersLost += q.launched - q.count; }
+            if (!crippled(find(*w, "bb"))) ++pass;
+        }
+        check("Battleship with two AA cruisers survives the carrier's strikes", pass, N, 0.7);
+        std::printf("    (bombers lost %d of %d sorties)\n", bombersLost, bombersSent);
+    }
+    { // 3. A carrier caught inside battleship gun range dies.
+        int pass = 0;
+        for (int i = 0; i < N; ++i) {
+            auto w = makeWorld(db, 300 + i, {{0, "battleship", "bb", 0, 0, 90}, {1, "carrier", "cv", 18, 2, 90}}, {1, 0}, {1, 0});
+            runBattle(*w, 1); diag(*w, "case");
+            if (crippled(find(*w, "cv"))) ++pass;
+        }
+        check("Carrier inside battleship gun range is crippled or sunk", pass, N, 0.7);
+    }
+    { // 4. Battleship beats a heavy cruiser toe to toe.
+        int pass = 0;
+        for (int i = 0; i < N; ++i) {
+            auto w = makeWorld(db, 400 + i, {{0, "battleship", "bb", 0, 0, 90}, {1, "heavy_cruiser", "ca", 60, 0, 270}}, {1, 0}, {-1, 0});
+            runBattle(*w, 3); diag(*w, "case");
+            if (crippled(find(*w, "ca")) && !crippled(find(*w, "bb"))) ++pass;
+        }
+        check("Battleship beats a heavy cruiser in a gun duel", pass, N, 0.7);
+    }
+    { // 5. A Shade carrier-killer ambushes a lone battleship.
+        int pass = 0;
+        for (int i = 0; i < N; ++i) {
+            auto w = makeWorld(db, 500 + i, {{0, "battleship", "bb", 0, 0, 90}, {1, "shade_killer", "sk", 70, 10, 270}}, {1, 0}, {-1, 0});
+            redFeatures = std::getenv("SHADE_FEAT") ? unsigned(std::atoi(std::getenv("SHADE_FEAT"))) : 0;
+            runBattle(*w, 4); diag(*w, "case");
+            redFeatures = 0;
+            const Ship* bb = find(*w, "bb");
+            if (bb->status == Status::Sunk || bb->hull < 0.75 * bb->cls->hull) ++pass;
+        }
+        check("Shade carrier-killer badly hurts a lone battleship", pass, N, 0.6);
+    }
+    { // 6. Destroyers and a frigate protect the battleship from the Shade.
+        int pass = 0;
+        for (int i = 0; i < N; ++i) {
+            auto w = makeWorld(db, 600 + i, {{0, "battleship", "bb", 0, 0, 90}, {0, "destroyer", "dd1", 5, 4, 90}, {0, "destroyer", "dd2", 5, -4, 90},
+                                            {0, "frigate", "ff", 8, 0, 90}, {1, "shade_killer", "sk", 70, 10, 270}}, {1, 0}, {-1, 0});
+            runBattle(*w, 4); diag(*w, "case");
+            const Ship* bb = find(*w, "bb"); const Ship* sk = find(*w, "sk");
+            if (bb->hull >= 0.75 * bb->cls->hull || crippled(sk)) ++pass;
+        }
+        check("Destroyer and frigate screen protects battleship from Shade", pass, N, 0.6);
+    }
+    { // 7. Same seed, same battle.
+        auto sig = [&](uint64_t seed) {
+            auto w = makeWorld(db, seed, {{0, "battleship", "bb", 0, 0, 90}, {0, "aa_cruiser", "aa1", 2, 2, 90}, {1, "carrier", "cv", 220, 30, 270}, {1, "shade_killer", "sk", 70, 10, 270}}, {1, 0}, {-1, 0});
+            runBattle(*w, 2); diag(*w, "case");
+            double h = w->time(); for (auto& s : w->ships) h = h * 1.000001 + s.hull + s.pos.x * 7 + s.pos.y * 13;
+            return h;
+        };
+        check("Deterministic replay (same seed gives the same battle)", sig(42) == sig(42) ? 1 : 0, 1, 1.0);
+    }
+    { // 8. Replaying the recorded order log (AI switched off) rebuilds the same battle.
+        auto specs = std::vector<ShipSpec>{{0, "battleship", "bb", 0, 0, 90}, {0, "aa_cruiser", "aa1", 2, 2, 90}, {0, "destroyer", "dd", 4, -3, 90},
+                                           {1, "carrier", "cv", 220, 30, 270}, {1, "shade_killer", "sk", 70, 10, 270}};
+        auto hash = [](World& w) { double h = w.time(); for (auto& s : w.ships) h = h * 1.000001 + s.hull + s.shield + s.pos.x * 7 + s.pos.y * 13; return h; };
+        auto a = makeWorld(db, 77, specs, {1, 0}, {-1, 0});
+        { Battle b(*a, 0); a->sides[0].ai = true; while (a->time() < 3 * 3600 && !a->result().over) b.tick(); }
+        auto r = makeWorld(db, 77, specs, {1, 0}, {-1, 0});
+        { Battle b(*r, 0); b.startReplay(a->orderLog); while (r->time() < a->time()) b.tick(); }
+        check("Replay of the order log rebuilds the same battle", hash(*a) == hash(*r) ? 1 : 0, 1, 1.0);
+        if (verbose) std::printf("    (%zu orders replayed)\n", a->orderLog.size());
+    }
+    { // 9. Automatic organization follows naval task organization with dotted numbers.
+        auto w = makeWorld(db, 900, {{0, "battleship", "bb", 0, 0, 90}, {0, "aa_cruiser", "aa1", 2, 2, 90}, {0, "heavy_cruiser", "ca", 2, -2, 90},
+                                     {0, "destroyer", "dd", 4, -3, 90}, {1, "carrier", "cv", 220, 30, 270}}, {1, 0}, {-1, 0});
+        int units = 0, tgs = 0, forces = 0; bool numbered = true;
+        for (auto& g : w->groups) if (g.side == 0 && g.alive) {
+            if (g.level == GroupLevel::Force) { ++forces; numbered &= g.number == "1"; }
+            if (g.level == GroupLevel::Group) { ++tgs; numbered &= g.number.rfind("1.", 0) == 0; }
+            if (g.level == GroupLevel::Unit) { ++units; numbered &= std::count(g.number.begin(), g.number.end(), '.') == 2; }
+        }
+        bool everyShipPlaced = true; for (auto& s : w->ships) if (s.side == 0 && s.unit < 0) everyShipPlaced = false;
+        const Group* bbUnit = w->group(find(*w, "bb")->unit); const Group* aaUnit = w->group(find(*w, "aa1")->unit);
+        bool aaWithCapital = bbUnit && aaUnit && bbUnit == aaUnit;   // air defence sails with the capital ship
+        if (verbose) std::printf("    force %d, groups %d, units %d\n", forces, tgs, units);
+        check("Automatic task organization (TF > TG > TU, numbered, AA with capital)", forces == 1 && tgs >= 1 && units >= 2 && numbered && everyShipPlaced && aaWithCapital ? 1 : 0, 1, 1.0);
+    }
+    { // 10. One joint order to a unit beats the same ships ordered one by one (frigate and two destroyers vs a heavy cruiser).
+        auto specs = std::vector<ShipSpec>{{0, "frigate", "ff", 0, 0, 90}, {0, "destroyer", "dd1", 1, 2, 90}, {0, "destroyer", "dd2", 1, -2, 90},
+                                           {1, "heavy_cruiser", "ca", 60, 0, 270}};
+        auto fight = [&](uint64_t seed, bool joint, double& dealt, int& lost) {
+            auto w = makeWorld(db, seed, specs, {1, 0}, {-1, 0});
+            w->sides[0].ai = false;
+            Battle b(*w, 0);
+            int target = -1; bool ordered = false; double lastOrder = -1e9;
+            while (!w->result().over && w->time() < 2 * 3600) {
+                if (target < 0) for (auto& [id, c] : w->sides[0].contacts) if (c.kind == ObjKind::Ship && !c.gone) target = id;
+                if (target >= 0 && joint && !ordered) {
+                    std::vector<int> ids; for (auto& s : w->ships) if (s.side == 0 && s.alive()) ids.push_back(s.id);
+                    w->groupForm(0, ids); w->orderGroup(w->ship(ids[0])->unit, GroupOrder{GroupOrder::Attack, {}, target, 0}); ordered = true;
+                }
+                if (target >= 0 && !joint && w->time() - lastOrder > 300) {   // each ship told to attack, nothing more
+                    for (auto& s : w->ships) if (s.side == 0 && s.alive()) { w->orderAttack(s.id, target); b.crews().manualOrder(s.id, w->time()); }
+                    lastOrder = w->time();
+                }
+                b.tick();
+            }
+            const Ship* ca = find(*w, "ca");
+            dealt = 1 - ca->hull / ca->cls->hull + (ca->status == Status::Sunk ? 1 : 0);
+            lost = 0; for (auto& s : w->ships) if (s.side == 0 && s.status == Status::Sunk) ++lost;
+        };
+        int better = 0; double dj = 0, ds = 0; int lj = 0, ls = 0;
+        for (int i = 0; i < N; ++i) {
+            double a, c; int la, lc;
+            fight(1000 + i, true, a, la); fight(1000 + i, false, c, lc);
+            dj += a; ds += c; lj += la; ls += lc;
+            if (a - la * 0.5 >= c - lc * 0.5) ++better;
+        }
+        if (verbose) std::printf("    joint: damage %.2f, ships lost %d | one by one: damage %.2f, ships lost %d\n", dj / N, lj, ds / N, ls);
+        check("Joint unit attack does at least as well as ships one by one", better, N, 0.6);
+    }
+    { // 11. Crews push back: a ship told to sit still under fire weaves instead; a hopeless attack is refused.
+        auto w = makeWorld(db, 1100, {{0, "aa_cruiser", "aa", 0, 0, 90}, {0, "destroyer", "dd", 2, 0, 90}, {1, "battleship", "bb", 15, 0, 270}}, {1, 0}, {-1, 0});
+        w->sides[0].ai = false;
+        Battle b(*w, 0);
+        while (w->time() < 3600 && find(*w, "aa")->lastHitT <= 0 && find(*w, "dd")->lastHitT <= 0) b.tick();
+        const Ship* hit = find(*w, "aa")->lastHitT > 0 ? find(*w, "aa") : find(*w, "dd");
+        bool stopAdapted = w->assess(hit->id, OrderKind::Stop, -1).verdict == Verdict::Adapted;
+        int bb = find(*w, "bb")->id;
+        bool refused = w->assess(find(*w, "aa")->id, OrderKind::Attack, bb).verdict == Verdict::Refused;
+        // and the crew AI itself gets a stopped ship moving again once it is under fire
+        w->orderStop(hit->id); b.crews().manualOrder(hit->id, w->time());
+        for (int k = 0; k < 120; ++k) b.tick();
+        bool moving = hit->alive() == false || hit->speed > 1;
+        if (verbose) std::printf("    stop adapted %d, AA cruiser attack on battleship refused %d, stopped ship moving again %d\n", stopAdapted, refused, moving);
+        check("Crews adapt or refuse bad orders", stopAdapted && refused && moving ? 1 : 0, 1, 1.0);
+    }
+    { // 12. Replay with group orders, carrier jobs and an admiral override rebuilds the same battle.
+        auto specs = std::vector<ShipSpec>{{0, "carrier", "cv", 0, 0, 90}, {0, "aa_cruiser", "aa1", 2, 2, 90}, {0, "destroyer", "dd", 4, -3, 90},
+                                           {1, "battleship", "bb", 220, 30, 270}, {1, "destroyer", "dd2", 222, 28, 270}};
+        auto hash = [](World& w) { double h = w.time(); for (auto& s : w.ships) h = h * 1.000001 + s.hull + s.shield + s.pos.x * 7 + s.pos.y * 13; for (auto& q : w.squads) h += q.count * 3 + q.pos.x; return h; };
+        auto a = makeWorld(db, 1200, specs, {1, 0}, {-1, 0});
+        int overrides = 0, groupOrders = 0;
+        {
+            Battle b(*a, 0); a->sides[0].ai = false;
+            a->orderAirTask(find(*a, "cv")->id, AirTask::Scout, -1, Vec2(220, 30));
+            bool struck = false, overrode = false;
+            while (a->time() < 3 * 3600 && !a->result().over) {
+                int t = -1; for (auto& [id, c] : a->sides[0].contacts) if (c.kind == ObjKind::Ship && !c.gone) t = id;
+                if (t >= 0 && !struck) { a->orderAirTask(find(*a, "cv")->id, AirTask::Strike, t, {}); a->orderGroup(find(*a, "dd")->unit, GroupOrder{GroupOrder::Screen, {}, find(*a, "cv")->id, 0}); struck = true; ++groupOrders; }
+                if (struck && !overrode) for (auto& q : a->squads) if (q.side == 0 && q.alive() && q.mission == Mission::CAP) { bool ob; a->orderOverride(q.id, AirTask::Recall, -1, ob); overrode = true; ++overrides; break; }
+                b.tick();
+            }
+        }
+        auto r = makeWorld(db, 1200, specs, {1, 0}, {-1, 0});
+        { Battle b(*r, 0); b.startReplay(a->orderLog); while (r->time() < a->time()) b.tick(); }
+        if (verbose) std::printf("    %zu orders, %d group orders, %d overrides\n", a->orderLog.size(), groupOrders, overrides);
+        check("Replay with group orders, carrier jobs and override matches", hash(*a) == hash(*r) && overrides == 1 && groupOrders == 1 ? 1 : 0, 1, 1.0);
+    }
+    std::printf(failures ? "\n%d check(s) failed\n" : "\nall checks passed\n", failures);
+    return failures ? 1 : 0;
+}

@@ -1,0 +1,7 @@
+skill_weight 0.75 (data/tuning.cfg). Mirror matchups only, row grade vs column grade: row's win rate. 40 battles x 4 matchups per cell.
+              green  trained  regular  veteran    elite
+green           57%      36%      26%      22%      14%
+trained         66%      56%      42%      24%      19%
+regular         76%      61%      50%      40%      27%
+veteran         80%      75%      60%      47%      39%
+elite           87%      81%      77%      69%      51%

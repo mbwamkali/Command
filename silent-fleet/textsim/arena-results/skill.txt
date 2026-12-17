@@ -1,0 +1,11 @@
+skill_weight 0.75 (data/tuning.cfg)
+Side A crew skill swept, side B fixed at 0.50. 30 battles per cell (sides swapped half the time).
+Each cell: A's win rate (draws count half) / A's points lost / B's points lost
+
+                                       A=0.20             A=0.35             A=0.50             A=0.65             A=0.80             A=0.95          
+Battle line (BB, AA, 2 DD each)        17%  87%/ 17%     13%  91%/ 24%     33%  81%/ 56%     43%  73%/ 62%     70%  33%/ 79%     87%  16%/ 92%  
+Carrier duel (CV, AA, 2 DD each)       50%   0%/  0%     50%   0%/  0%     50%   0%/  0%     50%   0%/  0%     52%   0%/  2%     52%   0%/  2%  
+Cruiser action (2 CA, DD each)         13%  93%/ 49%     43%  78%/ 70%     57%  73%/ 78%     57%  71%/ 77%     77%  66%/ 86%     90%  51%/ 95%  
+Destroyer action (3 DD, FF each)       27%  87%/ 57%     30%  85%/ 61%     60%  67%/ 78%     70%  60%/ 86%     80%  54%/ 88%     93%  38%/ 96%  
+Carrier group vs battle group          50%   0%/  0%     50%   0%/  0%     50%   0%/  0%     50%   0%/  0%     50%   0%/  0%     50%   0%/  0%  
+Shade raid vs screened battleship       0% 100%/  0%      0% 100%/  0%      0% 100%/  0%      0% 100%/  0%      0% 100%/  0%      0% 100%/  0%  

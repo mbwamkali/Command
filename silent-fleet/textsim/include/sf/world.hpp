@@ -1,0 +1,357 @@
+// The battle simulation core. No input/output here: the frontend (text console now,
+// a renderer or Unreal later) issues orders through World's order API, calls step(),
+// and reads world state plus the structured event stream.
+#pragma once
+#include "sf/data.hpp"
+#include "sf/math.hpp"
+#include <array>
+#include <deque>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace sf {
+
+enum class SpeedSet { Stop, Quiet, Cruise, Flank };
+enum class FireMode { Free, Return, Hold };
+enum class AmmoPick { Auto, AP, HE };
+enum class DmgType { Beam, HE, AP, Torp };
+enum class Comp { Engines, Sensors, Guns, ShieldGen, Bays, Count };
+enum class CompState { Ok, Damaged, Destroyed };
+enum class Status { Active, Sunk, Jumped, Landed, Lost };
+const char* compName(Comp c);
+const char* speedName(SpeedSet s);
+
+struct ShipOrder {
+    enum Kind { None, Move, Follow, Attack, Retreat } kind = None;
+    Vec2 dest;
+    int target = -1;      // object id: leader (Follow) or enemy (Attack)
+    double param = 3;     // follow distance km
+};
+
+struct LaunchReq {
+    std::string craft; int count = 0;
+    int mission = 0; int target = -1; Vec2 point; int guard = -1;
+    double readyAt = 0; int groupTag = 0;
+};
+
+struct Ship {
+    int id = -1, side = 0;
+    const ShipClass* cls = nullptr;
+    std::string callsign, name;
+    Status status = Status::Active;
+    double skill = 0.5;
+    double morale = 1.0;          // falls when an admiral goes around this captain, or under heavy losses
+    int unit = -1;                // task unit (Group id) this ship belongs to
+    int role = 0;                 // Role (see below) set by the player inside a unit; 0 = captain's choice
+    int roleTarget = -1;          // for Cover: the ship to protect
+    // carrier tasking: the job the admiral gave this carrier (the carrier picks what to launch)
+    int airTask = 0; int airTaskTarget = -1; Vec2 airTaskPoint; double airTaskSetT = -1e9;
+    Vec2 pos; double heading = 0, speed = 0; // km/h
+    Vec2 prevPos; double prevHeading = 0;   // state one step ago, so a view can interpolate between steps
+    SpeedSet speedSet = SpeedSet::Cruise;
+    double wantHeading = 0; bool steering = false;
+    ShipOrder order; bool evade = false; double evadeTimer = 0; double evadeOffset = 0;
+    FireMode fire = FireMode::Free; AmmoPick ammo = AmmoPick::Auto;
+    double shield = 0, hull = 0, lastHitT = -1e9;
+    std::array<CompState, size_t(Comp::Count)> comp{};
+    double repairProgress = 0;
+    int salvosLeft = 0; double gunReadyT = 0; int gunTarget = -1;
+    int torpsLeft = 0; double torpReadyT = 0;
+    bool cloaked = false; double battery_s = 0;
+    double lastFiredT = -1e9, lastLaunchT = -1e9, pingReadyT = 0, pingLoudUntil = -1e9;
+    double underFireReportT = -1e9;
+    std::map<std::string, int> hangar; int airTorps = 0;
+    std::deque<LaunchReq> launchQ; double baysOpenUntil = -1e9;
+    bool jumping = false; double jumpDoneT = 0;
+    bool engagedReported = false; int lastEngagedTarget = -1;
+    bool alive() const { return status == Status::Active; }
+    double maxSpeed() const;
+};
+
+enum class Mission { CAP, Strike, Escort, Scout, Return };
+const char* missionName(Mission m);
+
+struct Squadron {
+    int id = -1, side = 0;
+    const CraftClass* cls = nullptr;
+    std::string callsign;
+    Status status = Status::Active;
+    int count = 0, launched = 0; double dmgPool = 0;
+    int home = -1;
+    Vec2 pos; double heading = 0;
+    Vec2 prevPos; double prevHeading = 0;
+    Mission mission = Mission::CAP;
+    int guard = -1;       // CAP: ship guarded; Escort: squadron escorted
+    int target = -1;      // Strike: enemy object id
+    Vec2 point;           // Scout / Strike fallback point
+    int torpsEach = 0;
+    double launchedT = 0, enduranceLeft_s = 0, boostLeft_s = 0;
+    int engagedWith = -1; bool arrivedReported = false, bingoReported = false;
+    double searchUntil = -1;
+    int groupTag = 0;
+    double skill = 0.5;   // pilots: taken from the carrier's air group at launch
+    bool alive() const { return status == Status::Active; }
+};
+
+struct Torpedo {
+    int id = -1, side = 0, launcher = -1, target = -1;
+    const TorpClass* cls = nullptr;
+    Vec2 pos; double heading = 0, rangeLeft = 0, hp = 0;
+    Vec2 prevPos;
+    bool alive = true; bool homing = false;
+};
+
+struct ShellImpact { Vec2 p; };
+struct Salvo {
+    int side = 0, firer = -1, target = -1;
+    double fireT = 0, impactT = 0, damage = 0; DmgType type = DmgType::AP;
+    Vec2 origin;                       // where the shells left the gun (for tracers: see World::shellPos)
+    std::vector<Vec2> points;
+};
+
+enum class ContactLevel { None = 0, Blip = 1, Contact = 2, Identified = 3 };
+enum class ObjKind { Ship, Air, Torp };
+
+struct Contact {
+    int obj = -1; ObjKind kind = ObjKind::Ship;
+    std::string desig;
+    ContactLevel level = ContactLevel::None, best = ContactLevel::None;
+    double firstSeen = 0, lastSeen = -1e9;
+    Vec2 estPos, estVel;
+    bool lost = false, gone = false; // gone: confirmed destroyed/jumped/landed
+};
+
+struct SideState {
+    std::string name; bool ai = false;
+    std::map<int, Contact> contacts;
+    int nextDesig = 1, nextAirDesig = 1;
+    Vec2 searchDir{0, 1};
+    double pingRevealUntil = -1e9; Vec2 pingPos; double pingRadius = 0;
+    int startPoints = 0;
+    bool retreating = false;
+    double lastTorpWarnT = -1e9;
+};
+
+enum class Ev {
+    NewContact, NewForce, ContactIdentified, ContactLost, ContactReacquired, ContactDestroyed,
+    Engaging, UnderFire, SalvoResult, ShieldsDown, ShieldsRestored, Component, Repaired,
+    ShipLost, ShipHeavyDamage, TorpsLaunched, TorpsInbound, TorpHit, TorpsShotDown,
+    SquadronLaunched, SquadronOnTarget, StrikeReleased, AirCombat, SquadronDestroyed,
+    SquadronLanded, AirKills, Bingo, TargetNotFound, PingSent, EnemyPing, CloakOn, CloakOff, BatteryLow,
+    JumpCharging, JumpedOut, JumpSignature, Reinforcement, AmmoLow, AmmoOut, OrderAck, BattleOver, Note, GroupReport, CrewReply, Override
+};
+
+struct Event {
+    double t = 0;
+    int side = -1;      // which side's crews report this (-1 = everyone)
+    int prio = 1;       // 0 chatter, 1 info, 2 notable, 3 critical
+    Ev kind = Ev::Note;
+    int actor = -1;     // own-side object reporting
+    int subject = -1;   // usually an enemy object (show by contact designation)
+    int count = 0; double value = 0; Vec2 pos; std::string text;
+};
+
+// What one side is allowed to see: its own units exactly, enemies only as its contacts.
+// A view should draw from this, so it can never show a ship the crews haven't found.
+struct ViewObject {
+    int id = -1; ObjKind kind = ObjKind::Ship; int side = 0; bool own = false;
+    ContactLevel level = ContactLevel::Identified; bool lost = false;
+    std::string desig;        // enemy designation (K3, A2) or own callsign
+    std::string classKey;     // data class key, empty until identified
+    int sizeTier = -1;        // Tier as int once at least a contact (size known), else -1
+    Vec2 pos, prevPos; double heading = 0, prevHeading = 0;
+    double errorKm = 0;       // position uncertainty (blips)
+    int count = 1;            // craft in a squadron
+};
+
+// Where a shell or torpedo landed this step (for splashes, sparks, explosions).
+struct Impact { Vec2 p; int side = 0; int ship = -1; DmgType type = DmgType::AP; };
+
+// ---- command organization: task force > task group > task unit (built automatically, player can edit)
+enum class GroupLevel { Force, Group, Unit };
+enum class Role { Auto = 0, Cover, TorpedoRun, Gunfire, Screen, Spotter, Reserve, HoldStill };
+const char* roleLabel(Role r);
+enum class AirTask { None = 0, Cover, Strike, Scout, Recall };
+
+struct GroupOrder {
+    enum Kind { None, Move, Attack, Hold, Retreat, Screen } kind = None;
+    Vec2 dest; int target = -1; double issuedT = 0;
+};
+
+struct Group {
+    int id = -1, side = 0; GroupLevel level = GroupLevel::Unit; int parent = -1;
+    std::string name;            // Alpha, Beta... assigned automatically
+    std::string number;          // 1, 1.2, 1.2.1 like the Navy's TF 58.1.2
+    std::vector<int> ships;      // units only: member ship ids
+    int leader = -1;             // units: leading ship; groups: flagship of the group
+    GroupOrder order;
+    bool playerEdited = false;   // automatic organization leaves it alone
+    int airDefence = -1, stealthHunt = -1, strike = -1; // duty holders (task groups)
+    bool alive = true;
+};
+
+enum class Verdict { Aye, Adapted, Refused };
+struct CrewAnswer { Verdict verdict = Verdict::Aye; std::string reason; };
+
+// Orders as data: what the order API records, and what a replay or a network peer would send.
+enum class OrderKind { Move, Heading, Speed, Stop, Follow, Attack, Retreat, Fire, Ammo, Evade, Ping, Cloak, Torps, Launch, Recall, Jump,
+                       GroupForm, GroupAdd, GroupRemove, GroupLeader, GroupDisband, SetRole, GroupOrd, AirTaskOrd, Override };
+struct OrderRecord {
+    double t = 0; OrderKind kind = OrderKind::Stop;
+    int unit = -1, target = -1, guard = -1, n = 0, m = 0, tag = 0;
+    Vec2 p; double v = 0; std::string str;
+};
+
+struct Reinforcement { double t; int side; std::string cls, callsign, name; Vec2 pos; double heading; double skill; bool done = false; };
+
+struct BattleResult { bool over = false; int winner = -1; std::string reason; };
+
+class World {
+public:
+    explicit World(const ClassDB& db) : db_(db) {}
+    // setup
+    std::string scenarioName, scenarioBrief;
+    uint64_t seed = 1; double timeLimit_s = 6 * 3600;
+    std::vector<SideState> sides;
+    std::vector<Reinforcement> reinforcements;
+    int addShip(int side, const std::string& cls, const std::string& callsign, const std::string& name,
+                Vec2 pos, double heading, double skill, std::string& err);
+    void start();
+
+    // simulation
+    static constexpr double DT = 1.0;
+    void step();
+    double time() const { return t_; }
+    const BattleResult& result() const { return result_; }
+    void pushEvent(Event e) { emit(std::move(e)); }   // for crews/AI reporting in their own voice
+    std::vector<Event> drainEvents() { std::vector<Event> e; e.swap(events_); return e; }
+
+    // state access
+    std::vector<Ship> ships; std::vector<Squadron> squads; std::vector<Torpedo> torps; std::vector<Salvo> salvos;
+    Ship* ship(int id); const Ship* ship(int id) const;
+    Squadron* squad(int id); const Squadron* squad(int id) const;
+    Ship* shipByCallsign(const std::string& cs);
+    Squadron* squadByCallsign(const std::string& cs);
+    bool objPos(int id, Vec2& p) const;
+    bool objAlive(int id) const;
+    Vec2 objVel(int id) const;
+    const Contact* contact(int side, int obj) const;
+    int contactByDesig(int side, const std::string& d) const;
+    int sidePoints(int side, bool aliveOnly) const;
+    int shipCost(const Ship& s) const;   // class cost plus the crew-grade premium
+    const ClassDB& db() const { return db_; }
+
+    // orders (return "" on success, else a reason). Orders only reference enemies your side knows about.
+    std::string orderMove(int ship, Vec2 dest);
+    std::string orderHeading(int ship, double deg);
+    std::string orderSpeed(int ship, SpeedSet s);
+    std::string orderStop(int ship);
+    std::string orderFollow(int ship, int leader, double distKm);
+    std::string orderAttack(int ship, int enemyObj);
+    std::string orderRetreat(int ship);
+    std::string orderFire(int ship, FireMode m);
+    std::string orderAmmo(int ship, AmmoPick a);
+    std::string orderEvade(int ship, bool on);
+    std::string orderPing(int ship);
+    std::string orderCloak(int ship, bool on);
+    std::string orderTorps(int ship, int enemyObj, int n);
+    std::string orderLaunch(int carrier, const std::string& craft, int count, Mission m, int target, Vec2 point, int guard, int groupTag = 0);
+    std::string orderRecall(int squad);
+    std::string orderJump(int ship);
+    // command organization
+    std::vector<Group> groups;
+    void organize(int side);                         // build force/groups/units automatically
+    Group* group(int id); const Group* group(int id) const;
+    Group* groupByName(int side, const std::string& nameOrNumber);
+    std::string contents(int groupId) const;
+    std::vector<int> membersOf(int groupId) const;   // living ships in a unit, or in every unit under a group         // "1 frigate, 2 destroyers"
+    std::string groupForm(int side, const std::vector<int>& shipIds);
+    std::string groupAdd(int groupId, int ship);
+    std::string groupRemove(int ship);
+    std::string groupLeader(int groupId, int ship);
+    std::string groupDisband(int groupId);
+    std::string setRole(int ship, Role r, int coverShip = -1);
+    std::string orderGroup(int groupId, GroupOrder o);
+    // carriers take jobs, not loadouts
+    std::string orderAirTask(int carrier, AirTask task, int target, Vec2 point);
+    // admiral reaches past the carrier to one wing: may be ignored, costs morale
+    std::string orderOverride(int squad, AirTask task, int target, bool& obeyed);
+    // how a crew answers an order before it is carried out
+    CrewAnswer assess(int ship, OrderKind k, int target) const;
+
+    std::string apply(const OrderRecord& r);   // issue an order given as data (replay, network, UI)
+    std::vector<OrderRecord> orderLog;          // every successful order, in issue order
+
+    // helpers for views
+    struct SensorRanges { double radarSurface_km = 0, radarAir_km = 0, hearing_km = 0, ping_km = 0, gun_km = 0, gunMax_km = 0, aa_km = 0, pd_km = 0, torp_km = 0; };
+    SensorRanges sensorRanges(const Ship& s) const;     // current effective ranges, damage included
+    Vec2 shellPos(const Salvo& sv, int shell, double t) const; // where a shell in flight is at time t
+    std::vector<ViewObject> view(int side) const;       // fog-of-war filtered picture for one side
+    std::vector<Impact> impacts;                        // landings during the last step (all sides)
+
+private:
+    std::string impl_orderMove(int ship, Vec2 dest);
+    std::string impl_orderHeading(int ship, double deg);
+    std::string impl_orderSpeed(int ship, SpeedSet s);
+    std::string impl_orderStop(int ship);
+    std::string impl_orderFollow(int ship, int leader, double distKm);
+    std::string impl_orderAttack(int ship, int enemyObj);
+    std::string impl_orderRetreat(int ship);
+    std::string impl_orderFire(int ship, FireMode m);
+    std::string impl_orderAmmo(int ship, AmmoPick a);
+    std::string impl_orderEvade(int ship, bool on);
+    std::string impl_orderPing(int ship);
+    std::string impl_orderCloak(int ship, bool on);
+    std::string impl_orderTorps(int ship, int enemyObj, int n);
+    std::string impl_orderLaunch(int carrier, const std::string& craft, int count, Mission m, int target, Vec2 point, int guard, int groupTag);
+    std::string impl_orderRecall(int squad);
+    std::string impl_orderJump(int ship);
+    const ClassDB& db_;
+    double t_ = 0; int nextId_ = 1; Rng rng_{1};
+    std::vector<Event> events_;
+    BattleResult result_;
+    int nextSquadNum_[8] = {0};
+
+    void emit(Event e) { e.t = t_; events_.push_back(std::move(e)); }
+    void ev(int side, int prio, Ev k, int actor, int subject = -1, int count = 0, double value = 0, std::string text = {}) {
+        Event e; e.side = side; e.prio = prio; e.kind = k; e.actor = actor; e.subject = subject; e.count = count; e.value = value; e.text = std::move(text);
+        emit(std::move(e));
+    }
+    // step phases
+    void doReinforcements();
+    void doShipMovement();
+    void doSquadronMovement();
+    void doLaunches();
+    void doSensors();
+    void doGunnery();
+    void doSalvoImpacts();
+    void doTorpedoes();
+    void doAirCombat();
+    void doAA();
+    void doShieldsAndRepair();
+    void doJumps();
+    void maintainGroups();
+    int nextGroupName_[8] = {0};
+    std::string nextName(int side);
+    int newGroup(int side, GroupLevel lv, int parent, const std::string& number);
+    void checkVictory();
+    // helpers
+    void applyDamage(Ship& s, double raw, DmgType type, int sourceSide, int sourceObj);
+    void destroyShip(Ship& s, int killerSide);
+    void loseCraft(Squadron& q, int n, int killerSide);
+    double noiseFactor(const Ship& s) const;
+    double sigFactor(const Ship& s) const;
+    void see(int side, int obj, ObjKind kind, ContactLevel lvl, Vec2 pos, Vec2 vel, std::vector<int>& fresh);
+    int pickGunTarget(Ship& s);
+    void fireSalvo(Ship& s, int targetObj, const Contact& c);
+    void launchTorps(Ship& s, int targetObj, int n);
+    void spawnTorp(int side, int launcher, const TorpClass* tc, Vec2 pos, double heading, int target);
+    void landSquadron(Squadron& q, Ship& carrier);
+    Ship* nearestFriendlyCarrier(int side, Vec2 p);
+    std::string checkOwn(int shipId, Ship*& s);
+    bool knows(int side, int obj) const;
+    double gunAimError(const Ship& s, const Contact& c, double rangeKm) const;
+};
+
+} // namespace sf

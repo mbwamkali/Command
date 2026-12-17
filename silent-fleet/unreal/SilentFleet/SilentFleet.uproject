@@ -1,0 +1,12 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "",
+	"Category": "",
+	"Description": "Silent Fleet: commander's table view on the C++ battle sim",
+	"Modules": [
+		{ "Name": "SilentFleet", "Type": "Runtime", "LoadingPhase": "Default" }
+	],
+	"Plugins": [
+		{ "Name": "SilentFleetSim", "Enabled": true }
+	]
+}

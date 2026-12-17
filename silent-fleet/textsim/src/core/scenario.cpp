@@ -6,8 +6,13 @@
 namespace sf {
 
 bool loadScenario(const std::string& path, World& w, ScenarioExtras& extra, std::string& err) {
-    std::ifstream in(path);
-    if (!in) { err = "cannot open scenario " + path; return false; }
+    std::string text;
+    if (!readTextFile(path, text)) { err = "cannot open scenario " + path; return false; }
+    return loadScenarioText(text, path, w, extra, err);
+}
+
+bool loadScenarioText(const std::string& text, const std::string& path, World& w, ScenarioExtras& extra, std::string& err) {
+    std::istringstream in(text);
     std::string line; int ln = 0;
     struct PendingShip { int side; std::string cls, cs, name; Vec2 p; double h, skill; };
     std::vector<PendingShip> pend;

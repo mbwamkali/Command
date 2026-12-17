@@ -17,5 +17,7 @@ namespace sf {
 struct ScenarioExtras { std::vector<std::string> startCommands; int playerSide = 0; int rank = 2; /* 0 captain, 1 commodore, 2 admiral */ std::map<int, int> aiLevel; /* ailevel <side> <n> */ };
 
 bool loadScenario(const std::string& path, World& w, ScenarioExtras& extra, std::string& err);
+// Same, from text already in memory. `name` labels errors.
+bool loadScenarioText(const std::string& text, const std::string& name, World& w, ScenarioExtras& extra, std::string& err);
 
 } // namespace sf

@@ -4,6 +4,9 @@
 #include "sf/ai.hpp"
 #include "sf/battle.hpp"
 #include "sf/world.hpp"
+#include "sf/scenario.hpp"
+#include "table.hpp"
+#include <set>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -232,6 +235,29 @@ int main(int argc, char** argv) {
         { Battle b(*r, 0); b.startReplay(a->orderLog); while (r->time() < a->time()) b.tick(); }
         if (verbose) std::printf("    %zu orders, %d group orders, %d overrides\n", a->orderLog.size(), groupOrders, overrides);
         check("Replay with group orders, carrier jobs and override matches", hash(*a) == hash(*r) && overrides == 1 && groupOrders == 1 ? 1 : 0, 1, 1.0);
+    }
+    { // 14. Loading from memory matches loading from files, and the table frame keeps fog of war.
+        std::string cls, tun, scn; ClassDB mdb; bool ok = readTextFile(dir + "/classes.cfg", cls) && readTextFile(dir + "/tuning.cfg", tun)
+            && readTextFile(dir + "/scenarios/first_contact.scn", scn) && mdb.loadText(cls, "classes.cfg", err) && mdb.tuning.loadText(tun, "tuning.cfg", mdb.warnings);
+        ok = ok && mdb.ships().size() == db.ships().size() && mdb.crafts().size() == db.crafts().size() && mdb.tuning.skill_weight == db.tuning.skill_weight;
+        World w(mdb); ScenarioExtras ex; ok = ok && loadScenarioText(scn, "first_contact.scn", w, ex, err);
+        bool hullsUnique = true, fogKept = true, folded = false, labelled = true; int logged = 0;
+        if (ok) {
+            Battle b(w, ex.playerSide); TableView table(w, ex.playerSide);
+            for (int i = 0; i < 3 * 3600 && !w.result().over; ++i) {
+                if (table.addEvents(b.tick()) >= 0) ++logged;
+                if (i % 300 != 0) continue;
+                TableFrame f = table.frame(5.0);
+                std::set<std::string> hulls;
+                for (auto& m : f.markers) {
+                    if (m.v.kind != ObjKind::Ship) continue;
+                    if (m.v.own) { if (!hulls.insert(m.label).second) hullsUnique = false; if (!m.foldedTypes.empty()) folded = true; if (m.typeCode.empty() || m.label.empty()) labelled = false; }
+                    else if (m.v.level < ContactLevel::Identified && m.typeCode != "?" && w.contact(ex.playerSide, m.v.id) && w.contact(ex.playerSide, m.v.id)->best < ContactLevel::Identified) fogKept = false;
+                }
+            }
+        }
+        if (verbose) std::printf("  [table] mem-load %d hulls %d fog %d folded %d labels %d log %d %s\n", ok, hullsUnique, fogKept, folded, labelled, logged, err.c_str());
+        check("Load from memory; table frame labels, folds, keeps fog of war", ok && hullsUnique && fogKept && folded && labelled && logged > 0 ? 1 : 0, 1, 1.0);
     }
     std::printf(failures ? "\n%d check(s) failed\n" : "\nall checks passed\n", failures);
     return failures ? 1 : 0;

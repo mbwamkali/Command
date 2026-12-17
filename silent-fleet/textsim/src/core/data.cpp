@@ -73,8 +73,16 @@ int Tuning::gradeStep(double skill) const {
     for (size_t i = 0; i < grades.size(); ++i) { if (grades[i].first == "regular") reg = int(i); if (std::abs(grades[i].second - skill) < bd) { bd = std::abs(grades[i].second - skill); me = int(i); } }
     return me - reg;
 }
+bool readTextFile(const std::string& path, std::string& out) {
+    std::ifstream in(path, std::ios::binary); if (!in) return false;
+    std::ostringstream ss; ss << in.rdbuf(); out = ss.str(); return true;
+}
 bool Tuning::load(const std::string& path, std::vector<std::string>& warnings) {
-    std::ifstream in(path); if (!in) return false;
+    std::string text; if (!readTextFile(path, text)) return false;
+    return loadText(text, path, warnings);
+}
+bool Tuning::loadText(const std::string& text, const std::string& path, std::vector<std::string>& warnings) {
+    std::istringstream in(text);
     std::map<std::string, double*> keys = {{"skill_weight", &skill_weight}, {"gun_scatter", &gun_scatter}, {"gun_reload", &gun_reload}, {"repair", &repair},
         {"aa_dealt", &aa_dealt}, {"aa_taken", &aa_taken}, {"air_dealt", &air_dealt}, {"air_taken", &air_taken}, {"bomber_aim", &bomber_aim},
         {"sensors", &sensors}, {"reaction", &reaction}, {"reaction_base_s", &reaction_base_s}, {"grade_cost_pct", &grade_cost_pct}, {"launch_speed_kmh", &launch_speed_kmh}};
@@ -93,8 +101,15 @@ bool Tuning::load(const std::string& path, std::vector<std::string>& warnings) {
 }
 
 bool ClassDB::load(const std::string& path, std::string& err) {
-    std::ifstream in(path);
-    if (!in) { err = "cannot open " + path; return false; }
+    std::string text; if (!readTextFile(path, text)) { err = "cannot open " + path; return false; }
+    if (!loadText(text, path, err)) return false;
+    // tuning.cfg sits next to classes.cfg; without it the defaults in data.hpp apply
+    auto slash = path.find_last_of('/');
+    tuning.load((slash == std::string::npos ? std::string(".") : path.substr(0, slash)) + "/tuning.cfg", warnings);
+    return true;
+}
+bool ClassDB::loadText(const std::string& text, const std::string& path, std::string& err) {
+    std::istringstream in(text);
     std::vector<std::pair<std::string, KV>> sections;
     std::string line; int ln = 0;
     while (std::getline(in, line)) {
@@ -165,9 +180,6 @@ bool ClassDB::load(const std::string& path, std::string& err) {
     }
     for (auto& [k, c] : crafts_)
         if (!c.torp_type.empty() && !torps_.count(c.torp_type)) warnings.push_back("craft." + k + ": unknown torp_type " + c.torp_type);
-    // tuning.cfg sits next to classes.cfg; without it the defaults in data.hpp apply
-    auto slash = path.find_last_of('/');
-    tuning.load((slash == std::string::npos ? std::string(".") : path.substr(0, slash)) + "/tuning.cfg", warnings);
     return true;
 }
 

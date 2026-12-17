@@ -59,6 +59,16 @@ while (running) {
   instead) or refused (with a reason) before an order is given. Unit leaders report plans and
   break-offs as `GroupReport` events; crews answer with `CrewReply` events.
 - **Data:** every class number is in `data/classes.cfg`; scenarios are text files.
+- **Loading from memory:** `ClassDB::loadText`, `Tuning::loadText` and `loadScenarioText` take the file's text
+  instead of a path, so Unreal can read data through its own file system (or from packed content) and hand the
+  text over. The path versions still work and are unchanged.
+- **Table frame (`src/report/table.hpp`):** `TableView(world, side).frame(foldKm)` returns everything a
+  planning-table view draws in one go: own ships with hull numbers (`BB-1`), type codes, names, task unit,
+  course to their move order, current ranges, hull and shield fractions; contacts labelled `K3` until
+  identified and `K3 · BB` after, "last known" when lost; escorts within `foldKm` of their unit leader
+  folded into the leader's marker (`foldedTypes`, largest first); shell tracers and visible impacts; and the
+  plot log (`addEvents` after each `tick`, returns the top priority so the view can drop time compression).
+  The browser sketch in `silent-fleet/table/` shows the intended look.
 
 ## Gaps to plan for (not built yet)
 

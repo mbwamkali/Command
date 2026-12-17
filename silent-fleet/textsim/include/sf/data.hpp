@@ -75,11 +75,18 @@ struct Tuning {
     std::string gradeName(double skill) const;    // nearest grade
     int gradeStep(double skill) const;            // grades above (+) or below (-) Regular
     bool load(const std::string& path, std::vector<std::string>& warnings);
+    // Same, from text already in memory (an Unreal view reads files through its own file system). `name` labels warnings.
+    bool loadText(const std::string& text, const std::string& name, std::vector<std::string>& warnings);
 };
+
+// Reads a whole file into `out`; false if it cannot be opened.
+bool readTextFile(const std::string& path, std::string& out);
 
 class ClassDB {
 public:
-    bool load(const std::string& path, std::string& err);
+    bool load(const std::string& path, std::string& err);   // also reads tuning.cfg from the same folder
+    // Same, from text already in memory; call tuning.loadText separately. `name` labels errors.
+    bool loadText(const std::string& text, const std::string& name, std::string& err);
     const ShipClass* ship(const std::string& key) const;
     const CraftClass* craft(const std::string& key) const;
     const TorpClass* torp(const std::string& key) const;

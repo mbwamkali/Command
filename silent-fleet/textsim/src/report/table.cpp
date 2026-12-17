@@ -1,0 +1,101 @@
+#include "table.hpp"
+#include <algorithm>
+#include <map>
+
+namespace sf {
+
+TableView::TableView(const World& w, int side) : w_(w), side_(side), rep_(w, side) {}
+
+std::string TableView::hullNumber(int shipId) const {
+    const Ship* s = w_.ship(shipId); if (!s) return "";
+    // numbered by type within the side, in setup order, so the same scenario always gives the same numbers
+    int n = 0;
+    for (auto& o : w_.ships) { if (o.side == s->side && o.cls->abbrev == s->cls->abbrev) ++n; if (o.id == shipId) break; }
+    return s->cls->abbrev + "-" + std::to_string(n);
+}
+
+static const char* contactWord(ContactLevel l) {
+    switch (l) { case ContactLevel::Blip: return "faint return"; case ContactLevel::Contact: return "unknown contact"; default: return ""; }
+}
+
+TableFrame TableView::frame(double foldKm) const {
+    TableFrame f; f.t = w_.time(); f.log = &log_;
+    std::map<int, size_t> shipMarker;
+    for (auto& v : w_.view(side_)) {
+        TableMarker m; m.v = v;
+        if (v.kind == ObjKind::Ship) {
+            const Ship* s = w_.ship(v.id);
+            if (v.own && s) {
+                m.typeCode = s->cls->abbrev; m.label = hullNumber(s->id); m.subLabel = s->name.empty() ? s->callsign : s->name;
+                m.className = s->cls->name; m.cloaked = s->cloaked; m.unit = s->unit;
+                if (auto g = w_.group(s->unit)) m.unitLabel = "TU " + g->number + " " + g->name;
+                if (s->order.kind == ShipOrder::Move) { m.hasCourse = true; m.courseTo = s->order.dest; }
+                m.ranges = w_.sensorRanges(*s);
+                m.hullFrac = s->cls->hull > 0 ? s->hull / s->cls->hull : 1;
+                m.shieldFrac = s->cls->shield > 0 ? s->shield / s->cls->shield : 0;
+                m.speed = speedName(s->speedSet);
+                shipMarker[s->id] = f.markers.size();
+            } else {
+                const ShipClass* c = v.classKey.empty() ? nullptr : w_.db().ship(v.classKey);
+                m.typeCode = c ? c->abbrev : "?";
+                m.label = c ? v.desig + " · " + c->abbrev : v.desig;
+                m.className = c ? c->name : "";
+                m.subLabel = v.lost ? "last known" : c ? c->name : contactWord(v.level);
+            }
+        } else if (v.kind == ObjKind::Air) {
+            const CraftClass* c = v.classKey.empty() ? nullptr : w_.db().craft(v.classKey);
+            m.typeCode = c ? c->abbrev : "?";
+            m.label = v.desig; m.className = c ? c->name : "";
+            m.subLabel = c ? std::to_string(v.count) + " " + c->name : v.lost ? "last known" : "air contact";
+        } else {
+            m.typeCode = "T"; m.label = v.own ? "" : v.desig; m.subLabel = "torpedo";
+        }
+        f.markers.push_back(std::move(m));
+    }
+    // fold escorts that sit on their unit leader (no own move order, inside foldKm)
+    if (foldKm > 0) {
+        std::map<int, std::vector<std::pair<int, std::string>>> extra; // leader marker -> (tier, type)
+        for (auto& [id, mi] : shipMarker) {
+            const Ship* s = w_.ship(id); const Group* g = w_.group(s->unit);
+            if (!g || g->leader == id || f.markers[mi].hasCourse) continue;
+            auto li = shipMarker.find(g->leader); if (li == shipMarker.end()) continue;
+            const Ship* L = w_.ship(g->leader);
+            if (dist(s->pos, L->pos) > foldKm) continue;
+            f.markers[mi].foldedInto = L->id;
+            extra[int(li->second)].push_back({int(s->cls->tier) * 10 + (s->cls->carrier ? 0 : 1), s->cls->abbrev});
+        }
+        for (auto& [mi, v] : extra) {
+            std::sort(v.begin(), v.end());
+            for (auto& e : v) f.markers[size_t(mi)].foldedTypes.push_back(e.second);
+        }
+    }
+    // shell tracers: own salvos, and enemy salvos falling on our ships
+    for (auto& sv : w_.salvos) {
+        bool own = sv.side == side_;
+        const Ship* tgt = w_.ship(sv.target);
+        if (!own && !(tgt && tgt->side == side_)) continue;
+        for (int k = 0; k < int(sv.points.size()); ++k)
+            f.shells.push_back({w_.shellPos(sv, k, w_.time()), sv.origin, sv.points[size_t(k)], own});
+    }
+    // impacts: own fire, and anything landing near something we can see
+    for (auto& im : w_.impacts) {
+        bool seen = im.side == side_;
+        if (!seen) for (auto& m : f.markers) if (m.v.own && dist(m.v.pos, im.p) < 30) { seen = true; break; }
+        if (seen) f.impacts.push_back(im);
+    }
+    return f;
+}
+
+int TableView::addEvents(const std::vector<Event>& events) {
+    int top = -1;
+    for (auto& e : events) {
+        if (e.side != side_ && e.side != -1) continue;
+        std::string line = rep_.format(e); if (line.empty()) continue;
+        log_.push_front({e.t, e.prio, e.kind, line});
+        top = std::max(top, e.prio);
+    }
+    while (log_.size() > maxLog) log_.pop_back();
+    return top;
+}
+
+} // namespace sf

@@ -24,6 +24,7 @@ private:
 	TArray<FButton> Buttons;
 	TArray<FBox2D> Placed; // label boxes drawn this frame, to keep labels from landing on each other
 
+	void Line(double X0, double Y0, double X1, double Y1, const FLinearColor& Col, float Thick = 1.f);
 	void Ring(const FVector2D& C, double R, const FLinearColor& Col, bool bDashed, const FString& Label);
 	void Fill(const TArray<FVector2D>& Poly, const FVector2D& About, const FLinearColor& Col);
 	void Outline(const TArray<FVector2D>& Poly, const FLinearColor& Col, float Thick = 1.5f);

@@ -47,6 +47,13 @@ namespace
 	}
 }
 
+void ASFTableHUD::Line(double X0, double Y0, double X1, double Y1, const FLinearColor& Col, float Thick)
+{
+	// canvas lines draw opaque, so fade toward the table colour instead of using alpha
+	const FLinearColor C = Col.A >= 0.999f ? Col : FMath::Lerp(Table, Col.CopyWithNewOpacity(1.f), Col.A).CopyWithNewOpacity(1.f);
+	DrawLine(float(X0), float(Y0), float(X1), float(Y1), C, Thick);
+}
+
 bool ASFTableHUD::HitButton(const FVector2D& P, float& Rate) const
 {
 	for (const FButton& B : Buttons) if (B.Box.IsInside(P)) { Rate = B.Rate; return true; }
@@ -63,7 +70,7 @@ void ASFTableHUD::Ring(const FVector2D& C, double R, const FLinearColor& Col, bo
 	{
 		if (bDashed && (i & 1)) continue;
 		const double A0 = 2 * PI * i / N, A1 = 2 * PI * (i + 1) / N;
-		DrawLine(C.X + R * FMath::Cos(A0), C.Y + R * FMath::Sin(A0), C.X + R * FMath::Cos(A1), C.Y + R * FMath::Sin(A1), Col, 1.2f);
+		Line(C.X + R * FMath::Cos(A0), C.Y + R * FMath::Sin(A0), C.X + R * FMath::Cos(A1), C.Y + R * FMath::Sin(A1), Col, 1.2f);
 	}
 	if (!Text.IsEmpty() && R > 30.0) DrawText(Text, Col, C.X + R * 0.707 + 3, C.Y - R * 0.707 - 16, GEngine->GetSmallFont());
 }
@@ -86,7 +93,7 @@ void ASFTableHUD::Fill(const TArray<FVector2D>& Poly, const FVector2D& About, co
 
 void ASFTableHUD::Outline(const TArray<FVector2D>& Poly, const FLinearColor& Col, float Thick)
 {
-	for (int32 i = 0; i < Poly.Num(); ++i) { const FVector2D& P = Poly[i]; const FVector2D& Q = Poly[(i + 1) % Poly.Num()]; DrawLine(P.X, P.Y, Q.X, Q.Y, Col, Thick); }
+	for (int32 i = 0; i < Poly.Num(); ++i) { const FVector2D& P = Poly[i]; const FVector2D& Q = Poly[(i + 1) % Poly.Num()]; Line(P.X, P.Y, Q.X, Q.Y, Col, Thick); }
 }
 
 void ASFTableHUD::Ship(const FSFTableMarker& M, const FVector2D& P, const FLinearColor& Col, float Alpha)
@@ -108,7 +115,7 @@ void ASFTableHUD::Ship(const FSFTableMarker& M, const FVector2D& P, const FLinea
 	TArray<FVector2D> Poly;
 	for (const FVector2D& V : L) Poly.Add(P + Fwd * V.X + Side * V.Y);
 	Fill(Poly, P, A(Col, 0.27f * Alpha));
-	if (M.bCloaked) { for (int32 i = 0; i < Poly.Num(); i += 2) { const FVector2D& Q = Poly[(i + 1) % Poly.Num()]; DrawLine(Poly[i].X, Poly[i].Y, Q.X, Q.Y, A(Col, Alpha), 1.5f); } }
+	if (M.bCloaked) { for (int32 i = 0; i < Poly.Num(); i += 2) { const FVector2D& Q = Poly[(i + 1) % Poly.Num()]; Line(Poly[i].X, Poly[i].Y, Q.X, Q.Y, A(Col, Alpha), 1.5f); } }
 	else Outline(Poly, A(Col, Alpha));
 	// turret dots and deck details
 	auto Dot = [&](float F, float R) { DrawRect(A(Col, Alpha), P.X + Fwd.X * F * h - R, P.Y + Fwd.Y * F * h - R, 2 * R, 2 * R); };
@@ -116,12 +123,12 @@ void ASFTableHUD::Ship(const FSFTableMarker& M, const FVector2D& P, const FLinea
 	else if (M.TypeCode == TEXT("CA")) { Dot(.4f, 1.8f); Dot(-.45f, 1.8f); }
 	else if (M.TypeCode == TEXT("DD")) { Dot(.4f, 1.5f); Dot(-.5f, 1.5f); }
 	else if (M.TypeCode == TEXT("CLAA")) Ring(P, 3.2, A(Col, Alpha), false, FString());
-	else if (M.TypeCode == TEXT("CV")) { const FVector2D A0 = P - Fwd * h * .8f, A1 = P + Fwd * h * .6f; DrawLine(A0.X, A0.Y, A1.X, A1.Y, A(Col, 0.6f * Alpha), 1.f); }
+	else if (M.TypeCode == TEXT("CV")) { const FVector2D A0 = P - Fwd * h * .8f, A1 = P + Fwd * h * .6f; Line(A0.X, A0.Y, A1.X, A1.Y, A(Col, 0.6f * Alpha), 1.f); }
 	// heading tick for own ships
 	if (M.bOwn)
 	{
 		const FVector2D T0 = P + Fwd * (h + 4), T1 = P + Fwd * (h + 16);
-		DrawLine(T0.X, T0.Y, T1.X, T1.Y, A(Col, 0.6f * Alpha), 1.f);
+		Line(T0.X, T0.Y, T1.X, T1.Y, A(Col, 0.6f * Alpha), 1.f);
 	}
 }
 
@@ -145,7 +152,8 @@ void ASFTableHUD::Label(const FVector2D& P, float Offset, const FString& Top, co
 	}
 	const FVector2D Min(P.X + Offset, P.Y - 14 + Dy);
 	Placed.Add(FBox2D(Min, Min + Size));
-	if (Dy != 0.f) DrawLine(P.X + Offset * 0.6f, P.Y, Min.X - 2, Min.Y + 8, A(Col, 0.5f * Alpha), 1.f); // leader line
+	DrawRect(PanelBg.CopyWithNewOpacity(0.55f), Min.X - 3, Min.Y - 1, Size.X + 6, Size.Y + 2);
+	if (Dy != 0.f) Line(P.X + Offset * 0.6f, P.Y, Min.X - 2, Min.Y + 8, A(Col, 0.5f * Alpha), 1.f); // leader line
 	DrawText(Top, A(Col, Alpha), Min.X, Min.Y, GEngine->GetMediumFont(), 0.9f);
 	if (!Sub.IsEmpty()) DrawText(Sub, A(Dim, Alpha), Min.X, Min.Y + 17, GEngine->GetSmallFont());
 }
@@ -172,13 +180,13 @@ void ASFTableHUD::DrawHUD()
 	{
 		const float X = Map.ToScreen(FVector(0, Y, 0)).X;
 		const bool bMajor = FMath::IsNearlyZero(FMath::Fmod(FMath::Abs(Y) + 1, G * 5) - 1, 2.0);
-		DrawLine(X, 0, X, H, A(Chalk, bMajor ? 0.09f : 0.035f));
+		Line(X, 0, X, H, A(Chalk, bMajor ? 0.09f : 0.035f));
 	}
 	for (double X = FMath::FloorToDouble(BR.X / G) * G; X <= TL.X; X += G)
 	{
 		const float Y = Map.ToScreen(FVector(X, 0, 0)).Y;
 		const bool bMajor = FMath::IsNearlyZero(FMath::Fmod(FMath::Abs(X) + 1, G * 5) - 1, 2.0);
-		DrawLine(0, Y, W, Y, A(Chalk, bMajor ? 0.09f : 0.035f));
+		Line(0, Y, W, Y, A(Chalk, bMajor ? 0.09f : 0.035f));
 	}
 
 	const TArray<FSFTableMarker> Markers = B->GetMarkers();
@@ -200,9 +208,12 @@ void ASFTableHUD::DrawHUD()
 	for (const FSFTableMarker& M : Markers)
 	{
 		if (!M.bHasCourse) continue;
-		const FVector2D P = Map.ToScreen(M.Location), Q = Map.ToScreen(M.CourseTo);
+		const FVector2D S0 = Map.ToScreen(M.Location), Q = Map.ToScreen(M.CourseTo);
+		const double Gap = ShapeFor(M.TypeCode).Len * 0.5 + 12;
+		if (FVector2D::Distance(S0, Q) <= Gap) continue;
+		const FVector2D P = S0 + (Q - S0).GetSafeNormal() * Gap;
 		const double Len = FVector2D::Distance(P, Q); const int32 N = FMath::Max(1, int32(Len / 8));
-		for (int32 i = 0; i < N; i += 2) { const FVector2D U = FMath::Lerp(P, Q, double(i) / N), V = FMath::Lerp(P, Q, double(i + 1) / N); DrawLine(U.X, U.Y, V.X, V.Y, A(Own, 0.7f), 1.2f); }
+		for (int32 i = 0; i < N; i += 2) { const FVector2D U = FMath::Lerp(P, Q, double(i) / N), V = FMath::Lerp(P, Q, double(i + 1) / N); Line(U.X, U.Y, V.X, V.Y, A(Own, 0.7f), 1.2f); }
 		Ring(Q, 5, A(Own, 0.7f), false, FString());
 	}
 
@@ -219,7 +230,7 @@ void ASFTableHUD::DrawHUD()
 			{
 				const TArray<FVector2D> D = {P + FVector2D(0, -9), P + FVector2D(9, 0), P + FVector2D(0, 9), P + FVector2D(-9, 0)};
 				Outline(D, A(Unknown, Alpha), 1.6f);
-				DrawText(TEXT("?"), A(Unknown, Alpha), P.X - 3, P.Y - 8, GEngine->GetSmallFont());
+				DrawText(TEXT("?"), A(Unknown, Alpha), P.X - 4, P.Y - 9, GEngine->GetMediumFont(), 0.8f);
 				Label(P, 14, M.Label, PC->bNames ? M.SubLabel : FString(), Unknown, Alpha);
 			}
 			else
@@ -245,7 +256,7 @@ void ASFTableHUD::DrawHUD()
 	// scale bar and north mark
 	{
 		const float Bar = float(G / Map.UnitsPerPixel), X0 = W - Bar - 24, Y0 = H - 70;
-		DrawLine(X0, Y0 - 5, X0, Y0, Ink, 2); DrawLine(X0, Y0, X0 + Bar, Y0, Ink, 2); DrawLine(X0 + Bar, Y0, X0 + Bar, Y0 - 5, Ink, 2);
+		Line(X0, Y0 - 5, X0, Y0, Ink, 2); Line(X0, Y0, X0 + Bar, Y0, Ink, 2); Line(X0 + Bar, Y0, X0 + Bar, Y0 - 5, Ink, 2);
 		const FString T = FString::Printf(TEXT("%g %s"), Step, Step == 1.0 ? TEXT("span") : TEXT("spans"));
 		float TW, TH; GetTextSize(T, TW, TH, GEngine->GetSmallFont());
 		DrawText(T, Ink, X0 + Bar * 0.5f - TW * 0.5f, Y0 - 22, GEngine->GetSmallFont());
@@ -309,6 +320,7 @@ void ASFTableHUD::DrawHUD()
 		for (int32 i = 0; i < Log.Num(); ++i)
 			DrawText(Log[i].Clock + TEXT("  ") + Log[i].Text, Log[i].Priority >= 2 ? Ink : Dim, 26, H - LH - 12 + i * 22, GEngine->GetSmallFont());
 	}
+	Panel(0, H - 32, W, 32);
 	DrawText(TEXT("Drag to pan, wheel to zoom, click to select, right-click to set course.  Space pause  1-6 rates  R radar  G guns  N names  Home fit"),
 	         Dim, 16, H - 28, GEngine->GetSmallFont());
 }

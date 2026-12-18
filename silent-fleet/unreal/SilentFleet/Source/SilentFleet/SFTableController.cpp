@@ -88,7 +88,7 @@ void ASFTableController::PlayerTick(float DeltaTime)
 	if (!B) return;
 	if (!bFitted && B->GetMarkers().Num()) { FitAll(); bFitted = true; }
 	if (ToastLeft > 0.f) ToastLeft -= DeltaTime;
-	B->FoldKm = 26.0 * UnitsPerPixel / B->UnitsPerKm; // escorts within ~26 px of their leader fold into it
+	B->FoldKm = 40.0 * UnitsPerPixel / B->UnitsPerKm; // escorts within ~40 px of their leader fold into it
 
 	float MX = 0, MY = 0;
 	const bool bHaveMouse = GetMousePosition(MX, MY);

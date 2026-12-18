@@ -90,3 +90,145 @@ that the counter tests pass. Current results, 12 seeds each:
   Shades as ambushers. Task units now coordinate joint attacks; the AI side still doesn't use the jump to escape except when beaten.
 - A heavy cruiser can't scratch a battleship at all (its shells are under the threshold). That may be too absolute.
 - Results barely vary between seeds; most of the randomness is in shell scatter.
+
+## Bomber tuning (2026-12-17, Jared: "bombers need to be tougher... more ordnance?")
+- Finding: carrier-vs-battle-group battles were all draws because escort point defence shot down
+  every air torpedo (21 of 21 in a traced game). Bomber toughness alone changed nothing.
+- Change: bomber hp 30 -> 45, torpedoes per bomber 3 -> 4, air torpedo hp 3 -> 5 (data/classes.cfg).
+- Result (arena, 40 battles each way): carrier group beats an equal battle group ~77% (was all draws),
+  battle group loses ~40% of its points, carrier side loses 3-9%. A battleship with two AA cruisers
+  still survives (10/12). Torpedo hp 8+ with these bombers breaks that counter.
+- Carrier duels are still all draws (both air groups wipe each other out); separate fix.
+
+## Torpedo speed (2026-12-18, Jared: "faster than a scout once launched")
+- All torpedoes (air, long, heavy) now run at 700 km/h (scout 600). Was 250 / 140 / 120; the range plan had 90 km/h.
+- Faster torpedoes cross the 3 km point-defence zone in ~15 s instead of ~45 s, so torpedo hp was lowered
+  (air 5 -> 1.5, long 4 -> 0.8, heavy 5 -> 0.9) to keep the same kill share. Without that, a battleship with
+  two AA cruisers died every time (0/12).
+- Balance is unchanged: carrier group still wins ~75% vs a battle group, all 12 checks pass.
+- Side effect: ships can't outrun or turn away from torpedoes any more. Ranges in km are unchanged, so a
+  Shade's 60 km shot now arrives in ~5 minutes instead of ~25.
+
+## Torpedoes: sprint, cold run, dodging (2026-12-18, Jared: long shots must leave time to manoeuvre; detection decides)
+- Air torpedoes: 700 km/h all the way (a bomber's close drop can't be dodged).
+- Ship torpedoes (long, heavy): 700 km/h launch sprint for 5 km, then a cold run at 140 / 120 km/h, then a 700 km/h
+  terminal sprint once the seeker has the target. hp back to 4 / 5.
+- The launch sprint is heard within 60 km (tuning sprint_heard_km); Shade heavy torpedoes are muffled (heard 8 km).
+  After it, run_signature 0.35: seen ~5 km out, further by pickets (torp_track: destroyers 1.8, frigates/hunter corvettes 2.5).
+- Crews who heard a spread reverse their sideways motion relative to the shooter (held 60 s per alarm) so they end up
+  far from the aim point; crews who see a torpedo closing turn away from it (tuning torp_react_km 30, 0 = never).
+- New check 16: three destroyers' 45 km shot at an alert battleship: 0 hits of 144; same shot at a crew that never
+  reacts: ~80; 10 km shot at the alert ship: ~90.
+- Side effect for Jared: two Shades now beat a battleship with one destroyer and one frigate about 2 times in 3
+  (before: never). Counter check 6 (destroyer + frigate screen vs one Shade) still passes 12/12.
+
+## Midway scale, first pass (2026-12-18, Jared approved Midway-scale numbers)
+- New classes (first guesses): light_carrier (CVL, 22 craft, 150 pts), troop_transport (AP, unarmed, 60 pts),
+  outpost (stand-in station: immobile, 96 craft, 24 heavy guns at 30 km, AA 3.0 at 16 km, shield 5,000, hull 8,000).
+  No silos, exclusion field or capture yet.
+- Carrier hangar now fills the approved 96 slots: interceptor 8, multirole 22, scout 2, bomber 16 (was 8), 128 air torps.
+  With only 8 bombers a carrier could never sink a screened carrier (carrier duels were all draws).
+- AA reach: AA cruiser 9 -> 14 km, battleship 9 -> 11 km. At 9 km bombers spent only ~1 km inside AA before their 8 km
+  release, so even a single squadron sank a battleship with two AA cruisers.
+- Counter check 2 is now "survives a one-squadron strike" (Jared: one bomber squadron is no real risk); new 2b: a full
+  carrier air group breaks a battleship with two AA cruisers (Jared: only air cover saves it).
+- AI: strikes put enemy carriers first; carriers scout until the enemy carriers are tracked; carrier groups close to
+  ~280 km of a known enemy carrier.
+- arena `midway [seeds] [hours]`: day one at Midway scale (defender 3 CV, 2 BB + Outpost; attacker 4 CV + CVL, 4 BB,
+  transports). Latest 20 x 12 h: 6 attacker wins, 6 defender, 8 draws; attacker loses ~1.2 carriers, defender ~0.2;
+  the Outpost is barely touched because the AI has no objective yet.
+- Objectives (2026-12-18): AIController.takeObjective / holdObjective. Attackers' strikes rank the station right after
+  carriers; their battle line goes for the station only once no enemy carrier is known; their carriers close on the
+  station when no enemy carrier is known. Defenders' surface ships don't chase beyond 150 km of the station they
+  hold (air strikes still reach out) and fall back on it when idle. Day one (20 x 12 h): defender 17, attacker 3;
+  the Outpost was knocked out (or sunk) in 3 runs.
+- Siege layer (2026-12-18): Comp::Stores (a station's supply silos); `station = 1` classes take every hull hit on a
+  part (guns, bays, shield gen, silos; station_comp_hp 1500, hits x2.5); station AA follows its gun batteries.
+  `supply = N` ships (new ammo_ship, 900; Outpost silos 1,500) rearm friendly ships within 15 km once a minute, only
+  with no enemy ship within 100 km. A station whose silos survive rebuilds one wrecked part every 6 h. The AI sends
+  ships low on torpedoes / air torpedoes / shells to the nearest supplier. arena `siege [seeds] [days]` runs the
+  whole operation (attacker supply group 800 km out). Baseline, 10 runs: defence 10/10, attacker loses ~70%,
+  Outpost untouched. The attacker AI is naive (no plan), which is the next step: the five attacker paths.
+
+## Attacker plans for the siege (2026-12-18)
+- arena `siege [seeds] [days] [plan]` and `midway ... [plan]`: 0 naive, 1 carrier knockout, 2 Shade ambush first,
+  3 decoy and hammer (CVL + front battle group go forward as bait, main carriers hold strikes until the enemy has
+  launched at the bait), 4 suppress the station (guns, bays, shield gen, silos in that order), then storm.
+- Plans 1-4 share an attacker doctrine (my guesses): battle line rides with the carriers until released; gun ships
+  never go within 45 km of a station whose guns work; carrier strikes only at carriers, capital ships or (plan 4,
+  or once no enemy carrier is known) the station; strikes whose target ducks under the station's AA (range + 12 km)
+  turn back.
+- Found while tracing: the defender's carriers shelter beside the Outpost (inside its AA and its 96-craft CAP), and the
+  Outpost's 300 km surface radar x carrier signature sees the attacking carriers at ~500 km from the first minute.
+- Siege results (8 runs each, Midway scale): naive 0, carrier knockout 0, Shade ambush 0 (Shades die in the first
+  2 h either way, so it plays like plan 1), decoy and hammer 2 of 8, suppress then storm 0 (loses 75% in ~2 days).
+- Bigger attacker (MIDWAY_EXTRA_CV): +2 carriers: knockout 3 of 6, decoy 1 of 6. +4 carriers (8 CV + CVL):
+  knockout 5 of 6 and decoy 5 of 6, Outpost out in about 2 days with ~11% attacker losses. Cliff edge, not a slope.
+- Full results: arena-results/siege-plans.txt.
+
+## Siege tools: jammers, radar-killers, overextension (2026-12-18, Jared's ideas)
+- New `ew_destroyer` (DDE, 85 pts, 4 torps): radars within 180 km of it, or looking at any ship within 60 km of it,
+  work at 40% range (two jammers: 34%). Every radar it jams gets a bearing (blip) on it. Check 17: the Outpost spots
+  a carrier at ~420 km normally, ~170 km with a jammer escort.
+- New `shade_artillery` (SA, 130 pts, cloak, no torpedoes, 12 anti-radiation missiles in salvos of 6, 10 min reload).
+  `torp.arm`: 2,400 km/h, 280 km, hp 3, rides a radiating radar from launch; a hit wrecks that radar (Sensors
+  Destroyed; ships don't repair it in battle, a station with silos rebuilds it in its 6 h cycle). It can fire at any
+  radar it can hear (inside 1.2x that radar's reach). Fighters struggle to catch fast missiles (anti-torpedo work
+  scales with (700/speed)^2). Check 18: one or two salvos wreck the Outpost radar.
+- Stations keep backup radar arrays (wrecked radar = half range, not a fifth). Stations can no longer be sunk: hull
+  stops at 2%, so the operation is decided by the four parts.
+- Outpost station_comp_hp 1500 -> 5000 (each part now takes much more to wreck). Guess; see below.
+- Attacker plan 6 "draw them out": bait goes forward (as plan 3); the main carriers hold until the Outpost is
+  overextended (its carriers >170 km away or 24+ of its aircraft >150 km out), then strike the Outpost first.
+- Defender doctrine `homeGuard` (arena env MIDWAY_HOMEGUARD): carriers stay within 100 km of the Outpost, 16 fighters
+  stay home, decks only for carriers and capital ships (won't take the bait).
+- Results (8 runs x 10 days, full file arena-results/siege-tools.txt): with the new tools the attacker swings from
+  near-hopeless to winning. Decoy and hammer / draw them out win 8 of 8 in about 5 hours; a disciplined defender
+  still loses 6 of 8 (about 2.7 days). Carrier knockout with tools: 2 of 8 over ~7.6 days (closest to even).
+  The cause: once jammers delay the Outpost's warning and the bait pulls its air away, one full raid
+  (~150 torpedoes) wrecks all four parts at once. Open question for Jared: how much should one unopposed raid do?
+
+## History lessons build (2026-12-18, Jared decided 9 cards; plan doc https://claude.ai/artifact/GDxsnT2RkkogScpoVTvJ9U)
+All numbers below live in `data/tuning.cfg` (or `data/classes.cfg` where noted) and can change without a rebuild.
+- **Commanders.** Each AI side has a commander skill and a temperament (`commander <side> <grade> [aggressive|balanced|cautious]`
+  in scenarios; `MIDWAY_CMD_D` / `MIDWAY_CMD_A` = `veteran,cautious` in the arena). Experienced = skill 0.6 or more (`experienced_at`).
+- **Card 1, pickets.** An experienced base commander asks HQ for 3 picket pairs (frigate + destroyer) for an outer line 250 km
+  out (`picket_km`, `picket_pairs`), on the threat axis and 35 degrees either side. The arena grants it before the attack
+  (`MIDWAY_HQ=deny` refuses). Below 4-star rank the request is handled by the AI chain and only shows as a line in the feed.
+  Pickets hold their post, fight light raiders and radar-killers within 70 km, and fall back on the station from gun ships
+  and carriers, returning after 30 min.
+- **Card 2, radar interception.** Experienced commanders vector patrolling fighters onto raids up to 160 km out (`vector_km`);
+  green ones only fight what reaches 30 km. New order `orderVector` (recorded for replay).
+- **Card 3, reports.** The AI reads a commander's plot, not the raw sensor picture. Ship contacts reach it after 1 to 3 min
+  (distance to the nearest command ship), x6 under radio silence. Commanders below experienced ignore a lone ship contact
+  until it is identified or tracked 15 min (`doubt_s`). Anything within 60 km of one of our ships is seen at once.
+  Air contacts are not delayed (the air plot).
+- **Card 4, temperament.** Chase radius x1.6 aggressive / x0.6 cautious; retreat threshold 25% / 50% of points left
+  (35% balanced); carrier stand-off 224 / 336 km (280 balanced). Experienced defenders keep 16 fighters home and send only
+  half their bombers at a non-carrier target far from the station while the enemy carriers are still unfound (may be bait).
+- **Card 5, bay shield.** Lowering and raising each take 20 s (`bay_lower_s`, `bay_raise_s`). While open, 10% of a
+  fighter's strafing fire goes into the bays (`bay_strafe_frac`), with a 0.4% chance per hit to knock the bays down a step.
+  Strike escorts strafe a target carrier they find with its bays open. Experienced attackers launch at a carrier when they
+  see a raid flying home to it (within 15 min, `bay_window_s`).
+- **Card 6, repairs.** Tech multipliers: engines 1.5, sensors 3, guns 2, shield generator 4, bays 2, silos 1, yard 1.5.
+  Ships: damage control time = class `repair_s` x tech. Station: each step (wrecked > damaged > working) takes 3 h x tech of
+  yard work (`rebuild_base_h`), only with no enemy ship within 100 km and the silos intact. Working yard = 2 jobs, damaged
+  = 1, wrecked = none. Experienced: worst damage first, in order yard, shields, guns, bays, sensors, silos; green: in the
+  order things broke. The repair yard is a new station part (hits can land on it).
+- **Card 7, convoys.** Arena `MIDWAY_CONVOY=near` (every 2 days) or `isolated` (every 5 days): an ammunition ship with
+  16 replacement fighters and 2 destroyers, from 300 km west. Cargo goes into the silos and hangar up to the class maximum;
+  then the convoy goes home and jumps out. Convoy ships don't count in a side's starting points. Attacker convoys: not built.
+- **Card 8, garrison.** Outpost garrison 1,500 (`classes.cfg`), 300 per section (guns, bays, shield gen, silos, yard).
+  Each time a part is knocked down a step, 5% of that section's troops die (`bombard_kill`). Marines: 40 per capital ship,
+  20 per cruiser, 300 per troop transport. They land only from within 5 km once the station's guns are wrecked, on the
+  weakest section. Fight once a minute: each side loses 0.002 x the other's numbers, defenders x2 (`board_rate`,
+  `defend_mult`). A taken section is wrecked for the defender and can't be repaired; survivors push on. All 5 held = captured.
+- **Card 9, hunting.** Experienced attackers send small strikes (4 bombers + 8 fighters, or 8 fighters) at enemy light ships
+  between the station's AA and 400 km out (`hunt_km`), one per carrier every 10 min, before the main blow.
+- **Raid limit (Jared 2026-12-18, card "Raid wrecks only its target").** A raid's hits on the Outpost go to its aimed part
+  (else the first part it hits). After it has wrecked `raid_parts` = 2 parts, further hits on parts do nothing for
+  `raid_lock_s` = 600 s; the next parts need another raid. Bait-plan attackers keep raiding the Outpost once a part is down.
+  Tested (plan 6 + jammers + radar-killers, convoys every 2 days): 1 part per raid = attacker 0 of 8 vs a veteran defender;
+  2 parts = veteran vs veteran 1 of 4, green attacker vs veteran 3 of 6; 3 parts = 1 of 4 and 4 of 6.
+  Open: a veteran attacker does no better than a green one. Its own habits (picket hunting, early belief in reports)
+  don't help it yet. Picket hunting moved to destroyers and the bait group, since carrier strikes gave the carriers away.

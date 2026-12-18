@@ -35,6 +35,7 @@ void World::step() {
     doAirCombat();
     doAA();
     doShieldsAndRepair();
+    if (int(t_) % 60 == 0) { doSupply(); doBoarding(); }
     doJumps();
     maintainGroups();
     // clean up spent torpedoes and their contacts
@@ -52,6 +53,7 @@ void World::doReinforcements() {
         int id = addShip(r.side, r.cls, r.callsign, r.name, r.pos, r.heading, r.skill, err);
         if (id < 0) continue;
         Ship* s = ship(id); s->speedSet = SpeedSet::Cruise;
+        s->convoyTo = r.convoyTo; s->cargoCraft = r.cargoCraft; s->cargoFighters = r.cargoFighters; s->convoyHome = r.pos;
         ev(r.side, 3, Ev::Reinforcement, id);
         // Exit burst: everyone with a ship within 600 km hears it, with a rough position and size.
         for (size_t i = 0; i < sides.size(); ++i) {
@@ -166,13 +168,49 @@ void World::doShipMovement() {
             }
             want = normDeg(want + s.evadeOffset);
         }
+        // crews turn away from a torpedo they can see closing on them and run ("combing the tracks").
+        // Over-the-horizon shots run slowly after their launch sprint, so a ship that sees them early can outrun them;
+        // a bomber's close-range drop arrives too fast for that to matter.
+        bool combing = false, guessing = false; double gd = 1e18; Vec2 heardAt;
+        if (db_.tuning.torp_react_km > 0 && s.speedSet != SpeedSet::Stop && !s.jumping) {
+            double bd = db_.tuning.torp_react_km; Vec2 from;
+            for (auto& [id, k] : sides[s.side].contacts) {
+                if (k.kind != ObjKind::Torp || k.gone) continue;
+                // heard the launch but lost the track: the crew can only guess, so it weaves
+                // heard the launch but lost the track: turn away from where it was heard and run (the old "turn away" doctrine)
+                if (t_ - k.lastSeen > 10) {
+                    double dh = dist(k.estPos, s.pos);
+                    if (t_ - k.lastSeen < 1500 && dh < db_.tuning.sprint_heard_km && dh < gd) { gd = dh; heardAt = k.estPos; guessing = true; }
+                    continue;
+                }
+                Vec2 rel = s.pos - k.estPos; double d = len(rel);
+                if (d >= bd || d < 1e-6) continue;
+                double v = len(k.estVel); if (v < 1e-9) continue;
+                double along = (rel.x * k.estVel.x + rel.y * k.estVel.y) / v;      // closing distance along its track
+                double miss = std::sqrt(std::max(0.0, d * d - along * along));       // how far off its track we are
+                if (along <= 0 || miss > 12) continue;
+                bd = d; from = k.estPos; combing = true;
+            }
+            if (combing) want = bearingDeg(from, s.pos);
+            else if (guessing) {
+                // the spread was aimed where we were going to be: reverse our sideways motion relative to the shooter
+                // so we end up far from that spot. Decided once per alarm, then held.
+                if (t_ > s.dodgeUntil) {
+                    double away = bearingDeg(heardAt, s.pos), a1 = normDeg(away + 90), a2 = normDeg(away - 90);
+                    s.dodgeHeading = std::fabs(angleDiff(s.heading, a1)) > std::fabs(angleDiff(s.heading, a2)) ? a1 : a2;
+                }
+                s.dodgeUntil = t_ + 60;
+                want = s.dodgeHeading; combing = true;
+            }
+        }
         double turn = s.cls->turn_dps * (s.comp[size_t(Comp::Engines)] == CompState::Destroyed ? 0.3 : 1.0) * DT;
         double d = angleDiff(s.heading, want);
         s.heading = normDeg(s.heading + std::clamp(d, -turn, turn));
         double target = std::min(s.maxSpeed(), speedCap);
         // a carrier launching or recovering holds a steady, slow course
         if (s.cls->bays > 0 && t_ < s.baysOpenUntil && db_.tuning.launch_speed_kmh > 0) target = std::min(target, db_.tuning.launch_speed_kmh);
-        if (s.evade) target *= 0.9;
+        if (s.evade && !combing) target *= 0.9;
+        if (combing) target = std::min(s.maxSpeed(), speedCap);
         double acc = s.cls->accel_kmhps * DT;
         s.speed += std::clamp(target - s.speed, -acc * 2, acc);
         if (s.speed < 0) s.speed = 0;
@@ -184,7 +222,7 @@ void World::doShipMovement() {
 void World::doLaunches() {
     for (size_t i = 0; i < ships.size(); ++i) {
         if (!ships[i].alive() || ships[i].launchQ.empty()) continue;
-        ships[i].baysOpenUntil = t_ + 1; // shield over the bays is down while launching
+        if (!baysDown(ships[i])) continue;   // the bay shield must come down first (open and exposed while it does)
         if (ships[i].launchQ.front().readyAt > t_) continue;
         LaunchReq r = ships[i].launchQ.front(); ships[i].launchQ.pop_front();
         Ship& s = ships[i];
@@ -200,7 +238,7 @@ void World::doLaunches() {
         q.skill = s.skill; q.mission = Mission(r.mission); q.target = r.target; q.point = r.point; q.guard = r.guard; q.groupTag = r.groupTag;
         if (cc->torps > 0) { int each = std::min(cc->torps, s.airTorps / n); q.torpsEach = each; s.airTorps -= each * n; }
         q.launchedT = t_; q.enduranceLeft_s = cc->endurance_min * 60; q.boostLeft_s = cc->boost_min * 60;
-        s.lastLaunchT = t_; s.baysOpenUntil = t_ + 30;
+        s.lastLaunchT = t_; s.baysOpenUntil = t_ + 30 + db_.tuning.bay_raise_s;
         squads.push_back(q);
         ev(s.side, 1, Ev::SquadronLaunched, q.id, q.target, n);
     }
@@ -210,6 +248,13 @@ void World::doLaunches() {
         for (auto& b : squads) if (b.alive() && b.side == q.side && b.groupTag == q.groupTag && q.groupTag != 0 && b.mission == Mission::Strike) { q.guard = b.id; break; }
         if (q.guard < 0 && t_ - q.launchedT > 120) q.mission = Mission::Return;
     }
+}
+
+bool World::baysDown(Ship& s) {
+    // shield over the bays: down (open) while t < baysOpenUntil. Coming down takes bay_lower_s, and the bay is exposed meanwhile.
+    if (t_ > s.baysOpenUntil && t_ >= s.bayLowerDoneT) s.bayLowerDoneT = t_ + db_.tuning.bay_lower_s;
+    s.baysOpenUntil = std::max(s.baysOpenUntil, t_ + 1);
+    return t_ >= s.bayLowerDoneT;
 }
 
 Ship* World::nearestFriendlyCarrier(int side, Vec2 p) {
@@ -223,7 +268,7 @@ void World::landSquadron(Squadron& q, Ship& c) {
     c.hangar[q.cls->key] += q.count;
     c.airTorps += q.torpsEach * q.count;
     q.status = Status::Landed;
-    c.baysOpenUntil = t_ + 30; c.lastLaunchT = t_;
+    c.baysOpenUntil = t_ + 30 + db_.tuning.bay_raise_s; c.lastLaunchT = t_;
     ev(q.side, 1, Ev::SquadronLanded, q.id, c.id, q.count);
     for (auto& sd : sides) { auto it = sd.contacts.find(q.id); if (it != sd.contacts.end()) it->second.gone = true; }
 }
@@ -268,6 +313,15 @@ void World::doSquadronMovement() {
             Ship* g = ship(q.guard); if (!g || !g->alive()) { g = home; q.guard = home ? home->id : -1; }
             if (!g) { q.mission = Mission::Return; break; }
             bool antiTorp = q.cls->anti_torp > 0;
+            if (q.vectorTo >= 0) {   // vectored out by radar: meet the raid well before it reaches the ship we guard
+                const Contact* vc = contact(q.side, q.vectorTo);
+                if (!vc || vc->gone || t_ - vc->lastSeen > 120 || dist(vc->estPos, g->pos) > 220) q.vectorTo = -1;
+                else {
+                    int near = nearestEnemyAir(q.pos, 15, antiTorp);
+                    int tg = near >= 0 ? near : q.vectorTo;
+                    goal = contact(q.side, tg)->estPos; q.engagedWith = near; useBoost = true; haveGoal = true; break;
+                }
+            }
             int tgt = isBomber(q.cls) ? -1 : nearestEnemyAir(g->pos, 30, antiTorp);
             if (tgt >= 0) { goal = contact(q.side, tgt)->estPos; q.engagedWith = tgt; useBoost = true; }
             else goal = g->pos + headingVec(normDeg(t_ * 1.5 + q.id * 40)) * 5;
@@ -277,6 +331,12 @@ void World::doSquadronMovement() {
             Squadron* g = squad(q.guard);
             if (!g || !g->alive() || g->mission == Mission::Return) { q.mission = Mission::Return; break; }
             int tgt = nearestEnemyAir(g->pos, 12, q.cls->anti_torp > 0);
+            // card 5: when the strike reaches a carrier caught with its bay shield down, escorts with guns go in on the bays
+            if (tgt < 0 && q.cls->ship_attack > 0) if (Ship* ts = ship(g->target)) if (ts->alive() && ts->cls->bays > 0 && t_ < ts->baysOpenUntil && dist(q.pos, ts->pos) < 12) {
+                goal = ts->pos;
+                if (dist(q.pos, ts->pos) <= 2.0) for (int k = 0; k < q.count; ++k) applyDamage(*ts, q.cls->ship_attack, DmgType::Beam, q.side, q.id, true);
+                haveGoal = true; break;
+            }
             if (tgt >= 0) { goal = contact(q.side, tgt)->estPos; q.engagedWith = tgt; }
             else goal = g->pos + headingVec(g->heading + 150) * 1.5;
             cruise = std::max(cruise, g->cls->speed_kmh); useBoost = tgt >= 0;
@@ -315,7 +375,7 @@ void World::doSquadronMovement() {
             if (ownEyes && q.torpsEach == 0 && q.cls->ship_attack > 0 && dTrue <= 2.0) {
                 // strafing run: beam damage, only matters against light shields
                 double hits = q.count;
-                for (int k = 0; k < int(hits); ++k) applyDamage(*ts, q.cls->ship_attack, DmgType::Beam, q.side, q.id);
+                for (int k = 0; k < int(hits); ++k) applyDamage(*ts, q.cls->ship_attack, DmgType::Beam, q.side, q.id, true);
                 if (q.searchUntil < 0) q.searchUntil = t_ + 60;
                 if (t_ > q.searchUntil) { q.mission = Mission::Return; break; }
             }
@@ -336,7 +396,7 @@ void World::doSquadronMovement() {
         if (q.mission == Mission::Return) {
             if (home) {
                 goal = home->pos; haveGoal = true;
-                if (dist(q.pos, home->pos) < 1.5) { landSquadron(q, *home); continue; }
+                if (dist(q.pos, home->pos) < 1.5 && baysDown(*home)) { landSquadron(q, *home); continue; }
             } else { haveGoal = false; }
         }
         double speed = cruise;
@@ -366,12 +426,29 @@ void World::launchTorps(Ship& s, int targetObj, int n) {
     n = std::min({n, s.cls->torp_tubes, s.torpsLeft});
     if (n <= 0) return;
     double d = dist(s.pos, c->estPos);
-    Vec2 lead = c->estPos + c->estVel * (d / kmhToKms(tc->speed_kmh));
+    double sprintKm = tc->sprint_kmh > 0 ? std::min(d, tc->sprint_km) : 0;
+    double runS = sprintKm / kmhToKms(tc->sprint_kmh > 0 ? tc->sprint_kmh : tc->speed_kmh) + (d - sprintKm) / kmhToKms(tc->speed_kmh);
+    Vec2 lead = c->estPos + c->estVel * runS;
     double brg = bearingDeg(s.pos, lead);
     for (int k = 0; k < n; ++k) spawnTorp(s.side, s.id, tc, s.pos, normDeg(brg + (k - (n - 1) / 2.0) * 2.0), targetObj);
     s.torpsLeft -= n; s.torpReadyT = t_ + s.cls->torp_reload_s; s.lastFiredT = t_;
     ev(s.side, 2, Ev::TorpsLaunched, s.id, targetObj, n);
     if (s.torpsLeft == 0) ev(s.side, 1, Ev::AmmoOut, s.id, -1, 0, 0, "torpedoes");
+}
+
+// Anti-radiation missiles: aimed at a radar the ship can hear; no contact needed beyond the emission itself.
+void World::launchArms(Ship& s, int targetObj, int n) {
+    const TorpClass* tc = db_.torp(s.cls->arm_type);
+    const Ship* e = ship(targetObj);
+    if (!tc || !e || !hearsRadar(s, *e) || t_ < s.armReadyT) return;
+    if (n <= 0) n = s.cls->arm_salvo;
+    n = std::min({n, s.cls->arm_salvo, s.armsLeft});
+    if (n <= 0 || dist(s.pos, e->pos) > tc->range_km * 0.95) return;
+    double brg = bearingDeg(s.pos, e->pos);
+    for (int k = 0; k < n; ++k) spawnTorp(s.side, s.id, tc, s.pos, normDeg(brg + (k - (n - 1) / 2.0) * 1.0), targetObj);
+    s.armsLeft -= n; s.armReadyT = t_ + s.cls->arm_reload_s; s.lastFiredT = t_;
+    ev(s.side, 2, Ev::TorpsLaunched, s.id, targetObj, n, 0, "anti-radiation missiles");
+    if (s.armsLeft == 0) ev(s.side, 1, Ev::AmmoOut, s.id, -1, 0, 0, "anti-radiation missiles");
 }
 
 // ---------------------------------------------------------------- torpedoes
@@ -385,20 +462,24 @@ void World::doTorpedoes() {
         if (tg && tg->alive()) {
             double d = dist(t.pos, tg->pos);
             double seek = t.cls->seeker_km * (tg->cloaked ? 0.5 : 1.0);
+            if (t.cls->seeks_radar) seek = tg->cloaked || tg->comp[size_t(Comp::Sensors)] == CompState::Destroyed ? 0 : 1e9;   // rides the beam while the radar radiates
             if (d <= seek) {
                 t.homing = true;
-                Vec2 lead = tg->pos + objVel(tg->id) * (d / kmhToKms(t.cls->speed_kmh));
+                Vec2 lead = tg->pos + objVel(tg->id) * (d / kmhToKms(t.cls->speedAt(t.cls->range_km - t.rangeLeft, t.homing)));
                 double want = bearingDeg(t.pos, lead);
-                t.heading = normDeg(t.heading + std::clamp(angleDiff(t.heading, want), -6.0, 6.0));
+                t.heading = normDeg(t.heading + std::clamp(angleDiff(t.heading, want), -t.cls->turn_dps * DT, t.cls->turn_dps * DT));
             }
         }
-        double stepKm = kmhToKms(t.cls->speed_kmh) * DT;
+        double stepKm = kmhToKms(t.cls->speedAt(t.cls->range_km - t.rangeLeft, t.homing)) * DT;
         t.pos += headingVec(t.heading) * stepKm; t.rangeLeft -= stepKm;
         if (t.rangeLeft <= 0) { t.alive = false; continue; }
         for (auto& s : ships) {
             if (!s.alive() || s.side == t.side) continue;
             if (dist(s.pos, t.pos) <= s.cls->radius_km + 0.1) {
                 t.alive = false;
+                if (t.cls->seeks_radar) {   // wrecks the radar it rides in on; small warhead otherwise
+                    if (s.comp[size_t(Comp::Sensors)] != CompState::Destroyed) { s.comp[size_t(Comp::Sensors)] = CompState::Destroyed; ev(s.side, 2, Ev::Component, s.id, -1, int(Comp::Sensors), 1); }
+                }
                 hits[{s.id, t.launcher}]++;
                 pending.push_back({s.id, t.side, t.launcher, t.cls->damage});
                 { Impact im; im.p = t.pos; im.side = t.side; im.ship = s.id; im.type = DmgType::Torp; impacts.push_back(im); }
@@ -509,9 +590,28 @@ void World::doSalvoImpacts() {
 }
 
 // ---------------------------------------------------------------- damage
-void World::applyDamage(Ship& s, double raw, DmgType type, int srcSide, int srcObj) {
+void World::applyDamage(Ship& s, double raw, DmgType type, int srcSide, int srcObj, bool fromAir) {
     if (!s.alive()) return;
     s.lastHitT = t_;
+    if (fromAir && s.cls->bays > 0 && t_ < s.baysOpenUntil && s.comp[size_t(Comp::Bays)] != CompState::Destroyed) {
+        // the bay shield is down (launching, recovering, or still lowering/raising): any fighter can shoot into the bays,
+        // no disruptor needed. Only a share of the fire goes in, but it lands on the bays and the hull behind them.
+        double in = raw * db_.tuning.bay_strafe_frac;
+        if (s.cls->station) {
+            s.compDmg[size_t(Comp::Bays)] += in * 2.5;
+            auto& st = s.comp[size_t(Comp::Bays)];
+            CompState ns = s.compDmg[size_t(Comp::Bays)] >= s.cls->station_comp_hp ? CompState::Destroyed : s.compDmg[size_t(Comp::Bays)] >= s.cls->station_comp_hp * 0.5 ? CompState::Damaged : CompState::Ok;
+            if (int(ns) > int(st)) { st = ns; ev(s.side, 2, Ev::Component, s.id, -1, int(Comp::Bays), st == CompState::Destroyed ? 1 : 0); }
+        } else {
+            s.hull -= in;
+            if (s.hull <= 0) { destroyShip(s, srcSide); return; }
+            if (rng_.chance(db_.tuning.bay_comp_chance)) {
+                auto& st = s.comp[size_t(Comp::Bays)];
+                st = st == CompState::Ok ? CompState::Damaged : CompState::Destroyed;
+                ev(s.side, 2, Ev::Component, s.id, -1, int(Comp::Bays), st == CompState::Destroyed ? 1 : 0);
+            }
+        }
+    }
     double hullDmg = 0;
     bool shieldUp = s.shield > 0 && s.comp[size_t(Comp::ShieldGen)] != CompState::Destroyed;
     if (shieldUp) {
@@ -536,10 +636,32 @@ void World::applyDamage(Ship& s, double raw, DmgType type, int srcSide, int srcO
     if (hullDmg <= 0) return;
     double before = s.hull / s.cls->hull;
     s.hull -= hullDmg;
+    if (s.cls->station && s.hull <= 0) s.hull = s.cls->hull * 0.02;   // too big to sink: a station is put out of commission part by part
     double after = s.hull / s.cls->hull;
     if (s.hull <= 0) { destroyShip(s, srcSide); return; }
     if ((before > 0.5 && after <= 0.5) || (before > 0.25 && after <= 0.25))
         ev(s.side, 2, Ev::ShipHeavyDamage, s.id, -1, 0, after);
+    if (s.cls->station) {
+        // a station's parts are big targets of their own: every hit lands on one of them
+        std::vector<Comp> opts; for (Comp c : {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores, Comp::Yard}) if (s.comp[size_t(c)] != CompState::Destroyed) opts.push_back(c);
+        if (opts.empty()) return;
+        Comp c = opts[rng_.below(int(opts.size()))];
+        if (s.aimPart >= 0 && s.comp[size_t(s.aimPart)] != CompState::Destroyed && rng_.chance(0.6)) c = Comp(s.aimPart);   // strikes briefed on one part mostly hit it
+        if (db_.tuning.raid_focus > 0) {   // a raid wrecks only its target
+            if (t_ - s.lastPartWreckT >= db_.tuning.raid_lock_s) s.raidWrecks = 0;   // a new raid
+            if (s.raidWrecks >= int(db_.tuning.raid_parts) && t_ - s.lastPartWreckT < db_.tuning.raid_lock_s) return;
+            if (s.aimPart >= 0 && s.comp[size_t(s.aimPart)] != CompState::Destroyed) c = Comp(s.aimPart);
+            else { if (s.raidPart < 0 || s.comp[size_t(s.raidPart)] == CompState::Destroyed) s.raidPart = int(c); c = Comp(s.raidPart); }
+        }
+        auto& st = s.comp[size_t(c)];
+        s.compDmg[size_t(c)] += hullDmg * 2.5;   // parts are what the attacker aims at
+        CompState ns = s.compDmg[size_t(c)] >= s.cls->station_comp_hp ? CompState::Destroyed : s.compDmg[size_t(c)] >= s.cls->station_comp_hp * 0.5 ? CompState::Damaged : CompState::Ok;
+        if (ns != st && int(ns) > int(st)) {
+            st = ns; if (st == CompState::Destroyed) { if (t_ - s.lastPartWreckT >= db_.tuning.raid_lock_s) s.raidWrecks = 0; s.lastPartWreckT = t_; ++s.raidWrecks; } s.compHitT[size_t(c)] = t_; s.rebuildProgress[size_t(c)] = 0; s.garrison[size_t(c)] *= 1 - db_.tuning.bombard_kill; ev(s.side, 2, Ev::Component, s.id, -1, int(c), st == CompState::Destroyed ? 1 : 0);
+            if (c == Comp::ShieldGen && st == CompState::Destroyed) s.shield = 0;
+        }
+        return;
+    }
     double p = std::min(0.6, hullDmg / s.cls->hull * 3);
     if (rng_.chance(p)) {
         std::vector<Comp> opts = {Comp::Engines, Comp::Sensors, Comp::ShieldGen};
@@ -548,7 +670,7 @@ void World::applyDamage(Ship& s, double raw, DmgType type, int srcSide, int srcO
         Comp c = opts[rng_.below(int(opts.size()))];
         auto& st = s.comp[size_t(c)];
         if (st != CompState::Destroyed) {
-            st = st == CompState::Ok ? CompState::Damaged : CompState::Destroyed;
+            st = st == CompState::Ok ? CompState::Damaged : CompState::Destroyed; s.compHitT[size_t(c)] = t_;
             ev(s.side, 2, Ev::Component, s.id, -1, int(c), st == CompState::Destroyed ? 1 : 0);
             if (c == Comp::ShieldGen && st == CompState::Destroyed) s.shield = 0;
         }
@@ -621,7 +743,8 @@ void World::doAirCombat() {
         Torpedo* best = nullptr; double bd = 3.0;
         for (auto& t : torps) if (t.alive && t.side != q.side) { double d = dist(q.pos, t.pos); if (d < bd) { bd = d; best = &t; } }
         if (!best) continue;
-        best->hp -= q.count * q.cls->anti_torp * DT * rng_.range(0.5, 1.5);
+        double fast = std::min(1.0, 700.0 / std::max(1.0, best->cls->speedAt(best->cls->range_km - best->rangeLeft, best->homing)));   // a fast missile is hard to catch
+        best->hp -= q.count * q.cls->anti_torp * DT * rng_.range(0.5, 1.5) * fast * fast;
         if (best->hp <= 0) { best->alive = false; ev(q.side, 1, Ev::TorpsShotDown, q.id, -1, 1); }
     }
 }
@@ -638,7 +761,8 @@ void World::doAA() {
                 double score = d - (q.torpsEach > 0 ? 100 : 0);
                 if (score < bd) { bd = score; best = &q; } }
             if (best) {
-                best->dmgPool += s.cls->aa_rating * DT * best->cls->aa_vuln * rng_.range(0.5, 1.5) * db_.tuning.sk(db_.tuning.aa_dealt, s.skill) * db_.tuning.sk(db_.tuning.aa_taken, best->skill);
+                double aaMul = !s.cls->station ? 1.0 : s.comp[size_t(Comp::Guns)] == CompState::Destroyed ? 0.0 : s.comp[size_t(Comp::Guns)] == CompState::Damaged ? 0.5 : 1.0;
+                best->dmgPool += aaMul * s.cls->aa_rating * DT * best->cls->aa_vuln * rng_.range(0.5, 1.5) * db_.tuning.sk(db_.tuning.aa_dealt, s.skill) * db_.tuning.sk(db_.tuning.aa_taken, best->skill);
                 int kills = 0;
                 while (best->dmgPool >= best->cls->hp && kills < best->count) { best->dmgPool -= best->cls->hp; ++kills; }
                 if (kills > 0) { int left = best->count - kills; loseCraft(*best, kills, s.side); if (left > 0) ev(s.side, 1, Ev::AirKills, s.id, best->id, kills); }
@@ -667,11 +791,19 @@ void World::doShieldsAndRepair() {
             s.shield = std::min(s.cls->shield, s.shield + s.cls->shield_regen * DT * (sg == CompState::Damaged ? 0.5 : 1));
             if (wasDown && s.shield > 0) ev(s.side, 1, Ev::ShieldsRestored, s.id);
         }
+        if (s.cls->station) continue;   // stations are rebuilt by their repair yard (doSupply)
+        // damage control works on one damaged system at a time. Card 6 triage: an experienced crew fixes what
+        // matters most first (shields, engines, bays, guns, sensors); a green one works in the order things broke.
         int dmgIdx = -1;
-        for (size_t c = 0; c < s.comp.size(); ++c) if (s.comp[c] == CompState::Damaged) { dmgIdx = int(c); break; }
+        if (s.skill >= db_.tuning.experienced_at - 1e-9) {
+            for (Comp c : {Comp::ShieldGen, Comp::Engines, Comp::Bays, Comp::Guns, Comp::Sensors}) if (s.comp[size_t(c)] == CompState::Damaged) { dmgIdx = int(c); break; }
+        } else {
+            double first = 1e18; for (size_t c = 0; c < s.comp.size(); ++c) if (s.comp[c] == CompState::Damaged && s.compHitT[c] < first) { first = s.compHitT[c]; dmgIdx = int(c); }
+        }
+        if (dmgIdx != s.lastRepairIdx) { s.repairProgress = 0; s.lastRepairIdx = dmgIdx; }
         if (dmgIdx >= 0) {
             s.repairProgress += DT * db_.tuning.sk(db_.tuning.repair, s.skill);
-            if (s.repairProgress >= s.cls->repair_s) {
+            if (s.repairProgress >= s.cls->repair_s * db_.tuning.techOf(dmgIdx)) {
                 s.repairProgress = 0; s.comp[dmgIdx] = CompState::Ok;
                 ev(s.side, 1, Ev::Repaired, s.id, -1, dmgIdx);
             }
@@ -712,6 +844,102 @@ void World::checkVictory() {
         result_.winner = w; result_.reason = "time limit reached";
     }
     if (result_.over) { Event e; e.side = -1; e.prio = 3; e.kind = Ev::BattleOver; e.subject = result_.winner; e.text = result_.reason; emit(e); }
+}
+
+// ---------------------------------------------------------------- supply (runs once a minute)
+// Ammunition ships and a station's silos rearm friendly ships close alongside, but only in a lull (no enemy ship
+// within 100 km): torpedoes, aircraft torpedoes and gun salvos come out of a finite stock. A station whose silos
+// survive also slowly rebuilds one wrecked part every 6 hours. Nothing new is built: lost aircraft stay lost.
+// Card 6 (Jared 2026-12-18): a station's repair yard rebuilds its parts between engagements. A working yard runs two
+// jobs at once, a damaged yard one, a wrecked yard none. Each step (wrecked -> damaged -> working) takes rebuild_base_h
+// x the part's tech level, and needs the silos (materials). Work stops while enemy ships are within 100 km.
+// Triage: an experienced commander fixes what matters most first; a green one works in the order things broke.
+void World::stationRepairs(Ship& x) {
+    const auto& T = db_.tuning;
+    auto yard = x.comp[size_t(Comp::Yard)];
+    int crews = yard == CompState::Ok ? 2 : yard == CompState::Damaged ? 1 : 0;
+    if (crews == 0 || x.comp[size_t(Comp::Stores)] == CompState::Destroyed || x.heldBy[size_t(Comp::Yard)] != x.side) return;
+    for (auto& e : ships) if (e.alive() && e.side != x.side && dist(e.pos, x.pos) < 100) return;   // not between engagements
+    std::vector<int> jobs;
+    for (int c : {int(Comp::Yard), int(Comp::ShieldGen), int(Comp::Guns), int(Comp::Bays), int(Comp::Sensors), int(Comp::Stores)}) if (x.comp[size_t(c)] != CompState::Ok && x.heldBy[size_t(c)] == x.side) jobs.push_back(c);   // a section held by boarders can't be repaired
+    if (jobs.empty()) return;
+    bool expert = sides[x.side].cmdSkill >= T.experienced_at - 1e-9;
+    if (expert) std::stable_sort(jobs.begin(), jobs.end(), [&](int a, int b) { return int(x.comp[size_t(a)]) > int(x.comp[size_t(b)]); });   // wrecked parts first, in priority order
+    else std::stable_sort(jobs.begin(), jobs.end(), [&](int a, int b) { return x.compHitT[size_t(a)] < x.compHitT[size_t(b)]; });
+    const double hours = 60.0 / 3600;   // called once a minute
+    for (int k = 0; k < crews && k < int(jobs.size()); ++k) {
+        int c = jobs[size_t(k)];
+        x.rebuildProgress[size_t(c)] += hours;
+        if (x.rebuildProgress[size_t(c)] < T.rebuild_base_h * T.techOf(c)) continue;
+        x.rebuildProgress[size_t(c)] = 0;
+        if (x.comp[size_t(c)] == CompState::Destroyed) { x.comp[size_t(c)] = CompState::Damaged; x.compDmg[size_t(c)] = x.cls->station_comp_hp * 0.5; }
+        else { x.comp[size_t(c)] = CompState::Ok; x.compDmg[size_t(c)] = 0; }
+        if (c == int(Comp::Sensors) && x.comp[size_t(c)] == CompState::Ok) x.compDmg[size_t(c)] = 0;
+        ev(x.side, 1, Ev::Repaired, x.id, -1, c);
+    }
+}
+
+// Card 8 (Jared 2026-12-18): boarders and the garrison fight it out section by section, once a minute. Defenders in
+// their own shelters fight defend_mult times better, so it takes about 3 to 1 to win a section in a few hours.
+// A section the attacker holds stops working for the defender at once (its part is wrecked for them).
+void World::doBoarding() {
+    const auto& T = db_.tuning;
+    for (auto& st : ships) {
+        if (!st.alive() || !st.cls->station || st.boarderSide < 0) continue;
+        for (Comp p : {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores, Comp::Yard}) {
+            size_t i = size_t(p); double& A = st.boarders[i]; double& G = st.garrison[i];
+            if (A <= 0 || st.heldBy[i] != st.side) continue;
+            double dG = T.board_rate * A, dA = T.board_rate * T.defend_mult * G;
+            G = std::max(0.0, G - dG); A = std::max(0.0, A - dA);
+            if (G < 1) {
+                G = 0; st.heldBy[i] = st.boarderSide;
+                if (st.comp[i] != CompState::Destroyed) { st.comp[i] = CompState::Destroyed; if (p == Comp::ShieldGen) st.shield = 0; }
+                ev(st.boarderSide, 3, Ev::Note, st.id, -1, int(p), 0, "Our marines hold a section of the station.");
+                ev(st.side, 3, Ev::Note, st.id, -1, int(p), 0, "A section of the station has fallen to boarders.");
+                // the survivors push on into the next section that still holds out
+                int next = -1; double nd = 1e18;
+                for (Comp q : {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores, Comp::Yard}) if (st.heldBy[size_t(q)] == st.side && st.garrison[size_t(q)] < nd) { nd = st.garrison[size_t(q)]; next = int(q); }
+                if (next >= 0) { st.boarders[size_t(next)] += A; A = 0; }
+            } else if (A < 1) A = 0;
+        }
+    }
+}
+
+void World::doSupply() {
+    // convoys hand over their cargo once alongside the station
+    for (auto& c : ships) {
+        if (!c.alive() || c.convoyTo < 0 || c.delivered) continue;
+        Ship* st = ship(c.convoyTo);
+        if (!st || !st->alive()) { c.delivered = true; continue; }   // nothing left to deliver to: go home
+        if (dist(c.pos, st->pos) > 15 + st->cls->radius_km) continue;
+        c.delivered = true;
+        if (c.supplyLeft > 0 && st->comp[size_t(Comp::Stores)] != CompState::Destroyed) {
+            double room = std::max(0.0, st->cls->supply - st->supplyLeft), n = std::min(room, c.supplyLeft);
+            st->supplyLeft += n; c.supplyLeft -= n;
+        }
+        if (c.cargoFighters > 0 && !c.cargoCraft.empty() && st->comp[size_t(Comp::Bays)] != CompState::Destroyed) {
+            int cap = 0; for (auto& [k, v] : st->cls->hangar) if (k == c.cargoCraft) cap = v;
+            int n = std::min(c.cargoFighters, std::max(0, cap - st->hangar[c.cargoCraft]));
+            st->hangar[c.cargoCraft] += n; c.cargoFighters -= n;
+        }
+        ev(c.side, 2, Ev::Note, c.id, st->id, 0, 0, "Convoy alongside the station. Cargo handed over.");
+    }
+    for (auto& x : ships) {
+        if (!x.alive()) continue;
+        if (x.cls->station) stationRepairs(x);
+        if (x.supplyLeft <= 0 || (x.cls->station && x.comp[size_t(Comp::Stores)] == CompState::Destroyed)) continue;
+        bool lull = true;
+        for (auto& e : ships) if (e.alive() && e.side != x.side && dist(e.pos, x.pos) < 100) { lull = false; break; }
+        if (!lull) continue;
+        for (auto& y : ships) {
+            if (!y.alive() || y.side != x.side || dist(y.pos, x.pos) > 15 + x.cls->radius_km) continue;
+            auto take = [&](double want, double cost) { double n = std::min(want, x.supplyLeft / cost); x.supplyLeft -= n * cost; return int(n); };
+            if (y.torpsLeft < y.cls->torp_count) y.torpsLeft += take(std::min(4, y.cls->torp_count - y.torpsLeft), 1);
+            if (y.airTorps < y.cls->air_torps) y.airTorps += take(std::min(16, y.cls->air_torps - y.airTorps), 1);
+            if (y.salvosLeft < y.cls->gun.salvos) y.salvosLeft += take(std::min(10, y.cls->gun.salvos - y.salvosLeft), 0.25);
+            if (x.supplyLeft <= 0) break;
+        }
+    }
 }
 
 } // namespace sf

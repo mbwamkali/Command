@@ -6,8 +6,13 @@
 namespace sf {
 
 bool loadScenario(const std::string& path, World& w, ScenarioExtras& extra, std::string& err) {
-    std::ifstream in(path);
-    if (!in) { err = "cannot open scenario " + path; return false; }
+    std::string text;
+    if (!readTextFile(path, text)) { err = "cannot open scenario " + path; return false; }
+    return loadScenarioText(text, path, w, extra, err);
+}
+
+bool loadScenarioText(const std::string& text, const std::string& path, World& w, ScenarioExtras& extra, std::string& err) {
+    std::istringstream in(text);
     std::string line; int ln = 0;
     struct PendingShip { int side; std::string cls, cs, name; Vec2 p; double h, skill; };
     std::vector<PendingShip> pend;
@@ -48,6 +53,12 @@ bool loadScenario(const std::string& path, World& w, ScenarioExtras& extra, std:
             }
         } else if (kw == "start") extra.startCommands.push_back(rest(ss));
         else if (kw == "ailevel") { int sd, lv; if (!(ss >> sd >> lv)) return fail("ailevel <side> <level>"); extra.aiLevel[sd] = lv; }
+        else if (kw == "commander") {
+            int sd; std::string g, t; if (!(ss >> sd >> g)) return fail("commander <side> <skill|grade> [aggressive|balanced|cautious]");
+            char* end; double v = std::strtod(g.c_str(), &end); double gv;
+            if (*end != 0) { if (!w.db().tuning.gradeSkill(g, gv)) return fail("unknown grade " + g); v = gv; }
+            ss >> t; extra.commander[sd] = {v, t};
+        }
         else if (kw == "rank") { std::string r; ss >> r; extra.rank = r == "captain" ? 0 : r == "commodore" ? 1 : 2; }
         else return fail("unknown directive '" + kw + "'");
     }

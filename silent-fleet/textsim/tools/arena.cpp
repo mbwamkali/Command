@@ -1,7 +1,10 @@
+#include <set>
 // Arena: plays many AI-vs-AI encounters to measure crew skill and AI doctrine.
 //   arena <data dir> skill [seeds]        each matchup with side A's crew skill swept, side B at 0.5
 //   arena <data dir> ai <levelA> <levelB> [seeds]   doctrine A vs doctrine B, sides swapped half the time
 //   arena <data dir> grades [seeds]       every crew grade against every other, mirror matchups
+#include <algorithm>
+#include <map>
 #include "sf/ai.hpp"
 #include "sf/world.hpp"
 #include <cstdio>
@@ -62,6 +65,7 @@ static Result play(const ClassDB& db, const Matchup& m, uint64_t seed, double sk
     bool trace = std::getenv("ARENA_TRACE");
     while (!w.result().over) { ai0.update(w); ai1.update(w); w.step(); auto ev = w.drainEvents();
         if (trace && int(w.time()) % 120 == 0 && w.time() > 0) { std::printf("t=%5.0f", w.time()); for (auto& sh : w.ships) std::printf(" %s%s:%.0f/%.0f", sh.side == sA ? "A" : "B", sh.cls->abbrev.c_str(), sh.hull, sh.shield); std::printf("\n"); }
+        if (trace) for (auto& e : ev) if (e.kind == Ev::StrikeReleased || e.kind == Ev::TorpsShotDown || e.kind == Ev::AirKills || e.kind == Ev::SquadronDestroyed) { static int sd[2] = {0, 0}; if (e.kind == Ev::TorpsShotDown) { sd[e.side == sA ? 0 : 1]++; continue; } std::printf("  t=%5.0f ev%d side %s n=%d (torps shot down so far A:%d B:%d)\n", w.time(), int(e.kind), e.side == sA ? "A" : "B", e.count, sd[0], sd[1]); }
         if (trace) for (auto& e : ev) if (e.kind == Ev::SalvoResult || e.kind == Ev::ShipLost || e.kind == Ev::TorpHit || e.kind == Ev::TorpsLaunched || e.kind == Ev::ShieldsDown) {
             const Ship* a = w.ship(e.actor); if (!a) continue;
             std::printf("  t=%5.0f side%d %s %-14s kind=%d n=%d of %.0f\n", w.time(), a->side, a->side == sA ? "A" : "B", a->cls->key.c_str(), int(e.kind), e.count, e.value); } }
@@ -102,7 +106,9 @@ int main(int argc, char** argv) {
         int la = std::atoi(argv[3]), lb = std::atoi(argv[4]); int seeds = argc > 5 ? std::atoi(argv[5]) : 40;
         std::printf("AI level %d (A) vs level %d (B), crews 0.50, %d battles per matchup\n", la, lb, seeds);
         Tally all;
+        int only = std::getenv("ARENA_ONLY") ? std::atoi(std::getenv("ARENA_ONLY")) : -1; int mi = -1;
         for (auto& m : ms) {
+            if (++mi, only >= 0 && mi != only) continue;
             Tally t, t2;
             for (int i = 0; i < seeds; ++i) { auto r = play(db, m, 5000 + i, 0.5, 0.5, la, lb, i % 2); t.add(r); all.add(r); }
             // the asymmetric matchups are also played with the fleets the other way round
@@ -122,6 +128,146 @@ int main(int argc, char** argv) {
         int la = std::getenv("LA") ? std::atoi(std::getenv("LA")) : 2, lb = std::getenv("LB") ? std::atoi(std::getenv("LB")) : 2;
         auto r = play(db, m, std::atoi(argv[4]), 0.5, 0.5, la, lb, std::atoi(argv[5]));
         std::printf("winner %d lostA %.2f lostB %.2f\n", r.winner, r.lostA, r.lostB);
+    } else if (mode == "midway" || mode == "siege") {   // the Outpost operation at Midway scale: day one, or the whole siege
+        const bool siege = mode == "siege";
+        int plan = argc > 5 ? std::atoi(argv[5]) : 0;   // attacker plan (see AIController::plan)
+        int seeds = argc > 3 ? std::atoi(argv[3]) : 20; double hours = argc > 4 ? std::atof(argv[4]) * (siege ? 24 : 1) : (siege ? 240 : 12);
+        // defender = side 0 (west, Outpost at the origin), attacker = side 1 (east, arriving ~450-600 km out)
+        std::vector<Unit> D = {{"outpost", 0, 0},
+            {"carrier", -40, 150}, {"carrier", -45, 158}, {"carrier", -35, 142}, {"aa_cruiser", -32, 152}, {"aa_cruiser", -48, 146},
+            {"destroyer", -28, 160}, {"destroyer", -52, 160}, {"destroyer", -30, 138}, {"destroyer", -50, 138}, {"destroyer", -40, 168}, {"destroyer", -40, 132},
+            {"battleship", 60, 0}, {"battleship", 60, 8}, {"heavy_cruiser", 66, -6}, {"heavy_cruiser", 66, 14}, {"destroyer", 72, -2}, {"destroyer", 72, 10}, {"destroyer", 54, -8}, {"destroyer", 54, 16},
+            {"frigate", 180, 60}, {"destroyer", 176, 66}, {"frigate", 180, -60}, {"destroyer", 176, -66},
+            {"shade_hunter", 120, 0}, {"shade_killer", 150, 40}};
+        std::vector<Unit> A = {
+            {"carrier", 450, 60}, {"carrier", 455, 70}, {"carrier", 445, 50}, {"carrier", 460, 55}, {"light_carrier", 440, 66},
+            {"aa_cruiser", 438, 58}, {"aa_cruiser", 462, 64}, {"destroyer", 432, 52}, {"destroyer", 432, 70}, {"destroyer", 468, 48}, {"destroyer", 468, 74},
+            {"destroyer", 450, 40}, {"destroyer", 450, 82}, {"destroyer", 425, 61}, {"destroyer", 475, 61},
+            {"battleship", 470, -20}, {"battleship", 470, -12}, {"heavy_cruiser", 462, -26}, {"heavy_cruiser", 462, -6}, {"destroyer", 456, -16}, {"destroyer", 478, -28}, {"destroyer", 478, -4},
+            {"battleship", 600, -20}, {"battleship", 600, -12}, {"aa_cruiser", 594, -16}, {"aa_cruiser", 606, -16}, {"destroyer", 592, -24}, {"destroyer", 592, -8},
+            {"troop_transport", 620, 40}, {"troop_transport", 624, 46}, {"troop_transport", 616, 34}, {"destroyer", 612, 40},
+            {"shade_killer", 330, 30}, {"shade_killer", 340, 70}, {"shade_hunter", 320, 50}};
+        if (const char* x = std::getenv("MIDWAY_EXTRA_CV")) for (int k = 0; k < std::atoi(x); ++k) {   // what-if: a bigger attacking carrier force (each CV + AA cruiser + 2 DD)
+            double yy = 100 + 14 * k; A.push_back({"carrier", 452, yy}); A.push_back({"aa_cruiser", 444, yy + 4}); A.push_back({"destroyer", 440, yy - 4}); A.push_back({"destroyer", 464, yy + 6}); }
+        if (std::getenv("MIDWAY_EW")) {   // siege tools (Jared 2026-12-18): jammers with the carriers, radar-killers forward
+            A.push_back({"ew_destroyer", 446, 62}); A.push_back({"ew_destroyer", 456, 52});
+            A.push_back({"shade_artillery", 335, 15}); A.push_back({"shade_artillery", 335, 85}); }
+        if (siege) { A.push_back({"ammo_ship", 800, 60}); A.push_back({"ammo_ship", 806, 66}); A.push_back({"destroyer", 798, 72}); A.push_back({"destroyer", 808, 54}); }
+        int endedAtt = 0, endedTime = 0, endedSpent = 0; double endDaySum = 0;
+        struct Agg { int captured = 0; int attWin = 0, defWin = 0, draw = 0, outpostOut = 0; std::map<std::string, int> lostD, lostA; double stnHull = 0, stnShield = 0; int bays = 0, guns = 0, sgen = 0, stores = 0; double firstD = 0, firstA = 0; int firstDn = 0, firstAn = 0, dFirst = 0, aFirst = 0; double airD = 0, airA = 0, airLD = 0, airLA = 0; double ptsD = 0, ptsA = 0; } g;
+        const int firstSeed = std::getenv("SIEGE_FIRST") ? std::atoi(std::getenv("SIEGE_FIRST")) : 0;   // run seeds firstSeed .. firstSeed+seeds-1
+        for (int i = firstSeed; i < firstSeed + seeds; ++i) {
+            World w(db); w.sides.resize(2); w.sides[0].name = "Defender"; w.sides[1].name = "Attacker";
+            w.sides[0].ai = w.sides[1].ai = true; w.sides[0].searchDir = Vec2(1, 0); w.sides[1].searchDir = Vec2(-1, 0);
+            w.seed = 11000 + i; w.timeLimit_s = hours * 3600; Rng jit(w.seed * 7919 + 13); int n = 0;
+            auto place = [&](const std::vector<Unit>& us, int side) { for (auto& u : us) { std::string cs = (side == 0 ? "d" : "a") + std::to_string(++n);
+                double x = u.x + (u.x == 0 && u.y == 0 ? 0 : jit.normal() * 4), y = u.y + (u.x == 0 && u.y == 0 ? 0 : jit.normal() * 4);
+                if (w.addShip(side, u.cls, cs, cs, Vec2(x, y), side == 0 ? 90 : 270, 0.5, err) < 0) { std::printf("setup: %s\n", err.c_str()); std::exit(2); } } };
+            if (i % 2) { place(A, 1); place(D, 0); } else { place(D, 0); place(A, 1); }
+            // card 1 (Jared 2026-12-18): an experienced base commander asks HQ for the picket ships the screen needs; the AI
+            // chain grants it before the attack (MIDWAY_HQ=deny to refuse). They start on the outer posts.
+            if (const char* cd = std::getenv("MIDWAY_CMD_D")) {
+                AIController hq(0); std::string g = cd; size_t c = g.find(','); if (c != std::string::npos) g = g.substr(0, c);
+                double gv; char* end; double x = std::strtod(g.c_str(), &end); hq.cmdSkill = *end == 0 ? x : db.tuning.gradeSkill(g, gv) ? gv : 0.5;
+                for (auto& s : w.ships) if (s.cls->key == "outpost") hq.holdObjective = s.id;
+                auto req = hq.requests(w);
+                bool deny = std::getenv("MIDWAY_HQ") && std::string(std::getenv("MIDWAY_HQ")) == "deny";
+                if (i == firstSeed && !req.empty()) std::printf("  base commander requests %zu picket ships from HQ: %s\n", req.size(), deny ? "refused" : "granted");
+                if (!deny) { int k = 0; for (auto& cls : req) { const double offs[] = {0, 35, -35, 70, -70}; double off = offs[std::min(4, k / 2)]; Vec2 post = headingVec(normDeg(bearingDeg({0, 0}, w.sides[0].searchDir) + off)) * db.tuning.picket_km;
+                    std::string cs = "d" + std::to_string(++n); if (w.addShip(0, cls, cs, cs, post + Vec2(0, (k % 2) * 6), 90, 0.5, err) < 0) { std::printf("setup: %s\n", err.c_str()); std::exit(2); } ++k; } }
+            }
+            // card 7 (Jared 2026-12-18): defender supply convoys, as often as the base's distance from home allows.
+            // MIDWAY_CONVOY = near (every 2 days) | isolated (every 5 days) | none (default). Each: an ammunition ship
+            // with 16 replacement fighters and two destroyers, arriving 300 km west of the Outpost.
+            if (const char* cv = std::getenv("MIDWAY_CONVOY")) if (siege && std::string(cv) != "none") {
+                double every = std::string(cv) == "isolated" ? 5 : 2; int outpostId = -1; for (auto& s : w.ships) if (s.cls->key == "outpost") outpostId = s.id;
+                for (double day = every; day < hours / 24; day += every) {
+                    auto add = [&](const char* cls, double dy, int fighters) { Reinforcement r{day * 86400, 0, cls, "", "", Vec2(-300, dy), 90, 0.5};
+                        r.callsign = "c" + std::to_string(++n); r.name = r.callsign; r.convoyTo = outpostId; if (fighters) { r.cargoCraft = "multirole"; r.cargoFighters = fighters; } w.reinforcements.push_back(r); };
+                    add("ammo_ship", 0, 16); add("destroyer", 4, 0); add("destroyer", -4, 0);
+                }
+            }
+            w.start(); AIController ai0(0), ai1(1); ai0.setLevel(2); ai1.setLevel(2);
+            if (!std::getenv("MIDWAY_NOOBJ")) for (auto& s : w.ships) if (s.cls->key == "outpost") { ai0.holdObjective = s.id; ai1.takeObjective = s.id; }
+            ai1.plan = plan; ai0.homeGuard = std::getenv("MIDWAY_HOMEGUARD") != nullptr;
+            // commanders (history lessons): MIDWAY_CMD_D / MIDWAY_CMD_A = "<grade or skill>[,<temperament>]", e.g. veteran,cautious
+            auto setCmd = [&](AIController& ai, const char* env) { const char* v = std::getenv(env); if (!v) return; std::string s(v), g = s, t; size_t c = s.find(',');
+                if (c != std::string::npos) { g = s.substr(0, c); t = s.substr(c + 1); }
+                double gv; char* end; double x = std::strtod(g.c_str(), &end); ai.cmdSkill = *end == 0 ? x : db.tuning.gradeSkill(g, gv) ? gv : 0.5; ai.temper = AIController::temperFromName(t); };
+            setCmd(ai0, "MIDWAY_CMD_D"); setCmd(ai1, "MIDWAY_CMD_A"); w.sides[0].cmdSkill = ai0.cmdSkill; w.sides[1].cmdSkill = ai1.cmdSkill;
+            if (plan == 3 || plan == 6) for (auto& s : w.ships) if (s.side == 1 && (s.cls->key == "light_carrier" || (s.pos.x > 440 && s.pos.x < 495 && s.pos.y < 0))) ai1.decoy.insert(s.id);
+            double found[2] = {-1, -1};   // when each side first had an enemy carrier on its plot
+            bool tr = std::getenv("ARENA_TRACE") && i == firstSeed;
+            const char* endWhy = "time"; double outSince = -1;
+            while (!w.result().over) { ai0.update(w); ai1.update(w); w.step(); auto evs = w.drainEvents();
+                if (siege && int(w.time()) % 600 == 0) {   // operation end conditions (Jared: past 10 days the attack has failed)
+                    const Ship* st = nullptr; for (auto& s : w.ships) if (s.cls->key == "outpost") st = &s;
+                    auto dead = [&](Comp c) { return st->comp[size_t(c)] == CompState::Destroyed; };
+                    if (st && st->alive() && st->captured()) { endWhy = "captured"; break; }   // card 8: marines hold every section
+                    // test switch MIDWAY_OUT_HOLD_H: the Outpost counts as out of commission only once all four parts have stayed wrecked this long
+                    static const double holdH = std::getenv("MIDWAY_OUT_HOLD_H") ? std::atof(std::getenv("MIDWAY_OUT_HOLD_H")) : 0;
+                    bool allDead = st && st->alive() && dead(Comp::Guns) && dead(Comp::Bays) && dead(Comp::ShieldGen) && dead(Comp::Stores);
+                    if (!allDead) outSince = -1; else if (outSince < 0) outSince = w.time();
+                    if (!st || !st->alive() || (allDead && w.time() - outSince >= holdH * 3600)) { endWhy = "outpost"; break; }
+                    bool punch = false; for (auto& s : w.ships) if (s.side == 1 && s.alive() && (s.cls->carrier || s.cls->abbrev == "BB")) punch = true;
+                    if (!punch) { endWhy = "spent"; break; }
+                }
+                if (tr && int(w.time()) % 1800 == 0) { std::printf("  t=%4.1fh", w.time() / 3600); for (auto& s : w.ships) if (s.alive() && s.cls->bays > 0 && s.cls->flank_kmh > 0) {
+                        double bd = -1; for (auto& [cid, c] : w.sides[s.side].contacts) if (!c.gone && c.kind == ObjKind::Ship && w.time() - c.lastSeen < 1800) if (auto t = w.ship(cid)) if (t->cls->bays > 0 && t->alive()) { double d = dist(c.estPos, s.pos); if (bd < 0 || d < bd) bd = d; }
+                        int bmb = s.hangar.count("bomber") ? s.hangar.at("bomber") : 0; std::printf(" %s%s(%.0f,%.0f) b%d t%d near%.0f;", s.side ? "A" : "D", s.cls->abbrev.c_str(), s.pos.x, s.pos.y, bmb, s.airTorps, bd); }
+                    for (auto& s : w.ships) if (s.cls->key == "outpost") std::printf(" STN radar %d", int(s.comp[size_t(Comp::Sensors)]));
+                    for (auto& s : w.ships) if (s.alive() && s.cls->arm_count > 0) std::printf(" SA(%.0f,%.0f)%s arms%d bat%.0f", s.pos.x, s.pos.y, s.cloaked ? "c" : "", s.armsLeft, s.battery_s / 60);
+                    std::printf(" overext %d\n", int(ai1.overext_)); }
+                if (tr) { static std::map<int, Vec2> armSeen; std::set<int> now;
+                    for (auto& t : w.torps) if (t.alive && t.cls->seeks_radar) { now.insert(t.id); armSeen[t.id] = t.pos; }
+                    for (auto it = armSeen.begin(); it != armSeen.end();) { if (!now.count(it->first)) { std::printf("    t=%5.0f ARM %d ended at (%.1f,%.1f)\n", w.time(), it->first, it->second.x, it->second.y); it = armSeen.erase(it); } else ++it; } }
+                if (tr) for (auto& e : evs) {
+                    if (e.kind == Ev::TorpsLaunched && e.text == "anti-radiation missiles") { auto t = w.ship(e.subject); std::printf("    t=%5.0f ARM x%d at %s\n", w.time(), e.count, t ? t->cls->key.c_str() : "?"); }
+                    if (e.kind == Ev::Component && e.count == int(Comp::Sensors)) { auto t = w.ship(e.actor); std::printf("    t=%5.0f radar %s on %s %s\n", w.time(), e.value > 0 ? "WRECKED" : "damaged", t && t->side == 0 ? "DEF" : "ATT", t ? t->cls->key.c_str() : "?"); }
+                    if (e.kind == Ev::StrikeReleased) { auto q = w.squad(e.actor); auto t = w.ship(e.subject); std::printf("    t=%5.0f %s strike %s released %d on %s\n", w.time(), q && q->side == 0 ? "DEF" : "ATT", q ? q->cls->key.c_str() : "?", e.count, t ? t->cls->key.c_str() : "?"); }
+                    if (e.kind == Ev::TorpHit && e.prio == 3) { auto t = w.ship(e.actor); std::printf("    t=%5.0f torp hits on %s %s x%d hull %.0f%%\n", w.time(), t && t->side == 0 ? "DEF" : "ATT", t ? t->cls->key.c_str() : "?", e.count, t ? 100 * t->hull / t->cls->hull : 0); }
+                    if (e.kind == Ev::SquadronDestroyed) { auto q = w.squad(e.actor); std::printf("    t=%5.0f %s squad %s %s gone (%s) at (%.0f,%.0f) launched %d\n", w.time(), e.side == 0 ? "DEF" : "ATT", q ? q->cls->key.c_str() : "?", q ? missionName(q->mission) : "?", e.text.c_str(), q ? q->pos.x : 0, q ? q->pos.y : 0, q ? q->launched : 0); }
+                    if (e.kind == Ev::Component) if (auto t = w.ship(e.actor)) if (t->cls->station) std::printf("    t=%5.0f OUTPOST %s %s\n", w.time(), compName(Comp(e.count)), e.value > 0 ? "WRECKED" : "damaged");
+                    if (e.kind == Ev::Repaired) if (auto t = w.ship(e.actor)) if (t->cls->station) std::printf("    t=%5.0f outpost repaired %s\n", w.time(), compName(Comp(e.count)));
+                    if (e.kind == Ev::ShipLost) { auto t = w.ship(e.actor); std::printf("    t=%5.0f LOST %s %s\n", w.time(), t && t->side == 0 ? "DEF" : "ATT", t ? t->cls->key.c_str() : "?"); }
+                }
+                if (int(w.time()) % 30 == 0) for (int sd = 0; sd < 2; ++sd) if (found[sd] < 0)
+                    for (auto& s : w.ships) if (s.side != sd && s.alive() && s.cls->bays > 0 && s.cls->flank_kmh > 0) { auto c = w.contact(sd, s.id); if (c && c->best >= ContactLevel::Contact) { found[sd] = w.time(); break; } } }
+            int win = w.result().winner;
+            if (siege) { bool cap = std::string(endWhy) == "captured"; g.captured += cap; win = std::string(endWhy) == "outpost" || cap ? 1 : 0; (std::string(endWhy) == "outpost" || cap ? endedAtt : std::string(endWhy) == "spent" ? endedSpent : endedTime)++; endDaySum += w.time() / 86400; }
+            const Ship* stn = nullptr; for (auto& s : w.ships) if (s.cls->key == "outpost") stn = &s;
+            bool out = stn && (!stn->alive() || (stn->comp[size_t(Comp::Bays)] == CompState::Destroyed && stn->comp[size_t(Comp::Guns)] == CompState::Destroyed && stn->comp[size_t(Comp::ShieldGen)] == CompState::Destroyed));
+            (win == 1 ? g.attWin : win == 0 ? g.defWin : g.draw)++; g.outpostOut += out;
+            for (auto& s : w.ships) if (s.status == Status::Sunk) (s.side == 0 ? g.lostD : g.lostA)[s.cls->abbrev]++;
+            if (stn) { g.stnHull += stn->hull / stn->cls->hull; g.stnShield += stn->shield / stn->cls->shield;
+                g.bays += stn->comp[size_t(Comp::Bays)] == CompState::Destroyed; g.guns += stn->comp[size_t(Comp::Guns)] == CompState::Destroyed; g.sgen += stn->comp[size_t(Comp::ShieldGen)] == CompState::Destroyed; g.stores += stn->comp[size_t(Comp::Stores)] == CompState::Destroyed; }
+            if (found[0] >= 0) { g.firstD += found[0]; g.firstDn++; } if (found[1] >= 0) { g.firstA += found[1]; g.firstAn++; }
+            if (found[0] >= 0 && (found[1] < 0 || found[0] < found[1])) g.dFirst++; else if (found[1] >= 0) g.aFirst++;
+            for (auto& q : w.squads) { (q.side == 0 ? g.airD : g.airA) += q.launched; (q.side == 0 ? g.airLD : g.airLA) += q.launched - q.count; }
+            g.ptsD += 1 - w.sidePoints(0, true) / std::max(1.0, double(w.sides[0].startPoints)); g.ptsA += 1 - w.sidePoints(1, true) / std::max(1.0, double(w.sides[1].startPoints));
+            auto cs = [&](Comp c) { return !stn ? '?' : stn->comp[size_t(c)] == CompState::Destroyed ? 'X' : stn->comp[size_t(c)] == CompState::Damaged ? 'd' : 'o'; };
+            std::printf("  run %2d: parts G%c B%c S%c silo%c yard%c stock %4.0f  ", i, cs(Comp::Guns), cs(Comp::Bays), cs(Comp::ShieldGen), cs(Comp::Stores), cs(Comp::Yard), stn ? stn->supplyLeft : 0);
+            { int sent = 0, arrived = 0, sunk = 0; for (auto& s : w.ships) if (s.convoyTo >= 0 && s.cls->supply > 0) { ++sent; arrived += s.delivered && s.status != Status::Sunk && (s.supplyLeft < s.cls->supply || s.cargoFighters < 16 || s.status == Status::Jumped); sunk += s.status == Status::Sunk; }
+              if (sent) std::printf("convoys %d/%d in, %d sunk  ", arrived, sent, sunk); }
+            if (stn && stn->boarderSide >= 0) { int held = 0; double gar = 0, brd = 0; for (Comp c : {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores, Comp::Yard}) { held += stn->heldBy[size_t(c)] != stn->side; gar += stn->garrison[size_t(c)]; brd += stn->boarders[size_t(c)]; }
+              std::printf("boarded: %d/5 sections held, garrison %.0f, marines %.0f  ", held, gar, brd); }
+            else if (stn) { double gar = 0; for (Comp c : {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores, Comp::Yard}) gar += stn->garrison[size_t(c)]; std::printf("garrison %.0f  ", gar); }
+            std::printf("%-9s  t=%4.1fh  def lost %3.0f%%  att lost %3.0f%%  outpost hull %3.0f%%%s  carriers found first by %s (D %4.1fh, A %4.1fh)\n", win == 1 ? "attacker" : win == 0 ? "defender" : "draw",
+                w.time() / 3600, 100 * (1 - w.sidePoints(0, true) / std::max(1.0, double(w.sides[0].startPoints))), 100 * (1 - w.sidePoints(1, true) / std::max(1.0, double(w.sides[1].startPoints))),
+                stn ? 100 * stn->hull / stn->cls->hull : 0, out ? " OUT" : "", found[0] >= 0 && (found[1] < 0 || found[0] < found[1]) ? "defender" : found[1] >= 0 ? "attacker" : "nobody", found[0] / 3600, found[1] / 3600);
+            std::fflush(stdout);
+        }
+        auto lst = [](const std::map<std::string, int>& m, int n) { std::string r; for (auto& [k, v] : m) { char b[64]; std::snprintf(b, sizeof b, "%s %.1f  ", k.c_str(), double(v) / n); r += b; } return r.empty() ? std::string("none") : r; };
+        static const char* planNames[] = {"none (naive)", "carrier knockout", "Shade ambush first", "decoy and hammer", "suppress the station, then storm", "starve it (not built)", "draw them out, then hit the Outpost"};
+        std::printf("\nAttacker plan %d: %s\n", plan, planNames[std::clamp(plan, 0, 6)]);
+        if (siege) std::printf("\nOutpost siege at Midway scale: %d runs of up to %.0f days. Attacker wins only by putting the Outpost out of commission\n(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out %d, attacker spent %d, 10-day limit %d; mean length %.1f days.\n", seeds, hours / 24, endedAtt, endedSpent, endedTime, endDaySum / seeds);
+        else std::printf("\nMidway day one: %d runs of up to %.0f h. Winner on points lost (time limit) or last side standing.\n", seeds, hours);
+        std::printf("  attacker wins %d (by capture %d), defender wins %d, draws %d; Outpost out of commission (bays+guns+shield gen) in %d\n", g.attWin, g.captured, g.defWin, g.draw, g.outpostOut);
+        std::printf("  points lost: defender %.0f%%, attacker %.0f%%\n", 100 * g.ptsD / seeds, 100 * g.ptsA / seeds);
+        std::printf("  ships sunk per run, defender: %s\n  ships sunk per run, attacker: %s\n", lst(g.lostD, seeds).c_str(), lst(g.lostA, seeds).c_str());
+        std::printf("  Outpost at the end: hull %.0f%%, shield %.0f%%; wrecked in how many runs: bays %d, guns %d, shield gen %d, silos %d (of %d)\n", 100 * g.stnHull / seeds, 100 * g.stnShield / seeds, g.bays, g.guns, g.sgen, g.stores, seeds);
+        std::printf("  enemy carriers found first by: defender %d, attacker %d (mean time D %.1fh, A %.1fh)\n", g.dFirst, g.aFirst, g.firstDn ? g.firstD / g.firstDn / 3600 : -1, g.firstAn ? g.firstA / g.firstAn / 3600 : -1);
+        std::printf("  aircraft sorties / lost per run: defender %.0f / %.0f, attacker %.0f / %.0f\n", g.airD / seeds, g.airLD / seeds, g.airA / seeds, g.airLA / seeds);
     } else if (mode == "grades") {
         int seeds = argc > 3 ? std::atoi(argv[3]) : 30;
         struct G { std::string name; double s; }; std::vector<G> gs; for (auto& [n, v] : db.tuning.grades) gs.push_back({n, v});   // grades from tuning.cfg

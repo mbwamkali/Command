@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Command table prototype</title>
+<meta name="claude:search" content="A first-draft commander's planning table for a space fleet strategy game. Ships sit on a flat top-down plotting table as constant-size hull symbols labelled by type code and hull number, with radar and gun range rings, enemy contacts that firm up from unknown blips to identified types, a battle clock with time compression, and click-to-set courses. Looks like a dark teal plotting table with chalk grid lines, blue friendly and red hostile markers.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;700&family=Saira:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1c1d;--table:#12302f;--panel:#0f2425;--line:#24474a;--ink:#e3efe9;--dim:#9db8b0;--me:#7cc8ff;--foe:#ff5a4e;--unk:#f2e28b;--acc:#7cc8ff}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Saira,system-ui,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+button{font:600 14px/1 Saira,system-ui,sans-serif;color:var(--ink);background:#173a3b;border:1px solid var(--line);border-radius:6px;padding:0 12px;min-height:40px;cursor:pointer}
+button:hover{border-color:var(--me)}
+button:focus-visible{outline:2px solid var(--me);outline-offset:2px}
+button.on{background:#1d4d63;border-color:var(--me)}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 16px;border-bottom:1px solid var(--line);background:#0a1718}
+h1{font:700 26px/1.05 "Saira Condensed",sans-serif;margin:0 auto 0 0;letter-spacing:.3px}
+h1 small{font:500 15px Saira,sans-serif;color:var(--dim);margin-left:8px}
+#clock{font:700 22px "Saira Condensed",sans-serif;font-variant-numeric:tabular-nums;min-width:96px;text-align:right}
+#speeds{display:flex;gap:4px;flex-wrap:wrap}
+#speeds button{min-width:48px}
+main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 320px;min-height:0}
+#wrap{position:relative;background:var(--table);min-height:0}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#cv.aim{cursor:crosshair}
+#tools{position:absolute;left:12px;top:12px;display:flex;gap:6px;flex-wrap:wrap}
+#tools button{background:rgba(15,36,37,.9)}
+#hint{position:absolute;left:12px;bottom:12px;right:12px;max-width:640px;color:var(--dim);font-size:13px;pointer-events:none}
+aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:16px}
+h2{font:700 18px "Saira Condensed",sans-serif;margin:0 0 6px;color:var(--dim)}
+#sel .big{font:700 30px/1.05 "Saira Condensed",sans-serif}
+#sel .sub{color:var(--dim)}
+#sel dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin:10px 0}
+#sel dt{color:var(--dim)}#sel dd{margin:0}
+.row{display:flex;gap:6px;flex-wrap:wrap}
+ul{list-style:none;margin:0;padding:0}
+li.u{display:flex;gap:8px;align-items:baseline;padding:6px 8px;border-radius:6px;cursor:pointer}
+li.u:hover,li.u.on{background:#173a3b}
+li.u b{font-family:"Saira Condensed",sans-serif;font-size:17px;min-width:64px}
+li.u span{color:var(--dim);font-size:14px}
+li.g{color:var(--dim);font-size:13px;margin:8px 0 2px}
+#feed li{font-size:14px;padding:4px 0;border-bottom:1px solid #1a3637}
+#feed time{color:var(--dim);margin-right:6px;font-variant-numeric:tabular-nums}
+.me{color:var(--me)}.foe{color:var(--foe)}.unk{color:var(--unk)}
+.note{color:var(--dim);font-size:13px}
+@media(max-width:760px){body{overflow:auto;height:auto}main{grid-template-columns:1fr}#wrap{height:62vh}aside{border-left:0;border-top:1px solid var(--line)}}
+</style></head><body>
+<header>
+  <h1>Command table <small>prototype · Hearth Directorate, Task Force 1</small></h1>
+  <div id="speeds"></div>
+  <div id="clock">00:00:00</div>
+</header>
+<main>
+  <div id="wrap">
+    <canvas id="cv" aria-label="Plotting table"></canvas>
+    <div id="tools">
+      <button id="tRadar">All radar rings</button>
+      <button id="tGuns">All gun rings</button>
+      <button id="tNames" class="on">Names</button>
+      <button id="tFit">Fit all</button>
+    </div>
+    <div id="hint">Drag to pan, scroll or pinch to zoom. Escorts on station fold into their leader's marker; zoom in to split them. Click a ship to select it. Select a ship, press Set course, then click the table (right-click does the same).</div>
+  </div>
+  <aside>
+    <section id="sel"></section>
+    <section><h2>Own forces</h2><ul id="own"></ul></section>
+    <section><h2>Contacts</h2><ul id="cts"></ul></section>
+    <section><h2>Plot log</h2><ul id="feed"></ul></section>
+    <p class="note">Sample scenario. Ranges and speeds come from the text simulator's first-guess class data; 1 span = 10 km.</p>
+  </aside>
+</main>
+<script>
+{
+// ---------- ship types (from textsim/data/classes.cfg, km converted to spans) ----------
+const T={
+ BB:{name:'Battleship',fam:'Capital',len:34,radar:12,gun:2.5,quiet:1.5,cruise:2.8,flank:5.2,turn:.8},
+ CV:{name:'Carrier',fam:'Carrier',len:34,radar:12,air:15,gun:.8,quiet:1.5,cruise:2.8,flank:5.6,turn:1},
+ CA:{name:'Heavy cruiser',fam:'Cruiser',len:26,radar:12,gun:1.5,quiet:1.6,cruise:3,flank:6,turn:1.5},
+ CLAA:{name:'AA cruiser',fam:'Cruiser',len:24,radar:11,air:16,gun:1.2,quiet:1.6,cruise:3,flank:6,turn:1.6},
+ SH:{name:'Shade hunter-killer',fam:'Capital (Shade)',len:22,radar:8,gun:.8,hear:1.2,quiet:2.5,cruise:3,flank:6,turn:1.8,cloak:1},
+ SK:{name:'Shade carrier-killer',fam:'Capital (Shade)',len:24,radar:8,gun:0,hear:.5,quiet:2.5,cruise:3,flank:6,turn:1.6,cloak:1},
+ DD:{name:'Destroyer',fam:'Destroyer',len:19,radar:10,gun:1.8,quiet:1.8,cruise:3.2,flank:6.5,turn:2.5},
+ DE:{name:'Destroyer escort',fam:'Destroyer',len:17,radar:10,air:11,gun:1,quiet:1.5,cruise:2.6,flank:4.8,turn:2.5},
+ FF:{name:'Frigate',fam:'Light',len:14,radar:12,gun:.8,hear:1.4,quiet:1.8,cruise:3.4,flank:7,turn:3},
+ CVT:{name:'AA corvette',fam:'Light',len:11,radar:7,air:11,gun:0,quiet:2,cruise:3.6,flank:7.5,turn:3.5},
+ GB:{name:'Gunboat',fam:'Light',len:9,radar:6,gun:.6,quiet:2,cruise:4,flank:8,turn:4}
+};
+const ORDER=['CV','BB','SH','SK','CA','CLAA','DD','DE','FF','CVT','GB'];
+
+// ---------- sample scenario (positions in spans, x east, y north, heading 0 = north) ----------
+// side 0 = ours, 1 = enemy. lead/ox/oy = station keeping on a leader.
+const S=[
+ [0,'BB',1,'Resolute','TG 1.1',0,0,90],
+ [0,'CA',4,'Marrow','TG 1.1',-.6,-.6,90,'BB-1'],
+ [0,'CLAA',7,'Vigil','TG 1.1',-.4,.5,90,'BB-1'],
+ [0,'DD',12,'Lark','TG 1.1',.8,-.5,90,'BB-1'],
+ [0,'DD',14,'Wren','TG 1.1',.8,.6,90,'BB-1'],
+ [0,'FF',21,'Sentry','TG 1.1',3.5,1.5,90],
+ [0,'CV',2,'Steadfast','TG 1.2',-7,4,80],
+ [0,'DE',31,'Tallis','TG 1.2',-6.4,4.5,80,'CV-2'],
+ [0,'DE',32,'Ember','TG 1.2',-6.5,3.3,80,'CV-2'],
+ [0,'CVT',41,'Mote','TG 1.2',-7.4,4.4,80,'CV-2'],
+ [0,'SH',5,'Hollow','Independent',4,-3.5,95],
+ [1,'CV',0,'','',26,3,265],
+ [1,'CLAA',0,'','',25.6,2.5,265],
+ [1,'DE',0,'','',26.4,3.5,265],
+ [1,'CA',0,'','',19,-6,250],
+ [1,'DD',0,'','',18.4,-5.4,250],
+ [1,'DD',0,'','',19.5,-6.7,250],
+ [1,'SK',0,'','',13,-2,270],
+ [1,'GB',0,'','',14.5,6,280],
+ [1,'GB',0,'','',14.8,6.4,280],
+ [1,'FF',0,'','',11.5,8,250]
+];
+const ships=S.map((r,i)=>{const t=T[r[1]];return{id:i,side:r[0],type:r[1],num:r[2],name:r[3],grp:r[4],x:r[5],y:r[6],hd:r[7],want:r[7],
+ spd:t.cruise,mode:'Cruise',lead:r[8]||null,wp:null,k:null,seen:0,ided:0,cloaked:!!t.cloak}});
+const des=s=>s.type+'-'+s.num;
+const byDes={};ships.forEach(s=>{if(!s.side)byDes[des(s)]=s});
+ships.forEach(s=>{if(s.lead){const L=byDes[s.lead];const a=(90-L.hd)*Math.PI/180;const dx=s.x-L.x,dy=s.y-L.y;
+ // store offset in leader's frame (forward, left)
+ s.of=dx*Math.cos(a)+dy*Math.sin(a);s.ol=-dx*Math.sin(a)+dy*Math.cos(a);s.lead=L}});
+const intel=[{x:26,y:3,r:3,txt:'Intel: enemy carrier group reported here, 2 h old'}];
+
+// ---------- state ----------
+let folded=new Set(),time=0,rate=0,sel=ships[0],aim=false,kN=0;
+const view={x:6,y:0,z:28};// z = pixels per span
+const opt={radar:false,guns:false,names:true};
+const feed=[];
+const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+
+const hhmmss=t=>{t=Math.floor(t);const h=Math.floor(t/3600),m=Math.floor(t/60)%60,s=t%60;return[h,m,s].map(v=>String(v).padStart(2,'0')).join(':')};
+const brg=(a,b)=>{let d=Math.atan2(b.x-a.x,b.y-a.y)*180/Math.PI;return String(Math.round((d+360)%360)).padStart(3,'0')};
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function log(txt,cls){feed.unshift({t:time,txt,cls});if(feed.length>40)feed.pop();drawFeed()}
+
+// ---------- speeds ----------
+const RATES=[[0,'Pause'],[1,'1×'],[10,'10×'],[60,'60×'],[300,'300×'],[600,'600×']];
+$('speeds').innerHTML=RATES.map(([r,l])=>`<button data-r="${r}">${l}</button>`).join('');
+function setRate(r){rate=r;document.querySelectorAll('#speeds button').forEach(b=>b.classList.toggle('on',+b.dataset.r===r))}
+$('speeds').onclick=e=>{const b=e.target.closest('button');if(b)setRate(+b.dataset.r)};
+setRate(0);
+
+// ---------- simulation (1-second steps) ----------
+function step(){
+ time+=1;
+ for(const s of ships){
+  const t=T[s.type];
+  let tx=null,ty=null;
+  if(s.wp){tx=s.wp.x;ty=s.wp.y;if(Math.hypot(tx-s.x,ty-s.y)<.15){s.wp=null;if(!s.side)log(`${des(s)} ${s.name}: on station.`,'me')}}
+  else if(s.lead){const L=s.lead,a=(90-L.hd)*Math.PI/180;tx=L.x+s.of*Math.cos(a)-s.ol*Math.sin(a);ty=L.y+s.of*Math.sin(a)+s.ol*Math.cos(a)}
+  let v=s.spd;
+  if(tx!==null){s.want=(Math.atan2(tx-s.x,ty-s.y)*180/Math.PI+360)%360;
+   if(s.lead&&!s.wp){const d=Math.hypot(tx-s.x,ty-s.y);v=d>.3?T[s.type].flank:Math.min(s.lead.spd+ d*4,T[s.type].flank);if(d<.05){s.want=s.lead.hd;v=s.lead.spd}}}
+  let d=((s.want-s.hd+540)%360)-180;const tr=t.turn;
+  s.hd=(s.hd+Math.max(-tr,Math.min(tr,d))+360)%360;
+  const a=(90-s.hd)*Math.PI/180;
+  s.x+=Math.cos(a)*v/3600;s.y+=Math.sin(a)*v/3600;
+ }
+ if(time%5===0)detect();
+}
+function detect(){
+ const own=ships.filter(s=>!s.side);
+ for(const e of ships){if(!e.side)continue;const t=T[e.type];
+  let best=null,bd=1e9,inRadar=false,idOK=false;
+  for(const o of own){const d=dist(o,e),ot=T[o.type];
+   const reach=e.cloaked?(ot.hear||.3):ot.radar;
+   if(d<=reach){inRadar=true;if(d<bd){bd=d;best=o}if(d<=reach*.6||e.cloaked)idOK=true}}
+  if(inRadar&&!e.seen){e.seen=1;e.k='K'+(++kN);
+   log(`${des(best)} ${best.name}: new contact ${e.k}, bearing ${brg(best,e)}, ${bd.toFixed(1)} spans.`,'unk');
+   if(rate>60)setRate(10)}
+  if(!inRadar&&e.seen===1){e.seen=2;log(`Contact ${e.k} lost. Last known position plotted.`,'unk')}
+  else if(inRadar&&e.seen===2){e.seen=1;log(`Contact ${e.k} regained.`,'unk')}
+  if(e.seen===2){/* keep last known x,y */}
+  if(inRadar){e.lx=e.x;e.ly=e.y;e.lh=e.hd}
+  if(idOK&&!e.ided&&e.seen===1){e.ided=1;log(`${e.k} identified: ${T[e.type].name.toLowerCase()} (${e.type}).`,'foe');if(rate>60)setRate(10)}
+ }
+ drawLists();
+}
+
+// ---------- drawing ----------
+function size(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;ctx.setTransform(d,0,0,d,0,0)}
+const W=()=>cv.clientWidth,H=()=>cv.clientHeight;
+const sx=x=>W()/2+(x-view.x)*view.z,sy=y=>H()/2-(y-view.y)*view.z;
+const wx=px=>view.x+(px-W()/2)/view.z,wy=py=>view.y-(py-H()/2)/view.z;
+
+function grid(){
+ ctx.fillStyle='#12302f';ctx.fillRect(0,0,W(),H());
+ const steps=[1,5,10,25,50];let g=steps.find(s=>s*view.z>=40)||100;
+ const x0=Math.floor(wx(0)/g)*g,x1=wx(W()),y0=Math.floor(wy(H())/g)*g,y1=wy(0);
+ ctx.lineWidth=1;
+ for(let x=x0;x<=x1;x+=g){ctx.strokeStyle=x%(g*5)===0?'rgba(220,240,232,.16)':'rgba(220,240,232,.07)';ctx.beginPath();ctx.moveTo(sx(x)+.5,0);ctx.lineTo(sx(x)+.5,H());ctx.stroke()}
+ for(let y=y0;y<=y1;y+=g){ctx.strokeStyle=y%(g*5)===0?'rgba(220,240,232,.16)':'rgba(220,240,232,.07)';ctx.beginPath();ctx.moveTo(0,sy(y)+.5);ctx.lineTo(W(),sy(y)+.5);ctx.stroke()}
+ // scale bar
+ const bar=g*view.z;ctx.strokeStyle='#e3efe9';ctx.fillStyle='#e3efe9';ctx.lineWidth=2;
+ const bx=W()-bar-20,by=H()-62;ctx.beginPath();ctx.moveTo(bx,by-5);ctx.lineTo(bx,by);ctx.lineTo(bx+bar,by);ctx.lineTo(bx+bar,by-5);ctx.stroke();
+ ctx.font='600 13px Saira,sans-serif';ctx.textAlign='center';ctx.fillText(g+(g===1?' span':' spans'),bx+bar/2,by-8);
+ // north mark
+ ctx.textAlign='center';ctx.fillText('N',W()-24,72);ctx.beginPath();ctx.moveTo(W()-24,80);ctx.lineTo(W()-30,96);ctx.lineTo(W()-18,96);ctx.closePath();ctx.fill();
+}
+function ring(s,r,col,dash,label){if(!r)return;ctx.save();ctx.strokeStyle=col;ctx.setLineDash(dash);ctx.lineWidth=1.2;ctx.beginPath();ctx.arc(sx(s.x),sy(s.y),r*view.z,0,7);ctx.stroke();
+ if(label&&r*view.z>30){ctx.fillStyle=col;ctx.font='500 12px Saira,sans-serif';ctx.textAlign='left';ctx.fillText(label,sx(s.x)+r*view.z*.707+3,sy(s.y)-r*view.z*.707-3)}ctx.restore()}
+
+// hull silhouettes in local frame, bow toward +x, size from length L
+function hull(type,L){const p=new Path2D(),h=L/2;
+ const w={BB:.17,CV:.16,CA:.14,CLAA:.14,DD:.12,DE:.13,FF:.13,CVT:.22,GB:.3}[type]||.14;const b=L*w;
+ if(type==='CV'){p.moveTo(-h,-b);p.lineTo(h*.7,-b);p.lineTo(h,-b*.3);p.lineTo(h,b*.3);p.lineTo(h*.7,b);p.lineTo(-h,b);p.closePath()}
+ else if(type==='SH'||type==='SK'){p.ellipse(0,0,h,b*1.1+1,0,0,7)}
+ else if(type==='CVT'){p.moveTo(h,0);p.lineTo(0,-b);p.lineTo(-h,0);p.lineTo(0,b);p.closePath()}
+ else if(type==='GB'){p.moveTo(h,0);p.lineTo(-h,-b);p.lineTo(-h*.4,0);p.lineTo(-h,b);p.closePath()}
+ else{p.moveTo(h,0);p.lineTo(h*.35,-b);p.lineTo(-h*.85,-b);p.lineTo(-h,-b*.6);p.lineTo(-h,b*.6);p.lineTo(-h*.85,b);p.lineTo(h*.35,b);p.closePath()}
+ return p}
+function details(type,L){const h=L/2,dots={BB:[.45,.2,-.5],CA:[.4,-.45],DD:[.4,-.5]}[type];
+ if(dots)for(const f of dots){ctx.beginPath();ctx.arc(f*h,0,type==='BB'?2.6:2,0,7);ctx.fill()}
+ if(type==='CV'){ctx.beginPath();ctx.moveTo(-h*.8,0);ctx.lineTo(h*.6,0);ctx.setLineDash([3,3]);ctx.stroke();ctx.setLineDash([]);ctx.fillRect(-h*.1,-L*.16-2,h*.4,3)}
+ if(type==='CLAA'){ctx.beginPath();ctx.arc(0,0,3.2,0,7);ctx.stroke()}}
+
+function shipGlyph(s,col,hdg,type,dashed){const L=T[type].len,x=sx(s.x),y=sy(s.y);
+ ctx.save();ctx.translate(x,y);ctx.rotate((hdg-90)*Math.PI/180);
+ const p=hull(type,L);ctx.fillStyle=col+'44';ctx.strokeStyle=col;ctx.lineWidth=1.6;if(dashed)ctx.setLineDash([3,2]);
+ ctx.fill(p);ctx.stroke(p);ctx.setLineDash([]);ctx.fillStyle=col;details(type,L);ctx.restore()}
+
+function label(s,col,a,b){const x=sx(s.x)+T[s.type||'DD'].len/2+6,y=sy(s.y);
+ ctx.textAlign='left';ctx.fillStyle=col;ctx.font='700 15px "Saira Condensed",sans-serif';ctx.fillText(a,x,y-2);
+ if(b&&opt.names){ctx.font='500 12px Saira,sans-serif';ctx.fillStyle='rgba(227,239,233,.75)';ctx.fillText(b,x,y+12)}}
+
+function draw(){
+ grid();
+ for(const i of intel){ctx.save();ctx.strokeStyle='rgba(255,90,78,.5)';ctx.setLineDash([6,6]);ctx.beginPath();ctx.arc(sx(i.x),sy(i.y),i.r*view.z,0,7);ctx.stroke();
+  ctx.fillStyle='rgba(255,90,78,.8)';ctx.font='500 12px Saira,sans-serif';ctx.textAlign='center';ctx.fillText(i.txt,sx(i.x),sy(i.y)-i.r*view.z-6);ctx.restore()}
+ const own=ships.filter(s=>!s.side);
+ for(const s of own)if(opt.radar||s===sel)ring(s,T[s.type].radar,s===sel?'rgba(124,200,255,.55)':'rgba(124,200,255,.13)',[],s===sel?'radar':'');
+ if(sel&&!sel.side){const t=T[sel.type];if(t.air)ring(sel,t.air,'rgba(124,200,255,.4)',[2,4],'air radar');if(t.hear)ring(sel,t.hear,'rgba(242,226,139,.6)',[2,3],'hearing')}
+ if(opt.guns)for(const s of own)ring(s,T[s.type].gun,'rgba(255,255,255,.35)',[4,3],s===sel?'guns':'');
+ else if(sel&&!sel.side)ring(sel,T[sel.type].gun,'rgba(255,255,255,.45)',[4,3],'guns');
+ // courses
+ for(const s of own)if(s.wp){ctx.save();ctx.strokeStyle='rgba(124,200,255,.7)';ctx.setLineDash([6,4]);ctx.beginPath();ctx.moveTo(sx(s.x),sy(s.y));ctx.lineTo(sx(s.wp.x),sy(s.wp.y));ctx.stroke();
+  ctx.setLineDash([]);ctx.beginPath();ctx.arc(sx(s.wp.x),sy(s.wp.y),5,0,7);ctx.stroke();ctx.restore()}
+ // enemy
+ for(const e of ships){if(!e.side||!e.seen)continue;const old=e.seen===2;const p={x:old?e.lx:e.x,y:old?e.ly:e.y};
+  if(e.ided){ctx.globalAlpha=old?.45:1;shipGlyph({...p},'#ff5a4e',old?e.lh:e.hd,e.type);label({...p,type:e.type},'#ff5a4e',e.k+' · '+e.type,old?'last known':T[e.type].name);ctx.globalAlpha=1}
+  else{const x=sx(p.x),y=sy(p.y);ctx.save();ctx.globalAlpha=old?.45:1;ctx.strokeStyle='#f2e28b';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(x,y-9);ctx.lineTo(x+9,y);ctx.lineTo(x,y+9);ctx.lineTo(x-9,y);ctx.closePath();ctx.stroke();
+   ctx.fillStyle='#f2e28b';ctx.font='700 13px "Saira Condensed",sans-serif';ctx.textAlign='center';ctx.fillText('?',x,y+4);ctx.restore();
+   ctx.globalAlpha=old?.45:1;label({...p,type:'DD'},'#f2e28b',e.k,old?'last known':'unknown contact');ctx.globalAlpha=1}
+  if(e===sel){ctx.strokeStyle='#f2e28b';ctx.beginPath();ctx.arc(sx(p.x),sy(p.y),22,0,7);ctx.stroke()}}
+ // own: escorts close enough to overlap their leader fold into one group marker
+ folded=new Set();const extra=new Map();
+ for(const s of own)if(s.lead&&!s.wp&&Math.hypot(sx(s.x)-sx(s.lead.x),sy(s.y)-sy(s.lead.y))<26&&s!==sel){folded.add(s);
+  if(!extra.has(s.lead))extra.set(s.lead,[]);extra.get(s.lead).push(s.type)}
+ for(const s of own){if(folded.has(s))continue;shipGlyph(s,'#7cc8ff',s.hd,s.type,s.cloaked);
+  const a=(90-s.hd)*Math.PI/180,L=T[s.type].len/2+10;ctx.strokeStyle='rgba(124,200,255,.6)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(sx(s.x)+Math.cos(a)*(L-6),sy(s.y)-Math.sin(a)*(L-6));ctx.lineTo(sx(s.x)+Math.cos(a)*(L+8),sy(s.y)-Math.sin(a)*(L+8));ctx.stroke();
+  const ex=extra.get(s);
+  if(ex){ex.sort((a,b)=>ORDER.indexOf(a)-ORDER.indexOf(b));const r=T[s.type].len/2+10;ctx.save();ctx.strokeStyle='rgba(124,200,255,.7)';ctx.setLineDash([2,3]);ctx.beginPath();ctx.arc(sx(s.x),sy(s.y),r,0,7);ctx.stroke();ctx.restore();
+   label(s,'#7cc8ff',des(s)+'  +'+ex.length,s.grp+' · with '+ex.join(' '))}
+  else label(s,'#7cc8ff',des(s),s.name+(s.cloaked?' (cloaked)':''));
+  if(s===sel){ctx.strokeStyle='#ffffff';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(sx(s.x),sy(s.y),T[s.type].len/2+6,0,7);ctx.stroke()}}
+}
+
+// ---------- panel ----------
+function info(){const t=T[sel.type];
+ if(sel.side){const known=sel.ided;
+  return `<h2>Contact</h2><div class="big ${known?'foe':'unk'}">${esc(sel.k)}${known?' · '+sel.type:''}</div>
+  <div class="sub">${known?esc(t.name)+' · '+esc(t.fam)+' class':'Unknown contact. Close to within 60% of radar range to identify.'}</div>
+  <dl><dt>Status</dt><dd>${sel.seen===2?'Lost, last known position':'Tracking'}</dd>
+  <dt>Bearing</dt><dd>${brg(ships[0],sel.seen===2?{x:sel.lx,y:sel.ly}:sel)} from BB-1</dd><dt>Range</dt><dd>${dist(ships[0],sel.seen===2?{x:sel.lx,y:sel.ly}:sel).toFixed(1)} spans from BB-1</dd>
+  ${known?`<dt>Course</dt><dd>${String(Math.round(sel.lh)).padStart(3,'0')}</dd>`:''}</dl>`}
+ return `<h2>Selected</h2><div class="big me">${esc(des(sel))} ${esc(sel.name)}</div>
+ <div class="sub">${esc(t.name)} · ${esc(t.fam)} class · ${esc(sel.grp)}</div>
+ <dl><dt>Course</dt><dd>${String(Math.round(sel.hd)).padStart(3,'0')}${sel.lead&&!sel.wp?' (keeping station on '+esc(des(sel.lead))+')':''}</dd>
+ <dt>Speed</dt><dd>${sel.mode}, ${sel.spd} spans/h</dd>
+ <dt>Radar</dt><dd>${t.radar} spans${t.air?', air '+t.air:''}</dd>
+ <dt>Guns</dt><dd>${t.gun?t.gun+' spans':'none'}</dd>${t.hear?`<dt>Hearing</dt><dd>${t.hear} spans</dd>`:''}</dl>`}
+function refreshSel(){if(sel&&$('sd'))$('sd').innerHTML=info()}
+function drawSel(){const el=$('sel');if(!sel){el.innerHTML='<h2>Nothing selected</h2>';return}
+ el.innerHTML=`<div id="sd">${info()}</div>`+(sel.side?'':`<div class="row"><button id="bCourse" class="${aim?'on':''}">Set course</button>
+ ${['Quiet','Cruise','Flank'].map(m=>`<button data-m="${m}" class="${sel.mode===m?'on':''}">${m}</button>`).join('')}</div>`);
+ if(sel.side)return;
+ $('bCourse').onclick=()=>{aim=!aim;cv.classList.toggle('aim',aim);$('bCourse').classList.toggle('on',aim)};
+ el.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{sel.mode=b.dataset.m;sel.spd=T[sel.type][b.dataset.m.toLowerCase()];
+  log(`${des(sel)} ${sel.name}: ${sel.mode.toLowerCase()} speed, aye.`,'me');drawSel()});
+}
+function drawLists(){
+ const own=ships.filter(s=>!s.side);const groups=[...new Set(own.map(s=>s.grp))];
+ const oh=groups.map(g=>`<li class="g">${esc(g)}</li>`+own.filter(s=>s.grp===g).sort((a,b)=>ORDER.indexOf(a.type)-ORDER.indexOf(b.type))
+  .map(s=>`<li class="u${s===sel?' on':''}" data-id="${s.id}"><b class="me">${esc(des(s))}</b><span>${esc(s.name)} · ${esc(T[s.type].name)}</span></li>`).join('')).join('');
+ if($('own').innerHTML!==oh)$('own').innerHTML=oh;
+ const cts=ships.filter(s=>s.side&&s.seen);
+ const ch=cts.length?cts.map(e=>`<li class="u${e===sel?' on':''}" data-id="${e.id}"><b class="${e.ided?'foe':'unk'}">${esc(e.k)}${e.ided?' · '+e.type:''}</b><span>${e.ided?esc(T[e.type].name):'unknown'}${e.seen===2?', lost':''} · ${dist(ships[0],e).toFixed(1)} sp</span></li>`).join('')
+  :'<li class="note">No contacts yet. Run the clock.</li>';
+ if($('cts').innerHTML!==ch)$('cts').innerHTML=ch;
+}
+function drawFeed(){$('feed').innerHTML=feed.map(f=>`<li><time>${hhmmss(f.t)}</time><span class="${f.cls||''}">${esc(f.txt)}</span></li>`).join('')}
+for(const id of['own','cts'])$(id).onclick=e=>{const li=e.target.closest('[data-id]');if(!li)return;sel=ships[+li.dataset.id];
+ const p=sel.side&&sel.seen===2?{x:sel.lx,y:sel.ly}:sel;view.x=p.x;view.y=p.y;aim=false;cv.classList.remove('aim');drawSel();drawLists()};
+
+// ---------- input ----------
+const ptrs=new Map();let down=null,moved=false,pinch=0;
+function pick(px,py){let best=null,bd=22;for(const s of ships){if(s.side&&!s.seen||folded.has(s))continue;const p=s.side&&s.seen===2?{x:s.lx,y:s.ly}:s;
+ const d=Math.hypot(sx(p.x)-px,sy(p.y)-py);if(d<bd){bd=d;best=s}}return best}
+function order(px,py){if(!sel||sel.side)return;sel.wp={x:wx(px),y:wy(py)};
+ log(`${des(sel)} ${sel.name}: new course ${brg(sel,sel.wp)}, ${dist(sel,sel.wp).toFixed(1)} spans to go.`,'me');aim=false;cv.classList.remove('aim');drawSel()}
+cv.addEventListener('contextmenu',e=>{e.preventDefault();const r=cv.getBoundingClientRect();order(e.clientX-r.left,e.clientY-r.top)});
+cv.addEventListener('pointerdown',e=>{if(e.button===2)return;cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(ptrs.size===1){down={x:e.clientX,y:e.clientY};moved=false}else{const[a,b]=[...ptrs.values()];pinch=Math.hypot(a.x-b.x,a.y-b.y);moved=true}});
+cv.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;const prev=ptrs.get(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(ptrs.size===2){const[a,b]=[...ptrs.values()];const d=Math.hypot(a.x-b.x,a.y-b.y);if(pinch)zoom(d/pinch,(a.x+b.x)/2,(a.y+b.y)/2);pinch=d;return}
+ if(down&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>5)moved=true;
+ if(moved){view.x-=(e.clientX-prev.x)/view.z;view.y+=(e.clientY-prev.y)/view.z}});
+cv.addEventListener('pointerup',e=>{ptrs.delete(e.pointerId);if(ptrs.size)return;pinch=0;
+ if(!moved&&down){const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
+  if(aim)order(px,py);else{sel=pick(px,py)||sel;drawSel();drawLists()}}down=null});
+function zoom(f,cx,cy){const r=cv.getBoundingClientRect();const px=cx-r.left,py=cy-r.top;const bx=wx(px),by=wy(py);
+ view.z=Math.max(3,Math.min(400,view.z*f));view.x=bx-(px-W()/2)/view.z;view.y=by+(py-H()/2)/view.z}
+cv.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0015),e.clientX,e.clientY)},{passive:false});
+function tog(id,k){$(id).onclick=()=>{opt[k]=!opt[k];$(id).classList.toggle('on',opt[k])}}
+tog('tRadar','radar');tog('tGuns','guns');tog('tNames','names');
+$('tFit').onclick=()=>{const vis=ships.filter(s=>!s.side||s.seen);let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+ for(const s of vis){x0=Math.min(x0,s.x);x1=Math.max(x1,s.x);y0=Math.min(y0,s.y);y1=Math.max(y1,s.y)}
+ for(const i of intel){x0=Math.min(x0,i.x-i.r);x1=Math.max(x1,i.x+i.r);y0=Math.min(y0,i.y-i.r);y1=Math.max(y1,i.y+i.r)}
+ view.x=(x0+x1)/2;view.y=(y0+y1)/2;view.z=Math.min((W()-120)/(x1-x0+2),(H()-120)/(y1-y0+2))};
+addEventListener('keydown',e=>{if(e.target.tagName==='BUTTON'&&e.key===' ')return;if(e.key===' '){e.preventDefault();setRate(rate?0:1)}});
+
+// ---------- loop ----------
+let last=performance.now(),acc=0,lastPanel=0;
+function frame(now){const dt=Math.min(.25,(now-last)/1000);last=now;acc+=dt*rate;
+ let n=0;while(acc>=1&&n<2000){step();acc-=1;n++}
+ $('clock').textContent=hhmmss(time);
+ if(now-lastPanel>500&&rate){lastPanel=now;refreshSel();drawLists()}
+ draw();requestAnimationFrame(frame)}
+new ResizeObserver(()=>{size();draw()}).observe($('wrap'));
+size();log('Task Force 1 on station in the Halden Drift. Enemy carrier group reported to the east.','me');detect();$('tFit').onclick();
+drawSel();drawLists();requestAnimationFrame(frame);
+}
+</script>
+</body></html>

@@ -50,6 +50,7 @@ int main(int argc, char** argv) {
     Console con(w, ex.playerSide);
     con.rank = Rank(ex.rank);
     for (auto& [sd, lv] : ex.aiLevel) if (sd >= 0 && sd < int(con.battle.ais.size())) con.battle.ais[sd]->setLevel(lv);
+    for (auto& [sd, c] : ex.commander) if (sd >= 0 && sd < int(con.battle.ais.size())) { con.battle.ais[sd]->cmdSkill = c.first; con.battle.ais[sd]->temper = AIController::temperFromName(c.second); w.sides[sd].cmdSkill = c.first; }
     con.scenarioPath = scen;
     if (feed >= 0) con.verbosity = feed;
     if (spectate) { w.sides[ex.playerSide].ai = true; con.captains->flagship = -1; }

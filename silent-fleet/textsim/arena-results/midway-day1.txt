@@ -1,0 +1,29 @@
+  run  0: defender   t=12.0h  def lost  18%  att lost  43%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  1: defender   t=12.0h  def lost  28%  att lost  34%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  2: defender   t=12.0h  def lost  24%  att lost  37%  outpost hull  94%  carriers found first by defender (D  0.0h, A  0.8h)
+  run  3: defender   t=12.0h  def lost  10%  att lost  48%  outpost hull  62%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  4: defender   t=12.0h  def lost  10%  att lost  42%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.8h)
+  run  5: defender   t=12.0h  def lost  23%  att lost  45%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.7h)
+  run  6: defender   t=12.0h  def lost  22%  att lost  51%  outpost hull  92%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  7: defender   t=12.0h  def lost  10%  att lost  40%  outpost hull  89%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  8: defender   t=12.0h  def lost  23%  att lost  46%  outpost hull  75%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  9: attacker   t=12.0h  def lost  64%  att lost  34%  outpost hull   0% OUT  carriers found first by defender (D  0.0h, A  0.6h)
+  run 10: defender   t=12.0h  def lost  13%  att lost  51%  outpost hull  93%  carriers found first by defender (D  0.0h, A  0.7h)
+  run 11: defender   t=12.0h  def lost  24%  att lost  54%  outpost hull  46%  carriers found first by defender (D  0.0h, A  0.6h)
+  run 12: defender   t=12.0h  def lost  30%  att lost  46%  outpost hull  89%  carriers found first by defender (D  0.0h, A  0.6h)
+  run 13: defender   t=12.0h  def lost  24%  att lost  57%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.6h)
+  run 14: attacker   t=12.0h  def lost  64%  att lost  40%  outpost hull   0% OUT  carriers found first by defender (D  0.0h, A  0.8h)
+  run 15: defender   t=12.0h  def lost  21%  att lost  55%  outpost hull  90%  carriers found first by defender (D  0.0h, A  0.6h)
+  run 16: defender   t=12.0h  def lost  28%  att lost  45%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.9h)
+  run 17: defender   t=12.0h  def lost  12%  att lost  48%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.6h)
+  run 18: defender   t=12.0h  def lost  10%  att lost  54%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.7h)
+  run 19: attacker   t=12.0h  def lost  62%  att lost  40%  outpost hull   0% OUT  carriers found first by defender (D  0.0h, A  0.6h)
+
+Midway day one: 20 runs of up to 12 h. Winner on points lost (time limit) or last side standing.
+  attacker wins 3, defender wins 17, draws 0; Outpost out of commission (bays+guns+shield gen) in 3
+  points lost: defender 26%, attacker 46%
+  ships sunk per run, defender: BB 0.7  CA 1.0  CLAA 0.1  CV 0.5  DD 2.1  FF 0.7  SH 1.0  SK 1.0  STN 0.1  
+  ships sunk per run, attacker: BB 3.1  CA 2.0  CLAA 0.1  CV 0.9  CVL 0.9  DD 3.1  SH 1.0  SK 1.8  
+  Outpost at the end: hull 76%, shield 85%; bays destroyed 1/20, guns 0/20, shield gen 0/20 runs
+  enemy carriers found first by: defender 20, attacker 0 (mean time D 0.0h, A 0.7h)
+  aircraft sorties / lost per run: defender 922 / 192, attacker 440 / 206

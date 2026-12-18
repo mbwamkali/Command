@@ -2,6 +2,8 @@
 
 #include "EngineUtils.h"
 #include "InputCoreTypes.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "SFBattleManager.h"
 #include "SFTableHUD.h"
 #include "SFTablePawn.h"
@@ -109,7 +111,16 @@ void ASFTableController::PlayerTick(float DeltaTime)
 	UpdateMap();
 	ASFBattleManager* B = Battle();
 	if (!B) return;
-	if (!bFitted && B->GetMarkers().Num()) { FitAll(); bFitted = true; }
+	if (!bFitted && B->GetMarkers().Num())
+	{
+		FitAll(); bFitted = true;
+		// test hooks: -SFSelect=bb1 -SFOpen=Attack -SFOrder="move bb1 5 2"
+		FString Arg;
+		if (FParse::Value(FCommandLine::Get(), TEXT("SFSelect="), Arg))
+			for (const FSFTableMarker& M : B->GetMarkers()) if (M.bOwn && M.Desig == Arg) SelectedId = M.Id;
+		if (FParse::Value(FCommandLine::Get(), TEXT("SFOpen="), Arg)) OpenCategory = Arg;
+		if (FParse::Value(FCommandLine::Get(), TEXT("SFOrder="), Arg, false)) Say(B->ExecCommand(Arg));
+	}
 	if (ToastLeft > 0.f) ToastLeft -= DeltaTime;
 	B->FoldKm = 40.0 * UnitsPerPixel / B->UnitsPerKm; // escorts within ~40 px of their leader fold into it
 

@@ -4,6 +4,7 @@
 #include "sf/ai.hpp"
 #include "sf/battle.hpp"
 #include "sf/world.hpp"
+#include "sf/menu.hpp"
 #include "sf/scenario.hpp"
 #include "table.hpp"
 #include <set>
@@ -256,8 +257,56 @@ int main(int argc, char** argv) {
                 }
             }
         }
+        if (ok) { // crew answers name the speaker the way the table does
+            TableView t2(w, ex.playerSide); const Ship* bb = nullptr;
+            for (auto& sh : w.ships) if (sh.side == ex.playerSide && sh.cls->abbrev == "BB") { bb = &sh; break; }
+            if (bb) {
+                const std::string want = t2.hullNumber(bb->id) + " " + bb->name;
+                labelled = labelled && t2.speaker(bb->callsign + ": aye.") == want + ": aye."
+                    && t2.speaker(bb->callsign + " (" + bb->name + "): \"No.\" Not carried out.") == want + ": \"No.\" Not carried out."
+                    && t2.speaker("Alpha: aye.") == "Alpha: aye.";
+            }
+        }
         if (verbose) std::printf("  [table] mem-load %d hulls %d fog %d folded %d labels %d log %d %s\n", ok, hullsUnique, fogKept, folded, labelled, logged, err.c_str());
         check("Load from memory; table frame labels, folds, keeps fog of war", ok && hullsUnique && fogKept && folded && labelled && logged > 0 ? 1 : 0, 1, 1.0);
+    }
+    { // 15. Every order the menu offers is one the console understands (views build orders from the menu).
+        std::string cls, tun, scn; ClassDB mdb;
+        bool ok = readTextFile(dir + "/classes.cfg", cls) && readTextFile(dir + "/tuning.cfg", tun)
+            && readTextFile(dir + "/scenarios/first_contact.scn", scn) && mdb.loadText(cls, "classes.cfg", err) && mdb.tuning.loadText(tun, "tuning.cfg", mdb.warnings);
+        int tried = 0, understood = 0; std::string bad;
+        auto fresh = [&](std::unique_ptr<World>& w, std::unique_ptr<Console>& c) {
+            w = std::make_unique<World>(mdb); ScenarioExtras ex;
+            if (!loadScenarioText(scn, "first_contact.scn", *w, ex, err)) return false;
+            c = std::make_unique<Console>(*w, ex.playerSide); c->rank = Rank(ex.rank); return true;
+        };
+        std::unique_ptr<World> w0; std::unique_ptr<Console> c0;
+        ok = ok && fresh(w0, c0);
+        if (ok) {
+            const int side = c0->playerSide;
+            std::vector<std::pair<Selection, std::string>> picks; // selection and its spec, as the views build them
+            std::set<int> groupsSeen;
+            for (auto& sh : w0->ships) {
+                if (sh.side != side || !sh.alive()) continue;
+                Selection one; one.ships.push_back(sh.id); picks.push_back({one, sh.callsign});
+                for (const Group* g = w0->group(sh.unit); g; g = w0->group(g->parent))
+                    if (groupsSeen.insert(g->id).second) { Selection gs; gs.group = g->id; picks.push_back({gs, g->name}); }
+            }
+            std::string otherShip; for (auto& sh : w0->ships) if (sh.side == side && sh.alive()) otherShip = sh.callsign;
+            for (auto& [sel, spec] : picks) for (const MenuItem& it : menuFor(*w0, side, sel, c0->rank)) {
+                std::string target;
+                if (it.target == TargetKind::Point) target = "3 0";
+                else if (it.target == TargetKind::OwnShip) target = otherShip;
+                else if (it.target != TargetKind::None) continue; // contacts and members need a battle in progress
+                std::string cmd = it.verb + " " + spec + (it.arg.empty() ? "" : " " + it.arg) + (target.empty() ? "" : " " + target);
+                std::unique_ptr<World> w; std::unique_ptr<Console> c; if (!fresh(w, c)) { ok = false; break; }
+                const std::string ans = c->exec(cmd); ++tried;
+                if (!ans.empty() && ans.find("I don't follow") == std::string::npos && ans.find("Unknown") == std::string::npos) ++understood;
+                else if (bad.empty()) bad = cmd + " -> " + ans;
+            }
+        }
+        if (verbose) std::printf("  [menu] tried %d understood %d %s\n", tried, understood, bad.c_str());
+        check("Every menu order is understood by the console", ok && tried > 10 && understood == tried ? 1 : 0, 1, 1.0);
     }
     std::printf(failures ? "\n%d check(s) failed\n" : "\nall checks passed\n", failures);
     return failures ? 1 : 0;

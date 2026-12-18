@@ -119,6 +119,7 @@ void ASFTableController::PlayerTick(float DeltaTime)
 		if (FParse::Value(FCommandLine::Get(), TEXT("SFSelect="), Arg))
 			for (const FSFTableMarker& M : B->GetMarkers()) if (M.bOwn && M.Desig == Arg) SelectedId = M.Id;
 		if (FParse::Value(FCommandLine::Get(), TEXT("SFOpen="), Arg)) OpenCategory = Arg;
+		if (FParse::Param(FCommandLine::Get(), TEXT("SFFold"))) bPanelOpen = false;
 		if (FParse::Value(FCommandLine::Get(), TEXT("SFOrder="), Arg, false)) Say(B->ExecCommand(Arg));
 	}
 	if (ToastLeft > 0.f) ToastLeft -= DeltaTime;
@@ -136,6 +137,7 @@ void ASFTableController::PlayerTick(float DeltaTime)
 	if (WasInputKeyJustPressed(EKeys::R)) bAllRadar = !bAllRadar;
 	if (WasInputKeyJustPressed(EKeys::G)) bAllGuns = !bAllGuns;
 	if (WasInputKeyJustPressed(EKeys::N)) bNames = !bNames;
+	if (WasInputKeyJustPressed(EKeys::O)) bPanelOpen = !bPanelOpen;
 	if (WasInputKeyJustPressed(EKeys::Home)) FitAll();
 	const TPair<FKey, ESFSpeed> SpeedKeys[] = {{EKeys::Q, ESFSpeed::Quiet}, {EKeys::C, ESFSpeed::Cruise}, {EKeys::F, ESFSpeed::Flank}};
 	for (const auto& SK : SpeedKeys)
@@ -190,6 +192,7 @@ void ASFTableController::PlayerTick(float DeltaTime)
 				}
 				break;
 			case ASFTableHUD::EButton::Cancel: bPending = false; break;
+			case ASFTableHUD::EButton::Collapse: bPanelOpen = !bPanelOpen; break;
 			}
 		}
 	}

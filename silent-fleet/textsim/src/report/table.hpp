@@ -54,6 +54,9 @@ public:
     // Adds a line of your own (a crew's answer to an order, for example) to the plot log.
     void addNote(double t, int prio, const std::string& text);
     std::string hullNumber(int shipId) const; // "BB-1"
+    // Rewrites a crew answer's leading speaker from the raw callsign to what the table shows:
+    // "bb1: aye." -> "BB-1 Resolute: aye.", "cv1 (Lark): ..." -> "CV-1 Lark: ...", "cv1 air boss: ..." -> "CV-1 Lark air boss: ...".
+    std::string speaker(const std::string& line) const;
     const Reporter& reporter() const { return rep_; }
     size_t maxLog = 200;
 private:

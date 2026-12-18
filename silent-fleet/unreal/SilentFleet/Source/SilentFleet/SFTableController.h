@@ -4,7 +4,7 @@
 //   Order menu (right panel): pick Ship / Unit / Task group, a category, then an order; orders that need
 //   a target wait for a click on a contact, one of your ships or a point on the table.
 //   Space: pause / run.  1-6: pause, 1x, 10x, 60x, 300x, 600x.  Q / C / F: quiet, cruise, flank.
-//   R: all radar rings.  G: all gun rings.  N: names.  Home: fit everything.
+//   R: all radar rings.  G: all gun rings.  N: names.  O: fold / unfold the orders panel.  Home: fit everything.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -29,6 +29,7 @@ public:
 	FSFTableMap Map;
 	int32 SelectedId = -1;
 	bool bAllRadar = false, bAllGuns = false, bNames = true;
+	bool bPanelOpen = true; // selected-ship card and order menu; O or its Hide button folds it to a strip
 	FString Toast; float ToastLeft = 0.f; // crews' answers and prompts under the top bar
 
 	ESFScope Scope = ESFScope::Ship;
@@ -47,7 +48,7 @@ private:
 	void UpdateMap();
 	void ZoomAt(const FVector2D& Screen, double Factor);
 	int32 Pick(const FVector2D& Screen) const;
-	void Say(const FString& Text) { Toast = Text.TrimEnd(); ToastLeft = 8.f; }
+	void Say(const FString& Text) { Toast = Text.TrimEnd(); ToastLeft = 12.f; }
 	void Issue(const FSFMenuItem& Item, const FString& Spec, const FString& Target);
 	void ClickTable(const FVector2D& Mouse);
 	ASFTableHUD* TableHUD() const;

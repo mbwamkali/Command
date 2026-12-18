@@ -84,7 +84,9 @@ FString FSFSimSession::Exec(const FString& Command)
 	// one plot-log line per answer line, most important first
 	std::istringstream In(Out); std::string Line;
 	TArray<std::string> Lines;
-	while (std::getline(In, Line)) if (!Line.empty() && Line[0] != '>') Lines.Add(Line);
+	while (std::getline(In, Line)) if (!Line.empty() && Line[0] != '>') Lines.Add(TableView->speaker(Line)); // "bb1: aye." -> "BB-1 Resolute: aye."
 	for (int32 i = Lines.Num() - 1; i >= 0; --i) TableView->addNote(Sim->time(), 2, Lines[i]);
-	return ToF(Out);
+	std::string Shown;
+	for (const std::string& L : Lines) Shown += L + "\n";
+	return ToF(Shown.empty() ? Out : Shown);
 }

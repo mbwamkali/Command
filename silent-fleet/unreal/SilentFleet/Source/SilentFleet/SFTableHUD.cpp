@@ -356,8 +356,18 @@ void ASFTableHUD::DrawHUD()
 	if (Sel)
 	{
 		const float X = W - 370, Y = 60, PW = 350;
-		Panel(X, Y, PW, Sel->bOwn ? 190 : 110);
 		const FLinearColor& Col = Sel->bOwn ? Own : (Sel->TypeCode == TEXT("?") ? Unknown : Foe);
+		if (!PC->bPanelOpen)
+		{
+			// folded away: one strip, so contacts on the right side of the table stay visible
+			Panel(X, Y, PW, 40);
+			DrawText(Sel->bOwn ? Sel->Label + TEXT("  ") + Sel->SubLabel : Sel->Label, Col, X + 12, Y + 8, GEngine->GetMediumFont(), 0.85f);
+			Button(X + PW - 74, Y + 6, 64, 28, TEXT("Show"), false, EButton::Collapse, 0, 0.f, GEngine->GetSmallFont());
+		}
+		else
+		{
+		Panel(X, Y, PW, Sel->bOwn ? 190 : 110);
+		Button(X + PW - 74, Y + 8, 64, 28, TEXT("Hide"), false, EButton::Collapse, 0, 0.f, GEngine->GetSmallFont());
 		DrawText(Sel->bOwn ? Sel->Label + TEXT("  ") + Sel->SubLabel : Sel->Label, Col, X + 12, Y + 10, GEngine->GetLargeFont(), 0.8f);
 		TArray<FString> Lines;
 		if (Sel->bOwn)
@@ -375,6 +385,7 @@ void ASFTableHUD::DrawHUD()
 		}
 		for (int32 i = 0; i < Lines.Num(); ++i) DrawText(Lines[i], i == Lines.Num() - 1 && Sel->bOwn ? Dim : Ink, X + 12, Y + 46 + i * 26, GEngine->GetSmallFont());
 		if (Sel->bOwn && Sel->Kind == ESFObjKind::Ship) DrawMenu(X, Y + 200, PW);
+		}
 	}
 
 	// plot log
@@ -387,6 +398,6 @@ void ASFTableHUD::DrawHUD()
 			DrawText(Log[i].Clock + TEXT("  ") + Log[i].Text, Log[i].Priority >= 2 ? Ink : Dim, 26, H - LH - 12 + i * 22, GEngine->GetSmallFont());
 	}
 	Panel(0, H - 32, W, 32);
-	DrawText(TEXT("Drag to pan, wheel to zoom, click to select, right-click to set course.  Space pause  1-6 rates  R radar  G guns  N names  Home fit"),
+	DrawText(TEXT("Drag to pan, wheel to zoom, click to select, right-click to set course.  Space pause  1-6 rates  R radar  G guns  N names  O orders panel  Home fit"),
 	         Dim, 16, H - 28, GEngine->GetSmallFont());
 }

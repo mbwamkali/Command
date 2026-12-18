@@ -32,15 +32,17 @@ and spawns the battle manager, an orthographic top-down camera, the controller a
   order. The list comes from the sim (`menuFor`), so it only offers orders that selection can give right now.
   Orders that need a target wait for a click on a contact, one of your ships or a point (Esc cancels).
   Orders run through the text simulator's own command handling (`sf::Console`), so crews answer, adapt or refuse
-  exactly as in the text version; answers show under the top bar and in the plot log.
+  exactly as in the text version; answers show under the top bar and in the plot log, with the speaker named
+  as the table labels the ship ("BB-1 Resolute: aye."). The card's Hide button (or O) folds the panel to one strip.
 - Mouse: drag pans, wheel zooms at the cursor, click selects, right-click is a quick course order.
-  Keys: Space pause, 1-6 rates, Q/C/F quiet/cruise/flank, R/G all radar/gun rings, N names, Home fit.
+  Keys: Space pause, 1-6 rates, Q/C/F quiet/cruise/flank, R/G all radar/gun rings, N names, O orders panel, Home fit.
 
 Run it windowed (uses the GPU):
 
 ```sh
 ~/UnrealEngine/Engine/Binaries/Linux/UnrealEditor "$PWD/SilentFleet.uproject" -game -windowed -ResX=1600 -ResY=900 -log
 # options: -SFScenario=carrier_duel  -SFRate=60  -SFShot=20 (save Saved/Screenshots/.../SFTable.png after 20 s, then quit)
+# test hooks: -SFSelect=bb1  -SFOpen=Move  -SFOrder="move bb1 5 2"  -SFFold (start with the orders panel folded)
 ```
 
 ## Build and test on Linux
@@ -52,5 +54,10 @@ cd silent-fleet/unreal/SilentFleet
 ~/UnrealEngine/Engine/Binaries/Linux/UnrealEditor-Cmd "$PWD/SilentFleet.uproject" -nullrhi -unattended -nopause -nosplash \
     -ExecCmds="Automation RunTests SilentFleet; Quit" -log
 ```
+
+Tests (`SilentFleet.Sim.*`): FirstContactHour (an hour of battle, unique hull numbers), SpeakerNames (answers say
+"BB-1 Resolute", not "bb1"), MenuOrdersUnderstood (every menu order at ship, unit and task group scope is a
+command the crews understand), SameOrdersSameBattle (two runs with the same orders match exactly),
+EscortsFoldIntoLeader. The text simulator's `counter_tests` (15 checks) covers the same core without Unreal.
 
 Unreal Engine is governed by Epic's EULA (`~/UnrealEngine/LICENSE.txt`).

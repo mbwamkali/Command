@@ -1,4 +1,5 @@
 #include "table.hpp"
+#include <cctype>
 #include <algorithm>
 #include <map>
 
@@ -98,6 +99,21 @@ TableFrame TableView::frame(double foldKm) const {
         if (seen) f.impacts.push_back(im);
     }
     return f;
+}
+
+std::string TableView::speaker(const std::string& line) const {
+    size_t end = 0;
+    while (end < line.size() && (std::isalnum((unsigned char)line[end]) || line[end] == '_' || line[end] == '-')) ++end;
+    if (end == 0 || end >= line.size()) return line;
+    auto lower = [](std::string x) { for (auto& c : x) c = (char)std::tolower((unsigned char)c); return x; };
+    const std::string cs = lower(line.substr(0, end));
+    const Ship* s = nullptr;
+    for (auto& o : w_.ships) if (o.side == side_ && lower(o.callsign) == cs) { s = &o; break; }
+    if (!s) return line;
+    std::string rest = line.substr(end);
+    if (rest.compare(0, 2, " (") == 0) { size_t close = rest.find(')'); if (close != std::string::npos) rest = rest.substr(close + 1); }
+    if (rest.empty() || (rest[0] != ':' && rest[0] != ' ')) return line;
+    return hullNumber(s->id) + (s->name.empty() ? "" : " " + s->name) + rest;
 }
 
 void TableView::addNote(double t, int prio, const std::string& text) {

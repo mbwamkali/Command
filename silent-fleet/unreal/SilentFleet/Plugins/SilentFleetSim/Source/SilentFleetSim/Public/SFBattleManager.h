@@ -6,9 +6,9 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "SFTableTypes.h"
+#include "SFSimSession.h"   // complete type: the generated code destroys the TUniquePtr
 #include "SFBattleManager.generated.h"
 
-#include "SFSimSession.h"   // complete type: the generated code destroys the TUniquePtr
 
 UCLASS()
 class SILENTFLEETSIM_API ASFBattleManager : public AActor

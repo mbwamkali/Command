@@ -17,7 +17,35 @@ Six calls shape everything below. Each has a recommendation; change any of them 
 
 ## Background: one people, split
 
-Everyone in the game descends from the Long Convoy, a fleet of colony ships that settled the Meridian Cluster about 300 years before play begins. Most people live on a handful of settled worlds; the rest live in stations, habitats and ship-towns along the lanes between them. They share one language, one faith of sorts (the Articles, the Convoy’s founding charter), one set of shipyards, and one technology. For two centuries they were governed together as the Compact.
+Everyone in the game descends from the Long Convoy, a fleet of colony ships that settled the Meridian Cluster about 300 years before play begins. The Convoy carried two peoples with very different traditions, the Quiet and the Thaw, under one founding charter, the Articles. Most people live on a handful of settled worlds; the rest live in stations, habitats and ship-towns along the lanes between them. Both peoples share one language, one set of shipyards and one technology. For two centuries they were governed together as the Compact.
+
+### Deep history: two peoples, one charter
+
+This is background and codex material, drawn from Jared’s novel set thousands of years earlier. It explains why the two sides feel different, but it is tradition now, not the cause of the war. Today both sides let anyone serve, with equal rights and full rank.
+
+1. **The novel’s era.** One great nation stops rebuilding its governing AI, the Administrator, and holds the Second Vote; other nations keep theirs. Two peoples grow apart: the Quiet, who value safety, continuity and ceremony, and the Thaw, who value risk, repair and initiative.
+2. **The Accord.** About a thousand years later, the two peoples agree to share orbital industry while keeping their homelands apart.
+3. **The long ships.** Over the next few thousand years the Quiet engineer the great ships and the Thaw crew the first landings. Each people lives in its own habitat rings.
+4. **The Long Convoy.** The last great voyage carries both peoples to the Meridian Cluster. A sister convoy never arrives.
+5. **The Compact.** Two centuries of joint government. The Quiet settle the core anchorages and shipyards; the Thaw settle the outer lanes.
+6. **Calder,** about 35 years before play, then the cold peace, then the hot war.
+
+### The Articles: safeguards on AI
+
+The Articles are the charter both navies swear by. Readers of the novel will know the first three as Ines and Tomas’s rules.
+
+1. An AI must never lie.
+2. An AI must never force anyone.
+3. An AI advises and designs, but never governs. Every decision about a person is signed by a person.
+4. No AI may judge a person by what they might do.
+5. Every AI log can be read by anyone. *(Open question: anyone in its own people, or anyone at all.)*
+6. No AI may decide to fight. Humans choose every target. *(Proposed reading, awaiting Jared: an AI may defend against incoming weapons and steer a weapon a human aimed, so point defense, flak and homing torpedoes are lawful; it may never choose a crewed target itself.)*
+
+The Articles have held for three centuries. They cannot stop people from overruling an AI’s warning, which is what happened at Calder, or from breaking rule 6 when desperate, which is where the drones come from.
+
+### Why the hulls are identical
+
+Both navies have AI design their ships for function and lowest cost. With the same technology, physics and budgets, both design AIs arrive at the same blunt hulls: bare trusses, slab radiators, bolted-on modules, no windows. That is why the classes match stat for stat and why friend and foe share silhouettes. Doctrine shows in what each side asks its design AI for, never in the hull itself. In the tech race, a breakthrough is one side asking its design AI a better question first.
 
 ### How the Compact grew apart
 
@@ -29,7 +57,7 @@ Everyone in the game descends from the Long Convoy, a fleet of colony ships that
 
 ### The Calder Silence: how the war started
 
-**Calder Station** was a research station and the Compact’s joint naval academy, far out in deep space on the line between core and Reach. It was one of the rare projects the two halves paid for together. About 35 years before play, during a bitter vote on whether the Reach could keep its own fleet, Calder was destroyed in an instant. About 38,000 people died. The scorched hull remains, but no bodies were ever recovered; each side says the other’s weapons left nothing to find.
+**Calder Station** was a research station and the Compact’s joint naval academy, far out in deep space on the line between core and Reach. It was one of the rare projects the two halves paid for together, and the only posting where both peoples lived side by side in shared quarters. About 35 years before play, during a bitter vote on whether the Reach could keep its own fleet, Calder was destroyed in an instant. About 38,000 people died. The scorched hull remains, but no bodies were ever recovered; each side says the other’s weapons left nothing to find.
 
 What each side teaches its children:
 
@@ -44,7 +72,7 @@ Both sides’ evidence is real but only circumstantial. The blast threw out an e
 
 ### What really happened (hidden from the player)
 
-Nobody fired on Calder and nobody sabotaged it. The station was running an experimental program, funded by both blocs, to find a way to cut the cost of opening a hyperspace passage close to a gravity well, which could have meant jumping straight to a world instead of to the deep-space approaches. Portal energy rises exponentially near a gravity well, and both blocs’ own laws forbid tests at these energies anywhere near a world, so Calder sat far out in deep space. Everyone knew the barrier: no ship can exit hyperspace within about 20 AU of a Sun-like star, because near a gravity well the energy needed reaches a density that rips a hole in reality. The Calder team knew it too. They were arrogant enough to believe their new technology would get around it. They pushed a test past its safety limits and could not control the reaction. It may even have worked: the passage opened, and it pulled every living thing aboard into hyperspace, where they all died. The collapse threw out the electromagnetic burst that erased the proof. The one thing the two halves built together ended up starting the war between them.
+Nobody fired on Calder and nobody sabotaged it. The station was running an experimental program, funded by both blocs, to find a way to cut the cost of opening a hyperspace passage close to a gravity well, which could have meant jumping straight to a world instead of to the deep-space approaches. Portal energy rises exponentially near a gravity well, and both blocs’ own laws forbid tests at these energies anywhere near a world, so Calder sat far out in deep space. Everyone knew the barrier: no ship can exit hyperspace within about 20 AU of a Sun-like star, because near a gravity well the energy needed reaches a density that rips a hole in reality. The Calder team knew it too. They were arrogant enough to believe their new technology would get around it. The station’s AI, which cannot lie, logged a warning that the test was past its limits. The team overruled it and pushed the test past its safety limits and could not control the reaction. It may even have worked: the passage opened, and it pulled every living thing aboard into hyperspace, where they all died. The collapse threw out the electromagnetic burst that erased the proof. The one thing the two halves built together ended up starting the war between them.
 
 **Why nobody ever learns.** The researchers believed they were close, and they were. But the effect is strong enough to bend time, and the erasure is local: within the blast zone it unwrites the several days before the event. Calder’s last messages from those days were never sent and its logs were never written. Outside the zone nothing is touched, so other records are intact; they simply never received anything from Calder’s final days. Humans are not built to travel back in time, so anything caught in the effect dies. There are never survivors, no half-memories, and so no one to say what went wrong.
 
@@ -75,7 +103,7 @@ Both main sides claim to be the true heir of the Compact and fly variants of its
 
 **Bet:** the decisive gun battle, fought from strong points. Hold the anchorages, bleed the enemy against fortresses, strangle its supply with Shades, then finish it with the battle line.
 
-- **Culture.** Old naval families, formal rank, ceremony, long memory. Officers are trained to obey a plan exactly. Ship names honor Convoy founders and virtues (*Steadfast*, *Ilse Varga*, *Patience*).
+- **Culture.** Heirs of the Quiet. Old yard families that by tradition trace rank through mother-lines, planned yearly crew cohorts, formal rank, ceremony, long memory. Their creed: one more loss is too many. Officers are trained to obey a plan exactly. Ship names honor Convoy founders and virtues (*Steadfast*, *Ilse Varga*, *Patience*).
 - **Strengths.** The biggest shipyards and the best-defended stations. Deep reserves of trained crew. Battleship gunnery tradition. A proud, quiet Shade service that has sunk more Reach oilers than anything else.
 - **Weaknesses.** Slow to adapt. Its air arm is small, underfunded and looked down on, so its carriers are few and their pilots are short of training. Fleets rarely stray far from their stations.
 - **Captain mix.** More Careful professionals and Old salts; Political appointees in safe posts. High discipline, low initiative.
@@ -85,7 +113,7 @@ Both main sides claim to be the true heir of the Compact and fly variants of its
 
 **Bet:** air power and mobility. Find the enemy first, strike from beyond gun range, never fight a battle line on its terms, and cut the core’s trade lanes.
 
-- **Culture.** Elected captains’ councils, younger officers, informal and fast-moving. Aviators are the elite and the heroes. Ship names come from weather and the open lanes (*Squall*, *Long Reach*, *Ninth Wind*).
+- **Culture.** Heirs of the Thaw, whose councils trace back to the Second Vote. Elected captains’ councils, younger officers, informal and fast-moving. Aviators are the elite and the heroes. Ship names come from weather and the open lanes (*Squall*, *Long Reach*, *Ninth Wind*).
 - **Strengths.** Best carrier doctrine and the best-trained air groups. Good scouting and destroyer-escort pickets. Fast to try new ideas; the Ghost stealth bomber is a Reach idea.
 - **Weaknesses.** Thin industry, so every lost carrier hurts for a year. Supply lines are long and oilers are its lifeline. Few battleships and almost no fixed fortresses. Captains improvise, which sometimes means they ignore the plan.
 - **Captain mix.** More Glory hounds and Protectors; few Political appointees. High initiative, lower discipline.
@@ -144,6 +172,8 @@ Every bonus is about 10% and paired with a cost of similar size.
 | Fuel supply | Strong near stations | Depends on oiler convoys and Tenders’ Guild depots |
 | Fortified stations | Several | One or two |
 
+**Crew replacement.** The Directorate’s tradition of planned yearly cohorts means lost crews come back slowly, and its captains take a larger morale hit when ships are lost. The Reach’s growing population replaces crews faster, but its long lanes and carrier strikes bleed them steadily.
+
 ### Balance guardrails
 
 - Skirmish with cards off must play exactly like the roster as written.
@@ -174,7 +204,7 @@ In a civil war the enemy speaks your language, flies your hulls, knows your code
 | Sympathy | 0 to 10, hidden until revealed | Pull toward the other side. Adds to mutiny and defection checks; usually 0 to 2 |
 | Ties | None, or a named relative or classmate on the other side | Can trigger events when that person’s ship is in the battle |
 
-Sympathy is hidden at first. It shows on the captain card after a revealing event, a counter-intelligence check between battles, or a high-loyalty captain reporting it themselves.
+Sympathy is hidden at first. It shows on the captain card after a revealing event, a counter-intelligence check between battles, or a high-loyalty captain reporting it themselves. Calder-trained officers start with stronger ties and higher sympathy, since they are the only people who knew the other side up close.
 
 ### In battle
 
@@ -229,7 +259,7 @@ No ending proves what happened at Calder. They differ by who won, what the playe
 
 ### Mid-campaign escalation: the enemy turns to drones
 
-Decided by Jared on 18 Dec 2026. Partway through the campaign, whichever side the player is fighting starts crewing its small craft and escorts with AI drones. The player’s side never does: the player always commands human captains and crews. The enemy does it out of desperation after heavy crew losses, not villainy, so the war stays grey.
+Decided by Jared on 18 Dec 2026. Partway through the campaign, whichever side the player is fighting starts crewing its small craft and escorts with AI drones. The player’s side never does: the player always commands human captains and crews. The enemy does it out of desperation after heavy crew losses, not villainy, so the war stays grey. It is the first open break of Articles rule 6: when a controller is jammed and its drones fall back to attacking the nearest target, a machine is choosing whom to kill. Many of the enemy’s own people call it the Administrator’s return, which pushes crews to defect. The player’s side keeps the Articles, but only because it has not yet run out of people.
 
 **Enemy drones**
 
@@ -262,7 +292,7 @@ These are planted in the base game as rumors or loose ends. None needs to be dec
 | --- | --- | --- |
 | **The program returns** | Both sides are quietly restarting near-gravity-well passage research, hoping for a jump that lands a fleet right on top of the enemy’s worlds. Rumors of secret test sites, all far out in deep space as the law and the physics demand, reach the player. The new teams know exactly what killed Calder and are sure their new technology will beat the barrier this time. They believe they are close, and they are, but each success kills everyone present and scrambles the days before it, so no one learns what went wrong. | Mid-war incidents: a test site or research ship vanishes, or a station goes dark the way Calder did. Each side blames the other’s new weapon, which feeds panic, accusations and reprisal raids. Campaign events and missions can be built around them, and the player may find the truth again, too late to matter. |
 | **The outside threat** | Calder’s wreck shows damage that matches no weapon either navy uses. The burst from the failed experiment would have been visible far beyond the Cluster. | An expansion where something that noticed the Calder flash comes looking, and both navies must decide whether to work together. Same-tech balance stays, because the newcomer is the asymmetric one. |
-| **The second convoy** | The Articles mention a sister convoy that never arrived. | The outside threat could be the lost cousins, which turns the civil war theme outward. |
+| **The second convoy** | The Articles mention a sister convoy that never arrived. | The outside threat could be the lost cousins, or a third people from the novel’s era, which turns the civil war theme outward. Open question: does it connect to the novel’s Commons? |
 | **The Tenders’ Guild** | Neutral depots, prices and talks. | A playable third faction, or an economy layer where fuel politics decide campaigns. |
 | **The Unflagged** | Deserters and mutineers gather in the outer dark. | A pirate or insurgent front, and a home for players who defect twice. |
 | **The Calder archive** | Pieces of evidence found across the campaign. | A sequel or DLC built around recovering the real logs, which may still not settle anything. |

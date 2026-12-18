@@ -1,0 +1,68 @@
+// Table frame: everything a commander's planning-table view draws for one side, in one call.
+// The browser sketch, a 2D table and the Unreal table all draw from this, so none of them
+// reads raw World state and none can show what the side's crews haven't found.
+//
+//   TableView table(world, mySide);
+//   each frame:  TableFrame f = table.frame(foldKm);     // foldKm = how close (in km) escorts must be
+//                                                        // to their unit leader to fold into its marker
+//   after each b.tick(): table.addEvents(events);         // feeds the plot log
+#pragma once
+#include "report.hpp"
+#include "sf/world.hpp"
+#include <deque>
+#include <string>
+#include <vector>
+
+namespace sf {
+
+struct TableMarker {
+    ViewObject v;                   // v.desig: own callsign ("bb1") or contact designation ("K3"), what orders name                   // identity, contact level, positions (interpolate prevPos -> pos)
+    std::string typeCode;           // "BB", "CV", "CLAA"... for ships; craft abbrev for squadrons; "?" until identified
+    std::string label;              // own ship: hull designation "BB-1"; contact: "K3" or "K3 · BB"; squadron: callsign
+    std::string subLabel;           // own ship: name; contact: class name, "unknown contact" or "last known"
+    std::string className;          // "Battleship" once known, else ""
+    std::string unitLabel;          // own ships: task unit number and name, "TU 1.1.1 Alpha"
+    int unit = -1;                  // own ships: Group id of its task unit
+    bool cloaked = false;
+    int foldedInto = -1;            // own ship drawn inside this leader's marker (skip drawing it)
+    std::vector<std::string> foldedTypes; // on a leader: type codes folded into it, largest first
+    bool hasCourse = false; Vec2 courseTo; // own ships under a move order: where they are heading
+    World::SensorRanges ranges;     // own ships: current radar, gun, hearing... ranges in km
+    double hullFrac = 1, shieldFrac = 1; // own ships, 0..1
+    std::string speed;              // own ships: "cruise", "flank"...
+};
+
+struct TableShell { Vec2 pos; Vec2 origin; Vec2 aim; bool own = true; }; // one shell in flight (tracer)
+
+struct TableLogLine { double t = 0; int prio = 1; Ev kind = Ev::Note; std::string text; };
+
+struct TableFrame {
+    double t = 0;
+    std::vector<TableMarker> markers;
+    std::vector<TableShell> shells;
+    std::vector<Impact> impacts;     // landings during the last step that this side can see
+    const std::deque<TableLogLine>* log = nullptr; // newest first
+};
+
+class TableView {
+public:
+    TableView(const World& w, int side);
+    TableFrame frame(double foldKm = 0) const;
+    // Adds this side's report lines for a step's events. Returns the highest priority added (-1 if none),
+    // so the view can drop time compression on notable news.
+    int addEvents(const std::vector<Event>& events);
+    // Adds a line of your own (a crew's answer to an order, for example) to the plot log.
+    void addNote(double t, int prio, const std::string& text);
+    std::string hullNumber(int shipId) const; // "BB-1"
+    // Rewrites a crew answer's leading speaker from the raw callsign to what the table shows:
+    // "bb1: aye." -> "BB-1 Resolute: aye.", "cv1 (Lark): ..." -> "CV-1 Lark: ...", "cv1 air boss: ..." -> "CV-1 Lark air boss: ...".
+    std::string speaker(const std::string& line) const;
+    const Reporter& reporter() const { return rep_; }
+    size_t maxLog = 200;
+private:
+    const World& w_; int side_;
+    Reporter rep_;
+    std::deque<TableLogLine> log_;
+};
+
+} // namespace sf

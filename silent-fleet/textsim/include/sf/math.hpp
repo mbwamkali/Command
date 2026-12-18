@@ -7,7 +7,7 @@
 
 namespace sf {
 
-constexpr double PI = 3.14159265358979323846;
+constexpr double kPi = 3.14159265358979323846;
 constexpr double SPAN_KM = 10.0;
 
 struct Vec2 {
@@ -22,9 +22,9 @@ struct Vec2 {
 
 inline double len(Vec2 v) { return std::sqrt(v.x * v.x + v.y * v.y); }
 inline double dist(Vec2 a, Vec2 b) { return len(a - b); }
-inline Vec2 headingVec(double deg) { double r = deg * PI / 180.0; return {std::sin(r), std::cos(r)}; }
+inline Vec2 headingVec(double deg) { double r = deg * kPi / 180.0; return {std::sin(r), std::cos(r)}; }
 inline double bearingDeg(Vec2 from, Vec2 to) {
-    double a = std::atan2(to.x - from.x, to.y - from.y) * 180.0 / PI;
+    double a = std::atan2(to.x - from.x, to.y - from.y) * 180.0 / kPi;
     return a < 0 ? a + 360.0 : a;
 }
 inline double normDeg(double a) { a = std::fmod(a, 360.0); return a < 0 ? a + 360.0 : a; }
@@ -52,7 +52,7 @@ struct Rng {
     double normal() { // Box-Muller
         double u1 = uni(); if (u1 < 1e-12) u1 = 1e-12;
         double u2 = uni();
-        return std::sqrt(-2.0 * std::log(u1)) * std::cos(2.0 * PI * u2);
+        return std::sqrt(-2.0 * std::log(u1)) * std::cos(2.0 * kPi * u2);
     }
 };
 

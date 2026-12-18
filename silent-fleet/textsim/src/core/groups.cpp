@@ -311,10 +311,10 @@ CrewAnswer World::assess(int id, OrderKind k, int target) const {
     const Ship* t = ship(target);
     if (k == OrderKind::Attack && t) {
         bool gunsHurt = s->cls->gun.present() && s->salvosLeft > 0 && s->cls->gun.damage >= t->cls->shield_threshold;
-        bool torps = s->torpsLeft > 0;
+        bool haveTorps = s->torpsLeft > 0;
         bool bays = s->cls->bays > 0;
-        if (!gunsHurt && !torps && !bays) { a.verdict = Verdict::Refused; a.reason = "Our guns won't scratch her and the tubes are empty. Closing in would just get us killed."; return a; }
-        if (s->cls->shield <= 40 && t->cls->tier <= Tier::Capital && !torps) { a.verdict = Verdict::Refused; a.reason = "That's a capital ship and we've got no shields to speak of. We'd be dead before we did any harm."; return a; }
+        if (!gunsHurt && !haveTorps && !bays) { a.verdict = Verdict::Refused; a.reason = "Our guns won't scratch her and the tubes are empty. Closing in would just get us killed."; return a; }
+        if (s->cls->shield <= 40 && t->cls->tier <= Tier::Capital && !haveTorps) { a.verdict = Verdict::Refused; a.reason = "That's a capital ship and we've got no shields to speak of. We'd be dead before we did any harm."; return a; }
         if (hullFrac < 0.25 && s->skill + s->morale < 1.6) { a.verdict = Verdict::Adapted; a.reason = "We're too badly hurt to go in close. Engaging from long range."; return a; }
         if (s->morale < 0.4) { a.verdict = Verdict::Adapted; a.reason = "The crew is shaken, sir. We'll engage, but from the edge of range."; return a; }
     }

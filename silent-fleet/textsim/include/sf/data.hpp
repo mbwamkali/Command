@@ -26,16 +26,26 @@ struct ShipClass {
     std::string key, name, abbrev;
     Tier tier = Tier::Cruiser;
     bool carrier = false;
+    bool station = false; double station_comp_hp = 0;
+    int garrison = 0, marines = 0;   // card 8: a station's troops (spread over its sections); marines a ship can land   // fixed station: guns, bays, shield generator and silos are separate targets
+    int supply = 0;        // rearm stock carried for others (ammunition ship, station silos); 0 = none
     int cost = 0, crew = 0;
     double flank_kmh = 50, cruise_kmh = 28, quiet_kmh = 15;
     double turn_dps = 1.0, accel_kmhps = 0.2;
     double radius_km = 0.2, signature = 1.0;
     double radar_surface_km = 40, radar_air_km = 100, hearing_km = 3, ping_km = 0;
+    double torp_track = 1;   // how well this ship tracks a cold-running torpedo (escort pickets are better)
     double shield = 0, shield_threshold = 0, shield_regen = 0, hull = 100;
     GunSpec gun;
     double aa_rating = 0, aa_range_km = 6, pd_rating = 0;
     std::string torp_type; int torp_tubes = 0, torp_count = 0; double torp_reload_s = 120;
     bool can_cloak = false; double cloak_battery_min = 0;
+    // electronic warfare: radar jamming. Enemy radars within jam_km of this ship (stand-in jamming), and enemy radars
+    // looking at any ship within jam_cover_km of it (escort jamming), work at jam_factor of their range. Jammed radars
+    // get a bearing on the jammer itself (a blip).
+    double jam_km = 0, jam_cover_km = 0, jam_factor = 1;
+    // anti-radiation missiles: fired at a radar the ship can hear (it sits inside that radar's reach)
+    std::string arm_type; int arm_count = 0, arm_salvo = 2; double arm_reload_s = 300;
     int bays = 0; std::vector<std::pair<std::string, int>> hangar; int air_torps = 0;
     double jump_charge_s = 300, repair_s = 180;
 };
@@ -56,6 +66,14 @@ struct CraftClass {
 struct TorpClass {
     std::string key, name;
     double speed_kmh = 120, range_km = 40, damage = 300, hp = 3, seeker_km = 8;
+    double sprint_kmh = 0, sprint_km = 0;   // launch sprint: runs at sprint_kmh for the first sprint_km, then speed_kmh
+    double sprint_heard_km = -1;            // how far the sprint is heard (-1 = tuning.cfg sprint_heard_km)
+    double turn_dps = 6;                    // homing turn rate (a fast torpedo needs a tight turn or it overshoots)
+    double run_signature = 1;               // after the sprint: how visible it is (1 = as loud as an air-dropped torpedo; lower = runs cold)
+    bool seeks_radar = false;               // anti-radiation missile: homes on a radiating radar from launch and wrecks the sensors it hits
+    bool sprinting(double travelled_km) const { return sprint_kmh > 0 && travelled_km < sprint_km; }
+    // sprints at launch and again for the terminal run once its seeker has the target
+    double speedAt(double travelled_km, bool homing = false) const { return sprint_kmh > 0 && (travelled_km < sprint_km || homing) ? sprint_kmh : speed_kmh; }
 };
 
 // Everything about crew skill, grades and AI doctrine that we may want to retune, read from
@@ -69,17 +87,54 @@ struct Tuning {
     std::vector<std::pair<std::string, double>> grades = {{"green", 0.2}, {"trained", 0.4}, {"regular", 0.5}, {"veteran", 0.7}, {"elite", 0.9}};
     double grade_cost_pct = 10;      // points added per grade above Regular
     int ai_level = 2;                // default AI doctrine for every crew
-    double launch_speed_kmh = 20;    // carriers are held to this speed while launching or recovering (0 = no limit)
+    double sprint_heard_km = 60;     // a torpedo's loud launch sprint is heard by any ship inside this range (bearing + warning)
+    double torp_react_km = 30;       // crews turn away from a closing torpedo they can see inside this range (0 = never)
+    double launch_speed_kmh = 20;
+    double experienced_at = 0.6;
+    // card 6: repair time grows with how advanced a system is (x the ship's repair_s, or x rebuild_base_h for a station's yard)
+    double tech_engines = 1.5, tech_sensors = 3, tech_guns = 2, tech_shieldgen = 4, tech_bays = 2, tech_stores = 1, tech_yard = 1.5;
+    double rebuild_base_h = 3;      // station: hours of yard work per step (wrecked -> damaged -> working) for a tech-1 part
+    double techOf(int comp) const { const double t[] = {tech_engines, tech_sensors, tech_guns, tech_shieldgen, tech_bays, tech_stores, tech_yard}; return comp >= 0 && comp < 7 ? t[comp] : 1; }
+    // card 3: contact reports reach the commander late, and less experienced commanders doubt lone reports
+    double report_min_s = 60, report_max_s = 180, report_far_km = 300;   // radio: 1 min close to a command ship, 3 min at 300 km+
+    double silence_mult = 6;      // radio silence: reports go by lamp or courier (x6: about 6 to 18 min)
+    double doubt_s = 900;         // a commander who isn't experienced acts on a lone report only once it is identified or tracked this long
+    double local_km = 60;         // contacts this close to one of our ships are seen by its own crew: no delay, no doubt
+    // cards 1, 2, 4, 9: experienced commanders' habits
+    double picket_km = 250;       // an experienced base commander posts picket pairs this far out
+    int picket_pairs = 3;         // ... and asks HQ for enough ships to make this many pairs
+    double vector_km = 160;       // experienced: CAP is vectored onto raids this far from the ship it guards (green: only within 30 km)
+    double reserve_fighters = 16; // experienced: fighters kept home when a strike goes out
+    double hunt_km = 400;         // experienced attacker: hunts enemy light ships this close to the enemy station before the main strike
+    double bay_window_s = 900;    // experienced attacker: a raid seen heading home means its carrier will have its bays open within this
+    // card 8: garrisons and boarding
+    double bombard_kill = 0.05;    // share of a section's garrison killed each time its part is knocked down a step (most shelter)
+    double board_rate = 0.002;     // troops killed per minute, per enemy troop fighting in the section
+    double defend_mult = 2;        // defenders in their own shelters fight this much better (about 3 to 1 needed)
+    double land_km = 5;            // marines land from this close, once the station's guns are wrecked
+    // Jared 2026-12-18: a raid wrecks only the part it was aimed at. After a part is wrecked, further hits on the
+    // station's parts do nothing for raid_lock_s (that raid is spent); the next part needs another raid.
+    double raid_focus = 1, raid_lock_s = 600, raid_parts = 1;   // raid_parts: how many parts one raid can wreck before it is spent
+    double bay_lower_s = 20, bay_raise_s = 20;   // carrier bay shield: time to lower before launch/recovery and to raise after (open the whole time)
+    double bay_strafe_frac = 0.1;                // share of an aircraft's strafing fire that goes in through an open bay shield (any fighter, no disruptor)
+    double bay_comp_chance = 0.004;              // chance per strafing hit through the open bay that the launch bays are damaged a step     // a commander at or above this skill knows the veteran tricks (history lessons, 2026-12-18)    // carriers are held to this speed while launching or recovering (0 = no limit)
     double sk(double coef, double skill) const { return 1 + coef * skill_weight * (skill - 0.5); }
     bool gradeSkill(const std::string& name, double& out) const;
     std::string gradeName(double skill) const;    // nearest grade
     int gradeStep(double skill) const;            // grades above (+) or below (-) Regular
     bool load(const std::string& path, std::vector<std::string>& warnings);
+    // Same, from text already in memory (an Unreal view reads files through its own file system). `name` labels warnings.
+    bool loadText(const std::string& text, const std::string& name, std::vector<std::string>& warnings);
 };
+
+// Reads a whole file into `out`; false if it cannot be opened.
+bool readTextFile(const std::string& path, std::string& out);
 
 class ClassDB {
 public:
-    bool load(const std::string& path, std::string& err);
+    bool load(const std::string& path, std::string& err);   // also reads tuning.cfg from the same folder
+    // Same, from text already in memory; call tuning.loadText separately. `name` labels errors.
+    bool loadText(const std::string& text, const std::string& name, std::string& err);
     const ShipClass* ship(const std::string& key) const;
     const CraftClass* craft(const std::string& key) const;
     const TorpClass* torp(const std::string& key) const;

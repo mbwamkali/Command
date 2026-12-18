@@ -9,7 +9,7 @@ namespace sf {
 const char* compName(Comp c) {
     switch (c) {
     case Comp::Engines: return "engines"; case Comp::Sensors: return "sensors"; case Comp::Guns: return "main guns";
-    case Comp::ShieldGen: return "shield generator"; case Comp::Bays: return "launch bays"; default: return "?";
+    case Comp::ShieldGen: return "shield generator"; case Comp::Bays: return "launch bays"; case Comp::Stores: return "supply silos"; case Comp::Yard: return "repair yard"; default: return "?";
     }
 }
 const char* speedName(SpeedSet s) {
@@ -41,8 +41,10 @@ int World::addShip(int side, const std::string& cls, const std::string& callsign
     if (shipByCallsign(callsign)) { err = "duplicate callsign " + callsign; return -1; }
     Ship s; s.id = nextId_++; s.side = side; s.cls = c; s.callsign = callsign; s.name = name;
     s.pos = pos; s.prevPos = pos; s.heading = heading; s.prevHeading = heading; s.wantHeading = heading; s.skill = skill;
-    s.shield = c->shield; s.hull = c->hull; s.salvosLeft = c->gun.salvos; s.torpsLeft = c->torp_count;
-    s.battery_s = c->cloak_battery_min * 60; s.airTorps = c->air_torps;
+    s.shield = c->shield; s.hull = c->hull; s.salvosLeft = c->gun.salvos; s.torpsLeft = c->torp_count; s.armsLeft = c->arm_count; s.marinesLeft = c->marines;
+    for (auto& h : s.heldBy) h = side;
+    if (c->station && c->garrison > 0) for (Comp p : {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores, Comp::Yard}) s.garrison[size_t(p)] = c->garrison / 5.0;
+    s.battery_s = c->cloak_battery_min * 60; s.airTorps = c->air_torps; s.supplyLeft = c->supply;
     for (auto& h : c->hangar) s.hangar[h.first] += h.second;
     s.speedSet = SpeedSet::Stop;
     ships.push_back(s);
@@ -58,7 +60,7 @@ void World::start() {
     for (size_t i = 0; i < sides.size(); ++i) sides[i].startPoints = sidePoints(int(i), true);
     for (auto& r : reinforcements) {
         const ShipClass* c = db_.ship(r.cls);
-        if (c) sides[r.side].startPoints += c->cost;
+        if (c && r.convoyTo < 0) sides[r.side].startPoints += c->cost;   // convoys come and go; they aren't part of the fighting force
     }
 }
 
@@ -84,7 +86,7 @@ bool World::objAlive(int id) const {
 Vec2 World::objVel(int id) const { // km/s
     if (auto s = ship(id)) return headingVec(s->heading) * kmhToKms(s->speed);
     if (auto q = squad(id)) return headingVec(q->heading) * kmhToKms(q->cls->speed_kmh);
-    for (auto& t : torps) if (t.id == id) return headingVec(t.heading) * kmhToKms(t.cls->speed_kmh);
+    for (auto& t : torps) if (t.id == id) return headingVec(t.heading) * kmhToKms(t.cls->speedAt(t.cls->range_km - t.rangeLeft, t.homing));
     return {};
 }
 const Contact* World::contact(int side, int obj) const {
@@ -265,6 +267,49 @@ std::string World::orderLaunch(int s, const std::string& craft, int count, Missi
 }
 std::string World::orderRecall(int q) { SF_RECORD(impl_orderRecall(q), rec(t_, OrderKind::Recall, q)); }
 std::string World::orderJump(int s) { SF_RECORD(impl_orderJump(s), rec(t_, OrderKind::Jump, s)); }
+std::string World::orderArms(int id, int enemy) {
+    std::string res = [&]() -> std::string {
+        Ship* s; auto e = checkOwn(id, s); if (!e.empty()) return e;
+        if (s->armsLeft <= 0) return s->callsign + " has no anti-radiation missiles";
+        if (t_ < s->armReadyT) return "launcher still reloading";
+        const Ship* em = ship(enemy); if (!em || !hearsRadar(*s, *em)) return "no radar on that bearing";
+        const TorpClass* tc = db_.torp(s->cls->arm_type); if (!tc) return "bad missile type";
+        if (dist(em->pos, s->pos) > tc->range_km * 0.95) return "radar beyond missile range";
+        launchArms(*s, enemy); return "";
+    }();
+    if (res.empty()) { OrderRecord r = rec(t_, OrderKind::Arms, id); r.target = enemy; orderLog.push_back(r); }
+    return res;
+}
+std::string World::orderVector(int sq, int enemy) {
+    std::string res = [&]() -> std::string {
+        Squadron* q = squad(sq); if (!q || !q->alive()) return "no such squadron aloft";
+        if (q->mission != Mission::CAP) return q->callsign + " is not on patrol";
+        if (enemy >= 0) { const Contact* c = contact(q->side, enemy); if (!c || c->gone || c->kind != ObjKind::Air) return "no such raid on the plot"; }
+        q->vectorTo = enemy; return "";
+    }();
+    if (res.empty()) { OrderRecord r = rec(t_, OrderKind::Vector, sq); r.target = enemy; orderLog.push_back(r); }
+    return res;
+}
+std::string World::orderLand(int id, int stn) {
+    std::string res = [&]() -> std::string {
+        Ship* s; auto e = checkOwn(id, s); if (!e.empty()) return e;
+        if (s->marinesLeft <= 0) return s->callsign + " has no marines aboard";
+        Ship* st = ship(stn); if (!st || !st->alive() || !st->cls->station || st->side == s->side) return "no enemy station there";
+        if (st->comp[size_t(Comp::Guns)] != CompState::Destroyed) return "the station's guns would cut the boats to pieces";
+        if (dist(s->pos, st->pos) > db_.tuning.land_km + st->cls->radius_km) return "too far out to land";
+        if (st->boarderSide >= 0 && st->boarderSide != s->side) return "someone else is already aboard";
+        // land on the section with the fewest defenders still holding out
+        int best = -1; double bd = 1e18;
+        for (Comp p : {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores, Comp::Yard}) if (st->heldBy[size_t(p)] == st->side && st->garrison[size_t(p)] < bd) { bd = st->garrison[size_t(p)]; best = int(p); }
+        if (best < 0) return "every section is already ours";
+        st->boarders[size_t(best)] += s->marinesLeft; st->boarderSide = s->side; s->marinesLeft = 0;
+        ev(s->side, 2, Ev::Note, s->id, st->id, best, 0, "Marines are aboard the station.");
+        ev(st->side, 3, Ev::Note, st->id, -1, best, 0, "Enemy marines have landed. Fighting in the passageways.");
+        return "";
+    }();
+    if (res.empty()) { OrderRecord r = rec(t_, OrderKind::Land, id); r.target = stn; orderLog.push_back(r); }
+    return res;
+}
 #undef SF_RECORD
 
 std::string World::apply(const OrderRecord& r) {
@@ -293,6 +338,9 @@ std::string World::apply(const OrderRecord& r) {
     case OrderKind::SetRole: return setRole(r.unit, Role(r.n), r.target);
     case OrderKind::GroupOrd: { GroupOrder o; o.kind = GroupOrder::Kind(r.n); o.target = r.m; o.dest = r.p; return orderGroup(r.target, o); }
     case OrderKind::AirTaskOrd: return orderAirTask(r.unit, AirTask(r.n), r.target, r.p);
+    case OrderKind::Arms: return orderArms(r.unit, r.target);
+    case OrderKind::Vector: return orderVector(r.unit, r.target);
+    case OrderKind::Land: return orderLand(r.unit, r.target);
     case OrderKind::Override: { bool ob; return orderOverride(r.unit, AirTask(r.n), r.target, ob); }
     }
     return "unknown order";

@@ -1,0 +1,186 @@
+# Siege with attacker plans, 2026-12-18 (arena siege, plans 0-4; MIDWAY_EXTRA_CV adds CV + AA cruiser + 2 DD each)
+
+  run  0: parts Go Bo So siloo stock  525  defender   t=240.0h  def lost   8%  att lost  62%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  1: parts Go Bo So siloo stock  332  defender   t=240.0h  def lost  10%  att lost  44%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.8h)
+  run  2: parts Go Bo So siloo stock  224  defender   t=11.5h  def lost  12%  att lost 100%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.8h)
+  run  3: parts Go Bo So siloo stock  259  defender   t=240.0h  def lost  26%  att lost  64%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  4: parts Go Bo So siloo stock  534  defender   t=240.0h  def lost  10%  att lost  60%  outpost hull  98%  carriers found first by defender (D  0.0h, A  0.8h)
+  run  5: parts Go Bo So siloo stock  526  defender   t=240.0h  def lost  16%  att lost  59%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.7h)
+  run  6: parts Go Bo So siloo stock  292  defender   t=240.0h  def lost  11%  att lost  52%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  7: parts Go Bo So siloo stock  144  defender   t=12.4h  def lost   8%  att lost 100%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.8h)
+
+Attacker plan 0: none (naive)
+
+Outpost siege at Midway scale: 8 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 0, attacker spent 0, 10-day limit 8; mean length 7.6 days.
+  attacker wins 0, defender wins 8, draws 0; Outpost out of commission (bays+guns+shield gen) in 0
+  points lost: defender 13%, attacker 68%
+  ships sunk per run, defender: CA 0.1  CLAA 0.2  CV 0.4  DD 1.0  FF 0.5  SH 1.0  SK 1.0  
+  ships sunk per run, attacker: AE 0.2  AP 0.9  BB 4.0  CA 2.0  CLAA 1.1  CV 1.9  CVL 1.0  DD 5.0  SH 1.0  SK 2.0  
+  Outpost at the end: hull 100%, shield 100%; wrecked in how many runs: bays 0, guns 0, shield gen 0, silos 0 (of 8)
+  enemy carriers found first by: defender 8, attacker 0 (mean time D 0.0h, A 0.7h)
+  aircraft sorties / lost per run: defender 4110 / 155, attacker 654 / 194
+
+  run  0: parts Go Bo So siloo stock  788  defender   t=240.0h  def lost   7%  att lost  25%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  1: parts Go Bo So siloo stock  752  defender   t=240.0h  def lost   7%  att lost  30%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.8h)
+  run  2: parts Go Bo So siloo stock  688  defender   t=240.0h  def lost   7%  att lost  28%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.8h)
+  run  3: parts Go Bo So siloo stock  852  defender   t=240.0h  def lost   7%  att lost  12%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  4: parts Go Bo So siloo stock  748  defender   t=240.0h  def lost  10%  att lost  28%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.8h)
+  run  5: parts Go Bo So siloo stock  732  defender   t=240.0h  def lost   8%  att lost  30%  outpost hull  89%  carriers found first by defender (D  0.0h, A  0.7h)
+  run  6: parts Go Bo So siloo stock  744  defender   t=240.0h  def lost   7%  att lost  17%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  7: parts Go Bo So siloo stock  536  defender   t=14.2h  def lost   8%  att lost  60%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.8h)
+
+Attacker plan 1: carrier knockout
+
+Outpost siege at Midway scale: 8 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 0, attacker spent 1, 10-day limit 7; mean length 8.8 days.
+  attacker wins 0, defender wins 8, draws 0; Outpost out of commission (bays+guns+shield gen) in 0
+  points lost: defender 7%, attacker 29%
+  ships sunk per run, defender: CA 0.1  FF 0.2  SH 1.0  SK 1.0  
+  ships sunk per run, attacker: BB 0.6  CLAA 0.6  CV 2.2  CVL 1.0  DD 0.1  SH 1.0  SK 2.0  
+  Outpost at the end: hull 99%, shield 100%; wrecked in how many runs: bays 0, guns 0, shield gen 0, silos 0 (of 8)
+  enemy carriers found first by: defender 8, attacker 0 (mean time D 0.0h, A 0.7h)
+  aircraft sorties / lost per run: defender 4520 / 145, attacker 312 / 200
+
+  run  0: parts Go Bo So siloo stock  788  defender   t=240.0h  def lost   7%  att lost  25%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  1: parts Go Bo So siloo stock  752  defender   t=240.0h  def lost   7%  att lost  30%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.8h)
+  run  2: parts Go Bo So siloo stock  688  defender   t=240.0h  def lost   7%  att lost  28%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.8h)
+  run  3: parts Go Bo So siloo stock  852  defender   t=240.0h  def lost   7%  att lost  12%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  4: parts Go Bo So siloo stock  748  defender   t=240.0h  def lost  10%  att lost  28%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.8h)
+  run  5: parts Go Bo So siloo stock  732  defender   t=240.0h  def lost   8%  att lost  30%  outpost hull  89%  carriers found first by defender (D  0.0h, A  0.7h)
+  run  6: parts Go Bo So siloo stock  744  defender   t=240.0h  def lost   7%  att lost  17%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  7: parts Go Bo So siloo stock  536  defender   t=14.2h  def lost   8%  att lost  60%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.8h)
+
+Attacker plan 2: Shade ambush first
+
+Outpost siege at Midway scale: 8 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 0, attacker spent 1, 10-day limit 7; mean length 8.8 days.
+  attacker wins 0, defender wins 8, draws 0; Outpost out of commission (bays+guns+shield gen) in 0
+  points lost: defender 7%, attacker 29%
+  ships sunk per run, defender: CA 0.1  FF 0.2  SH 1.0  SK 1.0  
+  ships sunk per run, attacker: BB 0.6  CLAA 0.6  CV 2.2  CVL 1.0  DD 0.1  SH 1.0  SK 2.0  
+  Outpost at the end: hull 99%, shield 100%; wrecked in how many runs: bays 0, guns 0, shield gen 0, silos 0 (of 8)
+  enemy carriers found first by: defender 8, attacker 0 (mean time D 0.0h, A 0.7h)
+  aircraft sorties / lost per run: defender 4520 / 145, attacker 312 / 200
+
+  run  0: parts Go Bo So siloo stock  841  defender   t=240.0h  def lost  10%  att lost  43%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  1: parts Go Bo So siloo stock  643  defender   t=240.0h  def lost  45%  att lost  48%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.8h)
+  run  2: parts Go Bo So siloo stock  557  defender   t=240.0h  def lost  28%  att lost  47%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.8h)
+  run  3: parts Go Bo So siloo stock  778  defender   t=240.0h  def lost   8%  att lost  36%  outpost hull  68%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  4: parts GX BX SX siloX stock 1212  attacker   t= 5.2h  def lost   0%  att lost  12%  outpost hull   4% OUT  carriers found first by defender (D  0.0h, A  0.8h)
+  run  5: parts Go Bo So siloo stock  552  defender   t=240.0h  def lost  25%  att lost  49%  outpost hull  76%  carriers found first by defender (D  0.0h, A  0.7h)
+  run  6: parts Go Bo So siloo stock  743  defender   t=240.0h  def lost  41%  att lost  38%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  7: parts GX BX SX siloX stock 1212  attacker   t= 4.8h  def lost   1%  att lost  13%  outpost hull  52% OUT  carriers found first by defender (D  0.0h, A  0.8h)
+
+Attacker plan 3: decoy and hammer
+
+Outpost siege at Midway scale: 8 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 2, attacker spent 0, 10-day limit 6; mean length 7.6 days.
+  attacker wins 2, defender wins 6, draws 0; Outpost out of commission (bays+guns+shield gen) in 2
+  points lost: defender 20%, attacker 36%
+  ships sunk per run, defender: BB 1.0  CA 0.5  DD 3.5  FF 0.6  SH 0.8  SK 0.8  
+  ships sunk per run, attacker: BB 1.5  CA 1.4  CLAA 0.1  CV 1.6  CVL 1.0  DD 2.1  SH 1.0  SK 2.0  
+  Outpost at the end: hull 75%, shield 75%; wrecked in how many runs: bays 2, guns 2, shield gen 2, silos 2 (of 8)
+  enemy carriers found first by: defender 8, attacker 0 (mean time D 0.0h, A 0.7h)
+  aircraft sorties / lost per run: defender 3731 / 131, attacker 308 / 170
+
+  run  0: parts Go Bo So siloo stock  464  defender   t=16.4h  def lost   8%  att lost 100%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  1: parts Go Bo So siloo stock  416  defender   t=14.3h  def lost  10%  att lost  64%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.8h)
+  run  2: parts Go Bo So siloo stock  464  defender   t=17.6h  def lost  42%  att lost 100%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.8h)
+  run  3: parts Go Bo So siloo stock  600  defender   t=17.1h  def lost  32%  att lost 100%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  4: parts Go Bo So siloo stock  360  defender   t=240.0h  def lost   0%  att lost  41%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.8h)
+  run  5: parts Go Bo So siloo stock  432  defender   t=14.3h  def lost  11%  att lost  58%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.7h)
+  run  6: parts Go Bo So siloo stock  316  defender   t=14.8h  def lost  16%  att lost  67%  outpost hull  98%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  7: parts Go Bo So siloo stock  396  defender   t=18.5h  def lost  44%  att lost  70%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.8h)
+
+Attacker plan 4: suppress the station, then storm
+
+Outpost siege at Midway scale: 8 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 0, attacker spent 4, 10-day limit 4; mean length 1.8 days.
+  attacker wins 0, defender wins 8, draws 0; Outpost out of commission (bays+guns+shield gen) in 0
+  points lost: defender 21%, attacker 75%
+  ships sunk per run, defender: BB 0.9  CA 0.8  DD 3.4  FF 0.8  SH 0.9  SK 0.9  
+  ships sunk per run, attacker: AP 1.2  BB 3.4  CA 1.6  CLAA 1.8  CV 3.9  CVL 1.0  DD 2.1  SH 1.0  SK 2.0  
+  Outpost at the end: hull 100%, shield 100%; wrecked in how many runs: bays 0, guns 0, shield gen 0, silos 0 (of 8)
+  enemy carriers found first by: defender 8, attacker 0 (mean time D 0.0h, A 0.7h)
+  aircraft sorties / lost per run: defender 1901 / 146, attacker 311 / 202
+
+### big_cv2_p1
+  run  0: parts GX BX SX siloX stock 1140  attacker   t= 5.3h  def lost   0%  att lost  10%  outpost hull  41% OUT  carriers found first by defender (D  0.0h, A  0.6h)
+  run  1: parts Go Bo So siloo stock  544  defender   t=240.0h  def lost  13%  att lost  33%  outpost hull  97%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  2: parts Go Bo So siloo stock  900  defender   t=240.0h  def lost   7%  att lost  14%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.7h)
+  run  3: parts GX BX SX siloX stock 1308  attacker   t= 5.0h  def lost  29%  att lost  10%  outpost hull   0% OUT  carriers found first by defender (D  0.0h, A  0.6h)
+  run  4: parts GX BX SX siloX stock 1136  attacker   t=12.8h  def lost  64%  att lost  11%  outpost hull   0% OUT  carriers found first by defender (D  0.0h, A  0.8h)
+  run  5: parts Go Bo So siloo stock  948  defender   t=240.0h  def lost   7%  att lost   9%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.6h)
+
+Attacker plan 1: carrier knockout
+
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 3, attacker spent 0, 10-day limit 3; mean length 5.2 days.
+  attacker wins 3, defender wins 3, draws 0; Outpost out of commission (bays+guns+shield gen) in 3
+  points lost: defender 20%, attacker 14%
+  ships sunk per run, defender: CA 0.2  CLAA 0.3  CV 0.7  DD 0.7  SH 0.7  SK 0.7  STN 0.3  
+  ships sunk per run, attacker: CLAA 0.5  CV 1.0  CVL 0.7  DD 0.2  SH 1.0  SK 2.0  
+  Outpost at the end: hull 56%, shield 50%; wrecked in how many runs: bays 3, guns 3, shield gen 3, silos 3 (of 6)
+  enemy carriers found first by: defender 6, attacker 0 (mean time D 0.0h, A 0.7h)
+  aircraft sorties / lost per run: defender 2127 / 148, attacker 1569 / 205
+
+### big_cv2_p3
+  run  0: parts Go Bo So siloo stock  868  defender   t=240.0h  def lost  12%  att lost  35%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  1: parts Go Bo So siloo stock  614  defender   t=240.0h  def lost  10%  att lost  45%  outpost hull  98%  carriers found first by defender (D  0.0h, A  0.6h)
+  run  2: parts Go Bo So siloo stock  898  defender   t=240.0h  def lost  38%  att lost  29%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.7h)
+  run  3: parts GX BX SX siloX stock 1308  attacker   t= 5.0h  def lost  29%  att lost  10%  outpost hull   0% OUT  carriers found first by defender (D  0.0h, A  0.6h)
+  run  4: parts Go Bo So siloo stock  536  defender   t=240.0h  def lost  28%  att lost  33%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.8h)
+  run  5: parts Go Bo So siloo stock  730  defender   t=240.0h  def lost  28%  att lost  27%  outpost hull  98%  carriers found first by defender (D  0.0h, A  0.6h)
+
+Attacker plan 3: decoy and hammer
+
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 1, attacker spent 0, 10-day limit 5; mean length 8.4 days.
+  attacker wins 1, defender wins 5, draws 0; Outpost out of commission (bays+guns+shield gen) in 1
+  points lost: defender 24%, attacker 30%
+  ships sunk per run, defender: BB 1.0  CA 1.2  DD 2.2  FF 0.2  SH 0.8  SK 0.8  STN 0.2  
+  ships sunk per run, attacker: BB 1.7  CA 1.7  CLAA 0.2  CV 1.5  CVL 1.0  DD 1.7  SH 1.0  SK 2.0  
+  Outpost at the end: hull 83%, shield 83%; wrecked in how many runs: bays 1, guns 1, shield gen 1, silos 1 (of 6)
+  enemy carriers found first by: defender 6, attacker 0 (mean time D 0.0h, A 0.7h)
+  aircraft sorties / lost per run: defender 3353 / 137, attacker 1192 / 242
+
+### big_cv4_p1
+  run  0: parts GX BX SX siloX stock 1140  attacker   t= 5.3h  def lost   0%  att lost   8%  outpost hull  12% OUT  carriers found first by defender (D  0.0h, A  0.6h)
+  run  1: parts GX BX SX siloX stock 1120  attacker   t= 5.3h  def lost  27%  att lost   6%  outpost hull   0% OUT  carriers found first by defender (D  0.0h, A  0.6h)
+  run  2: parts GX BX SX siloX stock 1036  attacker   t= 5.3h  def lost  25%  att lost  12%  outpost hull   0% OUT  carriers found first by defender (D  0.0h, A  0.8h)
+  run  3: parts GX BX SX siloX stock 1308  attacker   t= 5.3h  def lost  27%  att lost   8%  outpost hull   0% OUT  carriers found first by defender (D  0.0h, A  0.7h)
+  run  4: parts Go Bo So siloo stock  936  defender   t=240.0h  def lost  21%  att lost  24%  outpost hull  93%  carriers found first by defender (D  0.0h, A  0.8h)
+  run  5: parts GX BX SX siloX stock 1212  attacker   t= 5.0h  def lost   1%  att lost  10%  outpost hull  60% OUT  carriers found first by defender (D  0.0h, A  0.8h)
+
+Attacker plan 1: carrier knockout
+
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 5, attacker spent 0, 10-day limit 1; mean length 1.8 days.
+  attacker wins 5, defender wins 1, draws 0; Outpost out of commission (bays+guns+shield gen) in 5
+  points lost: defender 17%, attacker 11%
+  ships sunk per run, defender: CV 0.3  DD 0.2  FF 0.5  SH 0.2  SK 0.2  STN 0.5  
+  ships sunk per run, attacker: BB 0.3  CLAA 0.3  CV 0.5  CVL 0.8  DD 0.2  SH 1.0  SK 1.8  
+  Outpost at the end: hull 27%, shield 17%; wrecked in how many runs: bays 5, guns 5, shield gen 5, silos 5 (of 6)
+  enemy carriers found first by: defender 6, attacker 0 (mean time D 0.0h, A 0.7h)
+  aircraft sorties / lost per run: defender 838 / 133, attacker 645 / 245
+
+### big_cv4_p3
+  run  0: parts GX BX SX siloX stock  908  attacker   t= 9.0h  def lost   6%  att lost   8%  outpost hull  15% OUT  carriers found first by defender (D  0.0h, A  0.6h)
+  run  1: parts GX BX SX siloX stock 1096  attacker   t= 5.3h  def lost  27%  att lost   8%  outpost hull   0% OUT  carriers found first by defender (D  0.0h, A  0.6h)
+  run  2: parts GX BX SX siloX stock 1036  attacker   t= 5.3h  def lost  25%  att lost  12%  outpost hull   0% OUT  carriers found first by defender (D  0.0h, A  0.8h)
+  run  3: parts GX BX SX siloX stock 1308  attacker   t= 5.3h  def lost  28%  att lost   6%  outpost hull   0% OUT  carriers found first by defender (D  0.0h, A  0.7h)
+  run  4: parts Go Bo So siloo stock  514  defender   t=240.0h  def lost  28%  att lost  26%  outpost hull 100%  carriers found first by defender (D  0.0h, A  0.8h)
+  run  5: parts GX BX SX siloX stock 1212  attacker   t= 5.0h  def lost   1%  att lost   8%  outpost hull  56% OUT  carriers found first by defender (D  0.0h, A  0.8h)
+
+Attacker plan 3: decoy and hammer
+
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 5, attacker spent 0, 10-day limit 1; mean length 1.9 days.
+  attacker wins 5, defender wins 1, draws 0; Outpost out of commission (bays+guns+shield gen) in 5
+  points lost: defender 19%, attacker 11%
+  ships sunk per run, defender: BB 0.3  CA 0.2  CLAA 0.2  DD 0.5  FF 0.7  SH 0.2  SK 0.3  STN 0.5  
+  ships sunk per run, attacker: BB 0.3  CA 0.3  CLAA 0.2  CV 0.3  CVL 0.8  DD 0.5  SH 1.0  SK 1.8  
+  Outpost at the end: hull 29%, shield 17%; wrecked in how many runs: bays 5, guns 5, shield gen 5, silos 5 (of 6)
+  enemy carriers found first by: defender 6, attacker 0 (mean time D 0.0h, A 0.7h)
+  aircraft sorties / lost per run: defender 1511 / 129, attacker 582 / 255

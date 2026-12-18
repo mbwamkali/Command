@@ -1,0 +1,294 @@
+#include "SFTableHUD.h"
+
+#include "CanvasItem.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
+#include "RenderUtils.h"
+#include "SFBattleManager.h"
+#include "SFTableController.h"
+
+namespace
+{
+	const FLinearColor Table = FLinearColor::FromSRGBColor(FColor(18, 48, 47));
+	const FLinearColor Chalk = FLinearColor::FromSRGBColor(FColor(220, 240, 232));
+	const FLinearColor Ink = FLinearColor::FromSRGBColor(FColor(227, 239, 233));
+	const FLinearColor Dim = FLinearColor::FromSRGBColor(FColor(157, 184, 176));
+	const FLinearColor Own = FLinearColor::FromSRGBColor(FColor(124, 200, 255));
+	const FLinearColor Foe = FLinearColor::FromSRGBColor(FColor(255, 90, 78));
+	const FLinearColor Unknown = FLinearColor::FromSRGBColor(FColor(242, 226, 139));
+	const FLinearColor PanelBg = FLinearColor::FromSRGBColor(FColor(10, 23, 24)).CopyWithNewOpacity(0.9f);
+
+	FLinearColor A(const FLinearColor& C, float Alpha) { return C.CopyWithNewOpacity(C.A * Alpha); }
+	FString Pad3(double Deg) { return FString::Printf(TEXT("%03d"), int32(FMath::RoundToInt(Deg)) % 360); }
+
+	// silhouette length on screen (px) and beam as a fraction of length, by type code
+	struct FShape { float Len; float Beam; int32 Kind; }; // Kind: 0 hull, 1 flat deck, 2 cigar, 3 diamond, 4 chevron
+	FShape ShapeFor(const FString& T)
+	{
+		if (T == TEXT("BB")) return {34, .17f, 0};
+		if (T == TEXT("CV")) return {34, .16f, 1};
+		if (T == TEXT("CA")) return {26, .14f, 0};
+		if (T == TEXT("CLAA")) return {24, .14f, 0};
+		if (T == TEXT("SH")) return {22, .14f, 2};
+		if (T == TEXT("SK")) return {24, .14f, 2};
+		if (T == TEXT("DD")) return {19, .12f, 0};
+		if (T == TEXT("DE")) return {17, .13f, 0};
+		if (T == TEXT("FF")) return {14, .13f, 0};
+		if (T == TEXT("CVT")) return {11, .22f, 3};
+		if (T == TEXT("GB")) return {9, .30f, 4};
+		return {10, .35f, 4}; // aircraft and anything new
+	}
+	int32 TypeRank(const FString& T)
+	{
+		static const TCHAR* Order[] = {TEXT("CV"), TEXT("BB"), TEXT("SH"), TEXT("SK"), TEXT("CA"), TEXT("CLAA"), TEXT("DD"), TEXT("DE"), TEXT("FF"), TEXT("CVT"), TEXT("GB")};
+		for (int32 i = 0; i < UE_ARRAY_COUNT(Order); ++i) if (T == Order[i]) return i;
+		return 99;
+	}
+}
+
+bool ASFTableHUD::HitButton(const FVector2D& P, float& Rate) const
+{
+	for (const FButton& B : Buttons) if (B.Box.IsInside(P)) { Rate = B.Rate; return true; }
+	return false;
+}
+
+void ASFTableHUD::Panel(float X, float Y, float W, float H) { DrawRect(PanelBg, X, Y, W, H); }
+
+void ASFTableHUD::Ring(const FVector2D& C, double R, const FLinearColor& Col, bool bDashed, const FString& Text)
+{
+	if (R < 3.0) return;
+	const int32 N = 96;
+	for (int32 i = 0; i < N; ++i)
+	{
+		if (bDashed && (i & 1)) continue;
+		const double A0 = 2 * PI * i / N, A1 = 2 * PI * (i + 1) / N;
+		DrawLine(C.X + R * FMath::Cos(A0), C.Y + R * FMath::Sin(A0), C.X + R * FMath::Cos(A1), C.Y + R * FMath::Sin(A1), Col, 1.2f);
+	}
+	if (!Text.IsEmpty() && R > 30.0) DrawText(Text, Col, C.X + R * 0.707 + 3, C.Y - R * 0.707 - 16, GEngine->GetSmallFont());
+}
+
+void ASFTableHUD::Fill(const TArray<FVector2D>& Poly, const FVector2D& About, const FLinearColor& Col)
+{
+	if (Poly.Num() < 3 || !Canvas) return;
+	TArray<FCanvasUVTri> Tris;
+	for (int32 i = 0; i < Poly.Num(); ++i)
+	{
+		FCanvasUVTri T;
+		T.V0_Pos = About; T.V1_Pos = Poly[i]; T.V2_Pos = Poly[(i + 1) % Poly.Num()];
+		T.V0_Color = T.V1_Color = T.V2_Color = Col;
+		Tris.Add(T);
+	}
+	FCanvasTriangleItem Item(Tris, GWhiteTexture);
+	Item.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Item);
+}
+
+void ASFTableHUD::Outline(const TArray<FVector2D>& Poly, const FLinearColor& Col, float Thick)
+{
+	for (int32 i = 0; i < Poly.Num(); ++i) { const FVector2D& P = Poly[i]; const FVector2D& Q = Poly[(i + 1) % Poly.Num()]; DrawLine(P.X, P.Y, Q.X, Q.Y, Col, Thick); }
+}
+
+void ASFTableHUD::Ship(const FSFTableMarker& M, const FVector2D& P, const FLinearColor& Col, float Alpha)
+{
+	const FShape S = ShapeFor(M.TypeCode);
+	const float h = S.Len * 0.5f, b = S.Len * S.Beam;
+	TArray<FVector2D> L; // local outline, bow along +x
+	switch (S.Kind)
+	{
+	case 1: L = {{-h, -b}, {h * .7f, -b}, {h, -b * .3f}, {h, b * .3f}, {h * .7f, b}, {-h, b}}; break;
+	case 2: for (int32 i = 0; i < 16; ++i) { const float a = 2 * PI * i / 16; L.Add({h * FMath::Cos(a), (b * 1.1f + 1) * FMath::Sin(a)}); } break;
+	case 3: L = {{h, 0}, {0, -b}, {-h, 0}, {0, b}}; break;
+	case 4: L = {{h, 0}, {-h, -b}, {-h * .4f, 0}, {-h, b}}; break;
+	default: L = {{h, 0}, {h * .35f, -b}, {-h * .85f, -b}, {-h, -b * .6f}, {-h, b * .6f}, {-h * .85f, b}, {h * .35f, b}};
+	}
+	// compass heading -> screen: 0 = up, 90 = right
+	const float Rad = FMath::DegreesToRadians(M.Heading);
+	const FVector2D Fwd(FMath::Sin(Rad), -FMath::Cos(Rad)), Side(FMath::Cos(Rad), FMath::Sin(Rad));
+	TArray<FVector2D> Poly;
+	for (const FVector2D& V : L) Poly.Add(P + Fwd * V.X + Side * V.Y);
+	Fill(Poly, P, A(Col, 0.27f * Alpha));
+	if (M.bCloaked) { for (int32 i = 0; i < Poly.Num(); i += 2) { const FVector2D& Q = Poly[(i + 1) % Poly.Num()]; DrawLine(Poly[i].X, Poly[i].Y, Q.X, Q.Y, A(Col, Alpha), 1.5f); } }
+	else Outline(Poly, A(Col, Alpha));
+	// turret dots and deck details
+	auto Dot = [&](float F, float R) { DrawRect(A(Col, Alpha), P.X + Fwd.X * F * h - R, P.Y + Fwd.Y * F * h - R, 2 * R, 2 * R); };
+	if (M.TypeCode == TEXT("BB")) { Dot(.45f, 2.2f); Dot(.2f, 2.2f); Dot(-.5f, 2.2f); }
+	else if (M.TypeCode == TEXT("CA")) { Dot(.4f, 1.8f); Dot(-.45f, 1.8f); }
+	else if (M.TypeCode == TEXT("DD")) { Dot(.4f, 1.5f); Dot(-.5f, 1.5f); }
+	else if (M.TypeCode == TEXT("CLAA")) Ring(P, 3.2, A(Col, Alpha), false, FString());
+	else if (M.TypeCode == TEXT("CV")) { const FVector2D A0 = P - Fwd * h * .8f, A1 = P + Fwd * h * .6f; DrawLine(A0.X, A0.Y, A1.X, A1.Y, A(Col, 0.6f * Alpha), 1.f); }
+	// heading tick for own ships
+	if (M.bOwn)
+	{
+		const FVector2D T0 = P + Fwd * (h + 4), T1 = P + Fwd * (h + 16);
+		DrawLine(T0.X, T0.Y, T1.X, T1.Y, A(Col, 0.6f * Alpha), 1.f);
+	}
+}
+
+void ASFTableHUD::Label(const FVector2D& P, float Offset, const FString& Top, const FString& Sub, const FLinearColor& Col, float Alpha)
+{
+	DrawText(Top, A(Col, Alpha), P.X + Offset, P.Y - 14, GEngine->GetMediumFont(), 0.9f);
+	if (!Sub.IsEmpty()) DrawText(Sub, A(Dim, Alpha), P.X + Offset, P.Y + 3, GEngine->GetSmallFont());
+}
+
+void ASFTableHUD::DrawHUD()
+{
+	Super::DrawHUD();
+	if (!Canvas) return;
+	const float W = Canvas->SizeX, H = Canvas->SizeY;
+	ASFTableController* PC = Cast<ASFTableController>(GetOwningPlayerController());
+	ASFBattleManager* B = PC ? PC->Battle() : nullptr;
+	DrawRect(Table, 0, 0, W, H);
+	if (!PC || !B) { DrawText(TEXT("No battle running"), Ink, 40, 40, GEngine->GetLargeFont()); return; }
+	const FSFTableMap& Map = PC->Map;
+	const double SpanUU = 10.0 * B->UnitsPerKm, PxPerKm = B->UnitsPerKm / Map.UnitsPerPixel;
+
+	// grid every 1/5/10/25/50 spans, heavier every fifth line
+	double Step = 100.0;
+	for (double S : {1.0, 5.0, 10.0, 25.0, 50.0}) if (S * SpanUU / Map.UnitsPerPixel >= 40.0) { Step = S; break; }
+	const double G = Step * SpanUU;
+	const FVector TL = Map.ToWorld(FVector2D(0, 0)), BR = Map.ToWorld(FVector2D(W, H));
+	for (double Y = FMath::FloorToDouble(TL.Y / G) * G; Y <= BR.Y; Y += G)
+	{
+		const float X = Map.ToScreen(FVector(0, Y, 0)).X;
+		const bool bMajor = FMath::IsNearlyZero(FMath::Fmod(FMath::Abs(Y) + 1, G * 5) - 1, 2.0);
+		DrawLine(X, 0, X, H, A(Chalk, bMajor ? 0.16f : 0.07f));
+	}
+	for (double X = FMath::FloorToDouble(BR.X / G) * G; X <= TL.X; X += G)
+	{
+		const float Y = Map.ToScreen(FVector(X, 0, 0)).Y;
+		const bool bMajor = FMath::IsNearlyZero(FMath::Fmod(FMath::Abs(X) + 1, G * 5) - 1, 2.0);
+		DrawLine(0, Y, W, Y, A(Chalk, bMajor ? 0.16f : 0.07f));
+	}
+
+	const TArray<FSFTableMarker> Markers = B->GetMarkers();
+	const FSFTableMarker* Sel = nullptr;
+	for (const FSFTableMarker& M : Markers) if (M.Id == PC->SelectedId) Sel = &M;
+
+	// rings
+	for (const FSFTableMarker& M : Markers)
+	{
+		if (!M.bOwn || M.Kind != ESFObjKind::Ship) continue;
+		const FVector2D P = Map.ToScreen(M.Location);
+		const bool bSel = &M == Sel;
+		if (PC->bAllRadar || bSel) Ring(P, M.RadarKm * PxPerKm, A(Own, bSel ? 0.55f : 0.14f), false, bSel ? TEXT("radar") : FString());
+		if (PC->bAllGuns || bSel) Ring(P, M.GunKm * PxPerKm, A(Ink, bSel ? 0.45f : 0.3f), true, bSel ? TEXT("guns") : FString());
+		if (bSel && M.AirRadarKm > M.RadarKm) Ring(P, M.AirRadarKm * PxPerKm, A(Own, 0.35f), true, TEXT("air radar"));
+		if (bSel && M.HearingKm > 0) Ring(P, M.HearingKm * PxPerKm, A(Unknown, 0.6f), true, TEXT("hearing"));
+	}
+	// courses
+	for (const FSFTableMarker& M : Markers)
+	{
+		if (!M.bHasCourse) continue;
+		const FVector2D P = Map.ToScreen(M.Location), Q = Map.ToScreen(M.CourseTo);
+		const double Len = FVector2D::Distance(P, Q); const int32 N = FMath::Max(1, int32(Len / 8));
+		for (int32 i = 0; i < N; i += 2) { const FVector2D U = FMath::Lerp(P, Q, double(i) / N), V = FMath::Lerp(P, Q, double(i + 1) / N); DrawLine(U.X, U.Y, V.X, V.Y, A(Own, 0.7f), 1.2f); }
+		Ring(Q, 5, A(Own, 0.7f), false, FString());
+	}
+
+	// contacts, then own forces on top
+	for (int32 Pass = 0; Pass < 2; ++Pass)
+		for (const FSFTableMarker& M : Markers)
+		{
+			if (M.bOwn != (Pass == 1) || M.FoldedInto >= 0) continue;
+			const FVector2D P = Map.ToScreen(M.Location);
+			if (P.X < -60 || P.Y < -60 || P.X > W + 60 || P.Y > H + 60) continue;
+			const float Alpha = M.bLost ? 0.45f : 1.f;
+			if (M.Kind == ESFObjKind::Torpedo) { DrawRect(A(M.bOwn ? Own : Foe, Alpha), P.X - 1.5f, P.Y - 1.5f, 3, 3); continue; }
+			if (!M.bOwn && M.TypeCode == TEXT("?"))
+			{
+				const TArray<FVector2D> D = {P + FVector2D(0, -9), P + FVector2D(9, 0), P + FVector2D(0, 9), P + FVector2D(-9, 0)};
+				Outline(D, A(Unknown, Alpha), 1.6f);
+				DrawText(TEXT("?"), A(Unknown, Alpha), P.X - 3, P.Y - 8, GEngine->GetSmallFont());
+				Label(P, 14, M.Label, PC->bNames ? M.SubLabel : FString(), Unknown, Alpha);
+			}
+			else
+			{
+				const FLinearColor& Col = M.bOwn ? Own : Foe;
+				Ship(M, P, Col, Alpha);
+				const float Off = ShapeFor(M.TypeCode).Len * 0.5f + 8;
+				if (M.FoldedTypes.Num())
+				{
+					TArray<FString> T = M.FoldedTypes; T.Sort([](const FString& X, const FString& Y) { return TypeRank(X) < TypeRank(Y); });
+					Ring(P, Off + 2, A(Own, 0.7f), true, FString());
+					Label(P, Off + 6, FString::Printf(TEXT("%s  +%d"), *M.Label, T.Num()), PC->bNames ? M.UnitLabel + TEXT(" · with ") + FString::Join(T, TEXT(" ")) : FString(), Col, Alpha);
+				}
+				else
+				{
+					FString Sub = M.SubLabel; if (M.bCloaked) Sub += TEXT(" (cloaked)");
+					Label(P, Off, M.Kind == ESFObjKind::Air && M.bOwn ? M.Label + TEXT(" · ") + M.TypeCode : M.Label, PC->bNames ? Sub : FString(), Col, Alpha);
+				}
+			}
+			if (&M == Sel) Ring(P, ShapeFor(M.TypeCode).Len * 0.5f + 6, FLinearColor::White, false, FString());
+		}
+
+	// scale bar and north mark
+	{
+		const float Bar = float(G / Map.UnitsPerPixel), X0 = W - Bar - 24, Y0 = H - 70;
+		DrawLine(X0, Y0 - 5, X0, Y0, Ink, 2); DrawLine(X0, Y0, X0 + Bar, Y0, Ink, 2); DrawLine(X0 + Bar, Y0, X0 + Bar, Y0 - 5, Ink, 2);
+		const FString T = FString::Printf(TEXT("%g %s"), Step, Step == 1.0 ? TEXT("span") : TEXT("spans"));
+		float TW, TH; GetTextSize(T, TW, TH, GEngine->GetSmallFont());
+		DrawText(T, Ink, X0 + Bar * 0.5f - TW * 0.5f, Y0 - 22, GEngine->GetSmallFont());
+		DrawText(TEXT("N"), Ink, W - 30, 70, GEngine->GetMediumFont());
+		Fill({FVector2D(W - 25, 92), FVector2D(W - 31, 106), FVector2D(W - 19, 106)}, FVector2D(W - 25, 101), Ink);
+	}
+
+	// top bar: title, rate buttons, clock
+	Panel(0, 0, W, 48);
+	DrawText(TEXT("Command table"), Ink, 16, 10, GEngine->GetLargeFont(), 0.9f);
+	Buttons.Reset();
+	{
+		static const float Rates[] = {0.f, 1.f, 10.f, 60.f, 300.f, 600.f, -1.f};
+		static const TCHAR* Names[] = {TEXT("Pause"), TEXT("1x"), TEXT("10x"), TEXT("60x"), TEXT("300x"), TEXT("600x"), TEXT("Fit all")};
+		float X = 260;
+		for (int32 i = 0; i < 7; ++i)
+		{
+			float TW, TH; GetTextSize(Names[i], TW, TH, GEngine->GetMediumFont(), 0.85f);
+			const float BW = FMath::Max(TW + 20, 52.f);
+			const bool bOn = Rates[i] >= 0 && FMath::IsNearlyEqual(B->TimeRate, Rates[i]);
+			DrawRect(bOn ? FLinearColor::FromSRGBColor(FColor(29, 77, 99)) : FLinearColor::FromSRGBColor(FColor(23, 58, 59)), X, 7, BW, 34);
+			if (bOn) Outline({{X, 7}, {X + BW, 7}, {X + BW, 41}, {X, 41}}, Own, 1.f);
+			DrawText(Names[i], Ink, X + (BW - TW) * 0.5f, 24 - TH * 0.5f, GEngine->GetMediumFont(), 0.85f);
+			Buttons.Add({FBox2D(FVector2D(X, 7), FVector2D(X + BW, 41)), Rates[i]});
+			X += BW + 6;
+		}
+		DrawText(B->GetClockText(), Ink, W - 130, 10, GEngine->GetLargeFont(), 0.9f);
+	}
+	if (PC->ToastLeft > 0.f) { Panel(16, 56, 620, 30); DrawText(PC->Toast, Unknown, 26, 62, GEngine->GetSmallFont()); }
+
+	// selected ship or contact
+	if (Sel)
+	{
+		const float X = W - 330, Y = 120, PW = 310;
+		Panel(X, Y, PW, Sel->bOwn ? 190 : 110);
+		const FLinearColor& Col = Sel->bOwn ? Own : (Sel->TypeCode == TEXT("?") ? Unknown : Foe);
+		DrawText(Sel->bOwn ? Sel->Label + TEXT("  ") + Sel->SubLabel : Sel->Label, Col, X + 12, Y + 10, GEngine->GetLargeFont(), 0.8f);
+		TArray<FString> Lines;
+		if (Sel->bOwn)
+		{
+			Lines.Add(Sel->ClassName + TEXT(" · ") + Sel->UnitLabel);
+			Lines.Add(FString::Printf(TEXT("Course %s   Speed %s"), *Pad3(Sel->Heading), *Sel->Speed));
+			Lines.Add(FString::Printf(TEXT("Hull %d%%   Shields %d%%"), FMath::RoundToInt(Sel->HullFrac * 100), FMath::RoundToInt(Sel->ShieldFrac * 100)));
+			Lines.Add(FString::Printf(TEXT("Radar %.1f spans   Guns %.1f spans"), Sel->RadarKm / 10.f, Sel->GunKm / 10.f));
+			Lines.Add(TEXT("Right-click to set course.  Q / C / F speed"));
+		}
+		else
+		{
+			Lines.Add(Sel->ClassName.IsEmpty() ? FString(TEXT("Unknown contact, not yet identified")) : Sel->ClassName);
+			Lines.Add(Sel->bLost ? FString(TEXT("Lost: last known position")) : FString::Printf(TEXT("Tracking, course %s"), *Pad3(Sel->Heading)));
+		}
+		for (int32 i = 0; i < Lines.Num(); ++i) DrawText(Lines[i], i == Lines.Num() - 1 && Sel->bOwn ? Dim : Ink, X + 12, Y + 46 + i * 26, GEngine->GetSmallFont());
+	}
+
+	// plot log
+	{
+		const TArray<FSFLogLine> Log = B->GetLog(8);
+		const float LW = FMath::Min(W * 0.55f, 760.f), LH = 26 + 22 * FMath::Max(Log.Num(), 1);
+		Panel(16, H - LH - 40, LW, LH);
+		DrawText(TEXT("Plot log"), Dim, 26, H - LH - 34, GEngine->GetSmallFont());
+		for (int32 i = 0; i < Log.Num(); ++i)
+			DrawText(Log[i].Clock + TEXT("  ") + Log[i].Text, Log[i].Priority >= 2 ? Ink : Dim, 26, H - LH - 12 + i * 22, GEngine->GetSmallFont());
+	}
+	DrawText(TEXT("Drag to pan, wheel to zoom, click to select, right-click to set course.  Space pause  1-6 rates  R radar  G guns  N names  Home fit"),
+	         Dim, 16, H - 28, GEngine->GetSmallFont());
+}

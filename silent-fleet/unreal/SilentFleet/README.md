@@ -17,8 +17,26 @@ its tests and Unreal always run identical rules. Nothing is copied:
 - Automation test `SilentFleet.Sim.FirstContactHour`: loads First Contact, runs an hour of battle time.
 - Table coordinates: +X is north, +Y is east, so compass headings equal Unreal yaw. 1 km = 100 units by default.
 
-Step 3 (the real table view: top-down camera, constant-size ship markers, rings, panels) goes in the
-`SilentFleet` game module.
+## The table view (step 3)
+
+The `SilentFleet` game module draws the commander's table. It needs no map or other binary asset: the game
+mode `ASFTableGameMode` (set as the default in `Config/DefaultEngine.ini`) runs on the engine's empty Entry map
+and spawns the battle manager, an orthographic top-down camera, the controller and the HUD.
+
+- Ships are silhouettes that stay the same size at any zoom, labelled by type code and hull number (`BB-1`).
+- Escorts sitting on their unit leader fold into its marker (`BB-1 +4`, `TU 1.1.1 Alpha · with CA CLAA DD DD`).
+- Contacts show as a yellow `?` until identified, then a red silhouette `K3 · BB`; lost contacts fade.
+- Grid in spans with a scale bar; radar, gun, air radar and hearing rings for the selected ship.
+- Top bar: pause, 1x to 600x, fit all, battle clock. Selected-ship card and plot log.
+- Mouse: drag pans, wheel zooms at the cursor, click selects, right-click sets course.
+  Keys: Space pause, 1-6 rates, Q/C/F quiet/cruise/flank, R/G all radar/gun rings, N names, Home fit.
+
+Run it windowed (uses the GPU):
+
+```sh
+~/UnrealEngine/Engine/Binaries/Linux/UnrealEditor "$PWD/SilentFleet.uproject" -game -windowed -ResX=1600 -ResY=900 -log
+# options: -SFScenario=carrier_duel  -SFRate=60  -SFShot=20 (save Saved/Screenshots/.../SFTable.png after 20 s, then quit)
+```
 
 ## Build and test on Linux
 

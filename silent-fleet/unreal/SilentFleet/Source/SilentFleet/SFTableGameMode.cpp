@@ -21,8 +21,8 @@ ASFTableGameMode::ASFTableGameMode()
 
 void ASFTableGameMode::StartPlay()
 {
-	ASFBattleManager* B = nullptr;
-	for (TActorIterator<ASFBattleManager> It(GetWorld()); It; ++It) { B = *It; break; }
+	TActorIterator<ASFBattleManager> It(GetWorld());
+	ASFBattleManager* B = It ? *It : nullptr;
 	if (!B)
 	{
 		FActorSpawnParameters P; P.Name = TEXT("BattleManager");

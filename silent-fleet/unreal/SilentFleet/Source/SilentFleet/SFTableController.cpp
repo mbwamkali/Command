@@ -23,8 +23,8 @@ void ASFTableController::BeginPlay()
 
 ASFBattleManager* ASFTableController::Battle() const
 {
-	for (TActorIterator<ASFBattleManager> It(GetWorld()); It; ++It) return *It;
-	return nullptr;
+	TActorIterator<ASFBattleManager> It(GetWorld());
+	return It ? *It : nullptr;
 }
 
 ASFTableHUD* ASFTableController::TableHUD() const { return Cast<ASFTableHUD>(GetHUD()); }

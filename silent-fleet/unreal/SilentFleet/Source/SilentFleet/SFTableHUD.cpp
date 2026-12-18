@@ -230,7 +230,7 @@ void ASFTableHUD::DrawHUD()
 			{
 				const TArray<FVector2D> D = {P + FVector2D(0, -13), P + FVector2D(13, 0), P + FVector2D(0, 13), P + FVector2D(-13, 0)};
 				Outline(D, A(Unknown, Alpha), 1.6f);
-				{ float QW, QH; GetTextSize(TEXT("?"), QW, QH, GEngine->GetLargeFont(), 0.75f); DrawText(TEXT("?"), A(Unknown, Alpha), P.X - QW * 0.5f, P.Y - QH * 0.5f, GEngine->GetLargeFont(), 0.75f); }
+				Fill(D, P, A(Unknown, 0.35f * Alpha)); // filled yellow diamond = unidentified
 				Label(P, 18, M.Label, PC->bNames ? M.SubLabel : FString(), Unknown, Alpha);
 			}
 			else

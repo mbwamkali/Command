@@ -99,3 +99,12 @@ that the counter tests pass. Current results, 12 seeds each:
   battle group loses ~40% of its points, carrier side loses 3-9%. A battleship with two AA cruisers
   still survives (10/12). Torpedo hp 8+ with these bombers breaks that counter.
 - Carrier duels are still all draws (both air groups wipe each other out); separate fix.
+
+## Torpedo speed (2026-12-18, Jared: "faster than a scout once launched")
+- All torpedoes (air, long, heavy) now run at 700 km/h (scout 600). Was 250 / 140 / 120; the range plan had 90 km/h.
+- Faster torpedoes cross the 3 km point-defence zone in ~15 s instead of ~45 s, so torpedo hp was lowered
+  (air 5 -> 1.5, long 4 -> 0.8, heavy 5 -> 0.9) to keep the same kill share. Without that, a battleship with
+  two AA cruisers died every time (0/12).
+- Balance is unchanged: carrier group still wins ~75% vs a battle group, all 12 checks pass.
+- Side effect: ships can't outrun or turn away from torpedoes any more. Ranges in km are unchanged, so a
+  Shade's 60 km shot now arrives in ~5 minutes instead of ~25.

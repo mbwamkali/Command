@@ -152,7 +152,7 @@ void ASFTableHUD::Label(const FVector2D& P, float Offset, const FString& Top, co
 	}
 	const FVector2D Min(P.X + Offset, P.Y - 14 + Dy);
 	Placed.Add(FBox2D(Min, Min + Size));
-	DrawRect(PanelBg.CopyWithNewOpacity(0.55f), Min.X - 3, Min.Y - 1, Size.X + 6, Size.Y + 2);
+	DrawRect(PanelBg.CopyWithNewOpacity(0.92f), Min.X - 3, Min.Y - 1, Size.X + 6, Size.Y + 2);
 	if (Dy != 0.f) Line(P.X + Offset * 0.6f, P.Y, Min.X - 2, Min.Y + 8, A(Col, 0.5f * Alpha), 1.f); // leader line
 	DrawText(Top, A(Col, Alpha), Min.X, Min.Y, GEngine->GetMediumFont(), 0.9f);
 	if (!Sub.IsEmpty()) DrawText(Sub, A(Dim, Alpha), Min.X, Min.Y + 17, GEngine->GetSmallFont());
@@ -228,10 +228,10 @@ void ASFTableHUD::DrawHUD()
 			if (M.Kind == ESFObjKind::Torpedo) { DrawRect(A(M.bOwn ? Own : Foe, Alpha), P.X - 1.5f, P.Y - 1.5f, 3, 3); continue; }
 			if (!M.bOwn && M.TypeCode == TEXT("?"))
 			{
-				const TArray<FVector2D> D = {P + FVector2D(0, -9), P + FVector2D(9, 0), P + FVector2D(0, 9), P + FVector2D(-9, 0)};
+				const TArray<FVector2D> D = {P + FVector2D(0, -13), P + FVector2D(13, 0), P + FVector2D(0, 13), P + FVector2D(-13, 0)};
 				Outline(D, A(Unknown, Alpha), 1.6f);
-				DrawText(TEXT("?"), A(Unknown, Alpha), P.X - 4, P.Y - 9, GEngine->GetMediumFont(), 0.8f);
-				Label(P, 14, M.Label, PC->bNames ? M.SubLabel : FString(), Unknown, Alpha);
+				{ float QW, QH; GetTextSize(TEXT("?"), QW, QH, GEngine->GetLargeFont(), 0.75f); DrawText(TEXT("?"), A(Unknown, Alpha), P.X - QW * 0.5f, P.Y - QH * 0.5f, GEngine->GetLargeFont(), 0.75f); }
+				Label(P, 18, M.Label, PC->bNames ? M.SubLabel : FString(), Unknown, Alpha);
 			}
 			else
 			{

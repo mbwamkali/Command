@@ -52,17 +52,31 @@ TableFrame TableView::frame(double foldKm) const {
         }
         f.markers.push_back(std::move(m));
     }
-    // fold escorts that sit on their unit leader (no own move order, inside foldKm)
+    // fold escorts that sit on their leader: the unit leader, or for a unit leader the task group's flagship
+    // (no own move order, inside foldKm); chains end at the top marker that is still drawn
     if (foldKm > 0) {
-        std::map<int, std::vector<std::pair<int, std::string>>> extra; // leader marker -> (tier, type)
+        auto anchorOf = [&](const Ship* s) -> const Ship* {
+            for (const Group* g = w_.group(s->unit); g; g = w_.group(g->parent)) {
+                if (g->leader >= 0 && g->leader != s->id) { const Ship* L = w_.ship(g->leader); if (L && L->alive()) return L; }
+                if (g->parent < 0) break;
+            }
+            return nullptr;
+        };
+        std::map<int, int> into; // ship id -> ship id it folds into
         for (auto& [id, mi] : shipMarker) {
-            const Ship* s = w_.ship(id); const Group* g = w_.group(s->unit);
-            if (!g || g->leader == id || f.markers[mi].hasCourse) continue;
-            auto li = shipMarker.find(g->leader); if (li == shipMarker.end()) continue;
-            const Ship* L = w_.ship(g->leader);
-            if (dist(s->pos, L->pos) > foldKm) continue;
-            f.markers[mi].foldedInto = L->id;
-            extra[int(li->second)].push_back({int(s->cls->tier) * 10 + (s->cls->carrier ? 0 : 1), s->cls->abbrev});
+            const Ship* s = w_.ship(id);
+            if (f.markers[mi].hasCourse) continue;
+            const Ship* L = anchorOf(s);
+            if (!L || !shipMarker.count(L->id) || dist(s->pos, L->pos) > foldKm) continue;
+            into[id] = L->id;
+        }
+        std::map<int, std::vector<std::pair<int, std::string>>> extra; // top leader marker -> (rank, type)
+        for (auto& [id, to] : into) {
+            int top = to; for (int guard = 0; guard < 8 && into.count(top); ++guard) top = into[top];
+            if (top == id) continue;
+            const Ship* s = w_.ship(id);
+            f.markers[shipMarker[id]].foldedInto = top;
+            extra[int(shipMarker[top])].push_back({int(s->cls->tier) * 10 + (s->cls->carrier ? 0 : 1), s->cls->abbrev});
         }
         for (auto& [mi, v] : extra) {
             std::sort(v.begin(), v.end());

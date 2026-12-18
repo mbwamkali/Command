@@ -8,7 +8,7 @@
 #include "SFTableTypes.h"
 #include "SFBattleManager.generated.h"
 
-class FSFSimSession;
+#include "SFSimSession.h"   // complete type: the generated code destroys the TUniquePtr
 
 UCLASS()
 class SILENTFLEETSIM_API ASFBattleManager : public AActor

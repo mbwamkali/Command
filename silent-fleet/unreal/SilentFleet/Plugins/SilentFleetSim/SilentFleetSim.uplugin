@@ -1,0 +1,12 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1",
+	"FriendlyName": "Silent Fleet Sim",
+	"Description": "The Silent Fleet battle simulation core (plain C++, shared with the text simulator) and an actor that runs it.",
+	"Category": "Silent Fleet",
+	"CanContainContent": false,
+	"Modules": [
+		{ "Name": "SilentFleetSim", "Type": "Runtime", "LoadingPhase": "Default" }
+	]
+}

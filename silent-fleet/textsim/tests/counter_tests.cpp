@@ -4,6 +4,10 @@
 #include "sf/ai.hpp"
 #include "sf/battle.hpp"
 #include "sf/world.hpp"
+#include "sf/menu.hpp"
+#include "sf/scenario.hpp"
+#include "table.hpp"
+#include <set>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -232,6 +236,100 @@ int main(int argc, char** argv) {
         { Battle b(*r, 0); b.startReplay(a->orderLog); while (r->time() < a->time()) b.tick(); }
         if (verbose) std::printf("    %zu orders, %d group orders, %d overrides\n", a->orderLog.size(), groupOrders, overrides);
         check("Replay with group orders, carrier jobs and override matches", hash(*a) == hash(*r) && overrides == 1 && groupOrders == 1 ? 1 : 0, 1, 1.0);
+    }
+    { // 14. Loading from memory matches loading from files, and the table frame keeps fog of war.
+        std::string cls, tun, scn; ClassDB mdb; bool ok = readTextFile(dir + "/classes.cfg", cls) && readTextFile(dir + "/tuning.cfg", tun)
+            && readTextFile(dir + "/scenarios/first_contact.scn", scn) && mdb.loadText(cls, "classes.cfg", err) && mdb.tuning.loadText(tun, "tuning.cfg", mdb.warnings);
+        ok = ok && mdb.ships().size() == db.ships().size() && mdb.crafts().size() == db.crafts().size() && mdb.tuning.skill_weight == db.tuning.skill_weight;
+        World w(mdb); ScenarioExtras ex; ok = ok && loadScenarioText(scn, "first_contact.scn", w, ex, err);
+        bool hullsUnique = true, fogKept = true, folded = false, labelled = true; int logged = 0;
+        if (ok) {
+            Battle b(w, ex.playerSide); TableView table(w, ex.playerSide);
+            for (int i = 0; i < 3 * 3600 && !w.result().over; ++i) {
+                if (table.addEvents(b.tick()) >= 0) ++logged;
+                if (i % 300 != 0) continue;
+                TableFrame f = table.frame(5.0);
+                std::set<std::string> hulls;
+                for (auto& m : f.markers) {
+                    if (m.v.kind != ObjKind::Ship) continue;
+                    if (m.v.own) { if (!hulls.insert(m.label).second) hullsUnique = false; if (!m.foldedTypes.empty()) folded = true; if (m.typeCode.empty() || m.label.empty()) labelled = false; }
+                    else if (m.v.level < ContactLevel::Identified && m.typeCode != "?" && w.contact(ex.playerSide, m.v.id) && w.contact(ex.playerSide, m.v.id)->best < ContactLevel::Identified) fogKept = false;
+                }
+            }
+        }
+        if (ok) { // crew answers name the speaker the way the table does
+            TableView t2(w, ex.playerSide); const Ship* bb = nullptr;
+            for (auto& sh : w.ships) if (sh.side == ex.playerSide && sh.cls->abbrev == "BB") { bb = &sh; break; }
+            if (bb) {
+                const std::string want = t2.hullNumber(bb->id) + " " + bb->name;
+                labelled = labelled && t2.speaker(bb->callsign + ": aye.") == want + ": aye."
+                    && t2.speaker(bb->callsign + " (" + bb->name + "): \"No.\" Not carried out.") == want + ": \"No.\" Not carried out."
+                    && t2.speaker("Alpha: aye.") == "Alpha: aye.";
+            }
+        }
+        if (verbose) std::printf("  [table] mem-load %d hulls %d fog %d folded %d labels %d log %d %s\n", ok, hullsUnique, fogKept, folded, labelled, logged, err.c_str());
+        check("Load from memory; table frame labels, folds, keeps fog of war", ok && hullsUnique && fogKept && folded && labelled && logged > 0 ? 1 : 0, 1, 1.0);
+    }
+    { // 15. Every order the menu offers is one the console understands (views build orders from the menu).
+        std::string cls, tun, scn; ClassDB mdb;
+        bool ok = readTextFile(dir + "/classes.cfg", cls) && readTextFile(dir + "/tuning.cfg", tun)
+            && readTextFile(dir + "/scenarios/first_contact.scn", scn) && mdb.loadText(cls, "classes.cfg", err) && mdb.tuning.loadText(tun, "tuning.cfg", mdb.warnings);
+        int tried = 0, understood = 0; std::string bad;
+        auto fresh = [&](std::unique_ptr<World>& w, std::unique_ptr<Console>& c) {
+            w = std::make_unique<World>(mdb); ScenarioExtras ex;
+            if (!loadScenarioText(scn, "first_contact.scn", *w, ex, err)) return false;
+            c = std::make_unique<Console>(*w, ex.playerSide); c->rank = Rank(ex.rank); return true;
+        };
+        std::unique_ptr<World> w0; std::unique_ptr<Console> c0;
+        ok = ok && fresh(w0, c0);
+        if (ok) {
+            const int side = c0->playerSide;
+            std::vector<std::pair<Selection, std::string>> picks; // selection and its spec, as the views build them
+            std::set<int> groupsSeen;
+            for (auto& sh : w0->ships) {
+                if (sh.side != side || !sh.alive()) continue;
+                Selection one; one.ships.push_back(sh.id); picks.push_back({one, sh.callsign});
+                for (const Group* g = w0->group(sh.unit); g; g = w0->group(g->parent))
+                    if (groupsSeen.insert(g->id).second) { Selection gs; gs.group = g->id; picks.push_back({gs, g->name}); }
+            }
+            std::string otherShip; for (auto& sh : w0->ships) if (sh.side == side && sh.alive()) otherShip = sh.callsign;
+            for (auto& [sel, spec] : picks) for (const MenuItem& it : menuFor(*w0, side, sel, c0->rank)) {
+                std::string target;
+                if (it.target == TargetKind::Point) target = "3 0";
+                else if (it.target == TargetKind::OwnShip) target = otherShip;
+                else if (it.target != TargetKind::None) continue; // contacts and members need a battle in progress
+                std::string cmd = it.verb + " " + spec + (it.arg.empty() ? "" : " " + it.arg) + (target.empty() ? "" : " " + target);
+                std::unique_ptr<World> w; std::unique_ptr<Console> c; if (!fresh(w, c)) { ok = false; break; }
+                const std::string ans = c->exec(cmd); ++tried;
+                if (!ans.empty() && ans.find("I don't follow") == std::string::npos && ans.find("Unknown") == std::string::npos) ++understood;
+                else if (bad.empty()) bad = cmd + " -> " + ans;
+            }
+        }
+        if (verbose) std::printf("  [menu] tried %d understood %d %s\n", tried, understood, bad.c_str());
+        check("Every menu order is understood by the console", ok && tried > 10 && understood == tried ? 1 : 0, 1, 1.0);
+    }
+    { // 16. Torpedoes: a long shot at a warned battleship can be dodged; a close one can't.
+        // The launch sprint is heard, so the crew turns away; the cold run leaves time to outrun a 45 km shot.
+        // Three destroyers fire together (one destroyer's spread is stopped by a battleship's point defence).
+        ClassDB blind = db; blind.tuning.torp_react_km = 0;   // same shot at a crew that never reacts
+        auto shoot = [&](const ClassDB& cdb, double rangeKm, uint64_t seed, int& fired) {
+            auto w = makeWorld(cdb, seed, {{0, "battleship", "bb", 0, 0, 90}, {1, "destroyer", "d1", -4, rangeKm, 180}, {1, "destroyer", "d2", 0, rangeKm, 180}, {1, "destroyer", "d3", 4, rangeKm, 180}}, {1, 0}, {-1, 0});
+            Ship* bb = const_cast<Ship*>(find(*w, "bb"));
+            w->orderSpeed(bb->id, SpeedSet::Cruise); w->orderHeading(bb->id, 90); w->orderFire(bb->id, FireMode::Hold);
+            std::vector<Ship*> dds; for (const char* cs : {"d1", "d2", "d3"}) { Ship* d = const_cast<Ship*>(find(*w, cs)); w->orderStop(d->id); w->orderFire(d->id, FireMode::Hold); dds.push_back(d); }
+            int hits = 0; fired = 0; bool ordered = false;
+            for (int k = 0; k < 7200 && bb->alive(); ++k) {
+                if (!ordered && k > 600 && w->contact(1, bb->id)) { for (Ship* d : dds) w->orderTorps(d->id, bb->id, d->cls->torp_tubes); ordered = true; }
+                w->step();
+                for (auto& e : w->drainEvents()) { if (e.kind == Ev::TorpHit && e.side == 0) hits += e.count; if (e.kind == Ev::TorpsLaunched && e.side == 1) fired += e.count; }
+                if (fired && w->torps.empty()) break;
+            }
+            return hits;
+        };
+        int farHits = 0, farBlind = 0, nearHits = 0, fF = 0, fB = 0, fN = 0;
+        for (int i = 0; i < N; ++i) { int f; farHits += shoot(db, 45, 1500 + i, f); fF += f; farBlind += shoot(blind, 45, 1500 + i, f); fB += f; nearHits += shoot(db, 10, 1600 + i, f); fN += f; }
+        if (verbose) std::printf("  [torps] far alert %d/%d far blind %d/%d near alert %d/%d\n", farHits, fF, farBlind, fB, nearHits, fN);
+        check("Long torpedo shot is dodged by an alert crew, close shot is not", fF > 0 && fN > 0 && farBlind > 0 && farHits * 2 <= farBlind && double(nearHits) / fN > 0.3 ? 1 : 0, 1, 1.0);
     }
     std::printf(failures ? "\n%d check(s) failed\n" : "\nall checks passed\n", failures);
     return failures ? 1 : 0;

@@ -166,13 +166,49 @@ void World::doShipMovement() {
             }
             want = normDeg(want + s.evadeOffset);
         }
+        // crews turn away from a torpedo they can see closing on them and run ("combing the tracks").
+        // Over-the-horizon shots run slowly after their launch sprint, so a ship that sees them early can outrun them;
+        // a bomber's close-range drop arrives too fast for that to matter.
+        bool combing = false, guessing = false; double gd = 1e18; Vec2 heardAt;
+        if (db_.tuning.torp_react_km > 0 && s.speedSet != SpeedSet::Stop && !s.jumping) {
+            double bd = db_.tuning.torp_react_km; Vec2 from;
+            for (auto& [id, k] : sides[s.side].contacts) {
+                if (k.kind != ObjKind::Torp || k.gone) continue;
+                // heard the launch but lost the track: the crew can only guess, so it weaves
+                // heard the launch but lost the track: turn away from where it was heard and run (the old "turn away" doctrine)
+                if (t_ - k.lastSeen > 10) {
+                    double dh = dist(k.estPos, s.pos);
+                    if (t_ - k.lastSeen < 1500 && dh < db_.tuning.sprint_heard_km && dh < gd) { gd = dh; heardAt = k.estPos; guessing = true; }
+                    continue;
+                }
+                Vec2 rel = s.pos - k.estPos; double d = len(rel);
+                if (d >= bd || d < 1e-6) continue;
+                double v = len(k.estVel); if (v < 1e-9) continue;
+                double along = (rel.x * k.estVel.x + rel.y * k.estVel.y) / v;      // closing distance along its track
+                double miss = std::sqrt(std::max(0.0, d * d - along * along));       // how far off its track we are
+                if (along <= 0 || miss > 12) continue;
+                bd = d; from = k.estPos; combing = true;
+            }
+            if (combing) want = bearingDeg(from, s.pos);
+            else if (guessing) {
+                // the spread was aimed where we were going to be: reverse our sideways motion relative to the shooter
+                // so we end up far from that spot. Decided once per alarm, then held.
+                if (t_ > s.dodgeUntil) {
+                    double away = bearingDeg(heardAt, s.pos), a1 = normDeg(away + 90), a2 = normDeg(away - 90);
+                    s.dodgeHeading = std::fabs(angleDiff(s.heading, a1)) > std::fabs(angleDiff(s.heading, a2)) ? a1 : a2;
+                }
+                s.dodgeUntil = t_ + 60;
+                want = s.dodgeHeading; combing = true;
+            }
+        }
         double turn = s.cls->turn_dps * (s.comp[size_t(Comp::Engines)] == CompState::Destroyed ? 0.3 : 1.0) * DT;
         double d = angleDiff(s.heading, want);
         s.heading = normDeg(s.heading + std::clamp(d, -turn, turn));
         double target = std::min(s.maxSpeed(), speedCap);
         // a carrier launching or recovering holds a steady, slow course
         if (s.cls->bays > 0 && t_ < s.baysOpenUntil && db_.tuning.launch_speed_kmh > 0) target = std::min(target, db_.tuning.launch_speed_kmh);
-        if (s.evade) target *= 0.9;
+        if (s.evade && !combing) target *= 0.9;
+        if (combing) target = std::min(s.maxSpeed(), speedCap);
         double acc = s.cls->accel_kmhps * DT;
         s.speed += std::clamp(target - s.speed, -acc * 2, acc);
         if (s.speed < 0) s.speed = 0;
@@ -366,7 +402,9 @@ void World::launchTorps(Ship& s, int targetObj, int n) {
     n = std::min({n, s.cls->torp_tubes, s.torpsLeft});
     if (n <= 0) return;
     double d = dist(s.pos, c->estPos);
-    Vec2 lead = c->estPos + c->estVel * (d / kmhToKms(tc->speed_kmh));
+    double sprintKm = tc->sprint_kmh > 0 ? std::min(d, tc->sprint_km) : 0;
+    double runS = sprintKm / kmhToKms(tc->sprint_kmh > 0 ? tc->sprint_kmh : tc->speed_kmh) + (d - sprintKm) / kmhToKms(tc->speed_kmh);
+    Vec2 lead = c->estPos + c->estVel * runS;
     double brg = bearingDeg(s.pos, lead);
     for (int k = 0; k < n; ++k) spawnTorp(s.side, s.id, tc, s.pos, normDeg(brg + (k - (n - 1) / 2.0) * 2.0), targetObj);
     s.torpsLeft -= n; s.torpReadyT = t_ + s.cls->torp_reload_s; s.lastFiredT = t_;
@@ -387,12 +425,12 @@ void World::doTorpedoes() {
             double seek = t.cls->seeker_km * (tg->cloaked ? 0.5 : 1.0);
             if (d <= seek) {
                 t.homing = true;
-                Vec2 lead = tg->pos + objVel(tg->id) * (d / kmhToKms(t.cls->speed_kmh));
+                Vec2 lead = tg->pos + objVel(tg->id) * (d / kmhToKms(t.cls->speedAt(t.cls->range_km - t.rangeLeft, t.homing)));
                 double want = bearingDeg(t.pos, lead);
-                t.heading = normDeg(t.heading + std::clamp(angleDiff(t.heading, want), -6.0, 6.0));
+                t.heading = normDeg(t.heading + std::clamp(angleDiff(t.heading, want), -t.cls->turn_dps * DT, t.cls->turn_dps * DT));
             }
         }
-        double stepKm = kmhToKms(t.cls->speed_kmh) * DT;
+        double stepKm = kmhToKms(t.cls->speedAt(t.cls->range_km - t.rangeLeft, t.homing)) * DT;
         t.pos += headingVec(t.heading) * stepKm; t.rangeLeft -= stepKm;
         if (t.rangeLeft <= 0) { t.alive = false; continue; }
         for (auto& s : ships) {

@@ -90,3 +90,34 @@ that the counter tests pass. Current results, 12 seeds each:
   Shades as ambushers. Task units now coordinate joint attacks; the AI side still doesn't use the jump to escape except when beaten.
 - A heavy cruiser can't scratch a battleship at all (its shells are under the threshold). That may be too absolute.
 - Results barely vary between seeds; most of the randomness is in shell scatter.
+
+## Bomber tuning (2026-12-17, Jared: "bombers need to be tougher... more ordnance?")
+- Finding: carrier-vs-battle-group battles were all draws because escort point defence shot down
+  every air torpedo (21 of 21 in a traced game). Bomber toughness alone changed nothing.
+- Change: bomber hp 30 -> 45, torpedoes per bomber 3 -> 4, air torpedo hp 3 -> 5 (data/classes.cfg).
+- Result (arena, 40 battles each way): carrier group beats an equal battle group ~77% (was all draws),
+  battle group loses ~40% of its points, carrier side loses 3-9%. A battleship with two AA cruisers
+  still survives (10/12). Torpedo hp 8+ with these bombers breaks that counter.
+- Carrier duels are still all draws (both air groups wipe each other out); separate fix.
+
+## Torpedo speed (2026-12-18, Jared: "faster than a scout once launched")
+- All torpedoes (air, long, heavy) now run at 700 km/h (scout 600). Was 250 / 140 / 120; the range plan had 90 km/h.
+- Faster torpedoes cross the 3 km point-defence zone in ~15 s instead of ~45 s, so torpedo hp was lowered
+  (air 5 -> 1.5, long 4 -> 0.8, heavy 5 -> 0.9) to keep the same kill share. Without that, a battleship with
+  two AA cruisers died every time (0/12).
+- Balance is unchanged: carrier group still wins ~75% vs a battle group, all 12 checks pass.
+- Side effect: ships can't outrun or turn away from torpedoes any more. Ranges in km are unchanged, so a
+  Shade's 60 km shot now arrives in ~5 minutes instead of ~25.
+
+## Torpedoes: sprint, cold run, dodging (2026-12-18, Jared: long shots must leave time to manoeuvre; detection decides)
+- Air torpedoes: 700 km/h all the way (a bomber's close drop can't be dodged).
+- Ship torpedoes (long, heavy): 700 km/h launch sprint for 5 km, then a cold run at 140 / 120 km/h, then a 700 km/h
+  terminal sprint once the seeker has the target. hp back to 4 / 5.
+- The launch sprint is heard within 60 km (tuning sprint_heard_km); Shade heavy torpedoes are muffled (heard 8 km).
+  After it, run_signature 0.35: seen ~5 km out, further by pickets (torp_track: destroyers 1.8, frigates/hunter corvettes 2.5).
+- Crews who heard a spread reverse their sideways motion relative to the shooter (held 60 s per alarm) so they end up
+  far from the aim point; crews who see a torpedo closing turn away from it (tuning torp_react_km 30, 0 = never).
+- New check 16: three destroyers' 45 km shot at an alert battleship: 0 hits of 144; same shot at a crew that never
+  reacts: ~80; 10 km shot at the alert ship: ~90.
+- Side effect for Jared: two Shades now beat a battleship with one destroyer and one frigate about 2 times in 3
+  (before: never). Counter check 6 (destroyer + frigate screen vs one Shade) still passes 12/12.

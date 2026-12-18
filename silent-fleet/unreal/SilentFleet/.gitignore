@@ -1,0 +1,11 @@
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Plugins/*/Binaries/
+Plugins/*/Intermediate/
+*.code-workspace
+.vscode/
+Makefile
+CMakeLists.txt
+compile_commands.json

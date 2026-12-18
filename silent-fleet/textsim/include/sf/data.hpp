@@ -31,6 +31,7 @@ struct ShipClass {
     double turn_dps = 1.0, accel_kmhps = 0.2;
     double radius_km = 0.2, signature = 1.0;
     double radar_surface_km = 40, radar_air_km = 100, hearing_km = 3, ping_km = 0;
+    double torp_track = 1;   // how well this ship tracks a cold-running torpedo (escort pickets are better)
     double shield = 0, shield_threshold = 0, shield_regen = 0, hull = 100;
     GunSpec gun;
     double aa_rating = 0, aa_range_km = 6, pd_rating = 0;
@@ -56,6 +57,13 @@ struct CraftClass {
 struct TorpClass {
     std::string key, name;
     double speed_kmh = 120, range_km = 40, damage = 300, hp = 3, seeker_km = 8;
+    double sprint_kmh = 0, sprint_km = 0;   // launch sprint: runs at sprint_kmh for the first sprint_km, then speed_kmh
+    double sprint_heard_km = -1;            // how far the sprint is heard (-1 = tuning.cfg sprint_heard_km)
+    double turn_dps = 6;                    // homing turn rate (a fast torpedo needs a tight turn or it overshoots)
+    double run_signature = 1;               // after the sprint: how visible it is (1 = as loud as an air-dropped torpedo; lower = runs cold)
+    bool sprinting(double travelled_km) const { return sprint_kmh > 0 && travelled_km < sprint_km; }
+    // sprints at launch and again for the terminal run once its seeker has the target
+    double speedAt(double travelled_km, bool homing = false) const { return sprint_kmh > 0 && (travelled_km < sprint_km || homing) ? sprint_kmh : speed_kmh; }
 };
 
 // Everything about crew skill, grades and AI doctrine that we may want to retune, read from
@@ -69,17 +77,26 @@ struct Tuning {
     std::vector<std::pair<std::string, double>> grades = {{"green", 0.2}, {"trained", 0.4}, {"regular", 0.5}, {"veteran", 0.7}, {"elite", 0.9}};
     double grade_cost_pct = 10;      // points added per grade above Regular
     int ai_level = 2;                // default AI doctrine for every crew
+    double sprint_heard_km = 60;     // a torpedo's loud launch sprint is heard by any ship inside this range (bearing + warning)
+    double torp_react_km = 30;       // crews turn away from a closing torpedo they can see inside this range (0 = never)
     double launch_speed_kmh = 20;    // carriers are held to this speed while launching or recovering (0 = no limit)
     double sk(double coef, double skill) const { return 1 + coef * skill_weight * (skill - 0.5); }
     bool gradeSkill(const std::string& name, double& out) const;
     std::string gradeName(double skill) const;    // nearest grade
     int gradeStep(double skill) const;            // grades above (+) or below (-) Regular
     bool load(const std::string& path, std::vector<std::string>& warnings);
+    // Same, from text already in memory (an Unreal view reads files through its own file system). `name` labels warnings.
+    bool loadText(const std::string& text, const std::string& name, std::vector<std::string>& warnings);
 };
+
+// Reads a whole file into `out`; false if it cannot be opened.
+bool readTextFile(const std::string& path, std::string& out);
 
 class ClassDB {
 public:
-    bool load(const std::string& path, std::string& err);
+    bool load(const std::string& path, std::string& err);   // also reads tuning.cfg from the same folder
+    // Same, from text already in memory; call tuning.loadText separately. `name` labels errors.
+    bool loadText(const std::string& text, const std::string& name, std::string& err);
     const ShipClass* ship(const std::string& key) const;
     const CraftClass* craft(const std::string& key) const;
     const TorpClass* torp(const std::string& key) const;

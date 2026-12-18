@@ -73,11 +73,19 @@ int Tuning::gradeStep(double skill) const {
     for (size_t i = 0; i < grades.size(); ++i) { if (grades[i].first == "regular") reg = int(i); if (std::abs(grades[i].second - skill) < bd) { bd = std::abs(grades[i].second - skill); me = int(i); } }
     return me - reg;
 }
+bool readTextFile(const std::string& path, std::string& out) {
+    std::ifstream in(path, std::ios::binary); if (!in) return false;
+    std::ostringstream ss; ss << in.rdbuf(); out = ss.str(); return true;
+}
 bool Tuning::load(const std::string& path, std::vector<std::string>& warnings) {
-    std::ifstream in(path); if (!in) return false;
+    std::string text; if (!readTextFile(path, text)) return false;
+    return loadText(text, path, warnings);
+}
+bool Tuning::loadText(const std::string& text, const std::string& path, std::vector<std::string>& warnings) {
+    std::istringstream in(text);
     std::map<std::string, double*> keys = {{"skill_weight", &skill_weight}, {"gun_scatter", &gun_scatter}, {"gun_reload", &gun_reload}, {"repair", &repair},
         {"aa_dealt", &aa_dealt}, {"aa_taken", &aa_taken}, {"air_dealt", &air_dealt}, {"air_taken", &air_taken}, {"bomber_aim", &bomber_aim},
-        {"sensors", &sensors}, {"reaction", &reaction}, {"reaction_base_s", &reaction_base_s}, {"grade_cost_pct", &grade_cost_pct}, {"launch_speed_kmh", &launch_speed_kmh}};
+        {"sensors", &sensors}, {"reaction", &reaction}, {"reaction_base_s", &reaction_base_s}, {"grade_cost_pct", &grade_cost_pct}, {"launch_speed_kmh", &launch_speed_kmh}, {"torp_react_km", &torp_react_km}, {"sprint_heard_km", &sprint_heard_km}};
     std::string line; bool gradesReset = false;
     while (std::getline(in, line)) {
         auto h = line.find('#'); if (h != std::string::npos) line = line.substr(0, h);
@@ -93,8 +101,15 @@ bool Tuning::load(const std::string& path, std::vector<std::string>& warnings) {
 }
 
 bool ClassDB::load(const std::string& path, std::string& err) {
-    std::ifstream in(path);
-    if (!in) { err = "cannot open " + path; return false; }
+    std::string text; if (!readTextFile(path, text)) { err = "cannot open " + path; return false; }
+    if (!loadText(text, path, err)) return false;
+    // tuning.cfg sits next to classes.cfg; without it the defaults in data.hpp apply
+    auto slash = path.find_last_of('/');
+    tuning.load((slash == std::string::npos ? std::string(".") : path.substr(0, slash)) + "/tuning.cfg", warnings);
+    return true;
+}
+bool ClassDB::loadText(const std::string& text, const std::string& path, std::string& err) {
+    std::istringstream in(text);
     std::vector<std::pair<std::string, KV>> sections;
     std::string line; int ln = 0;
     while (std::getline(in, line)) {
@@ -119,7 +134,7 @@ bool ClassDB::load(const std::string& path, std::string& err) {
             c.quiet_kmh = r.num("quiet_kmh", c.flank_kmh / 4);
             c.turn_dps = r.num("turn_dps", 1); c.accel_kmhps = r.num("accel_kmhps", 0.2);
             c.radius_km = r.num("radius_km", 0.2); c.signature = r.num("signature", 1);
-            c.radar_surface_km = r.num("radar_surface_km", 40); c.radar_air_km = r.num("radar_air_km", 100);
+            c.radar_surface_km = r.num("radar_surface_km", 40); c.radar_air_km = r.num("radar_air_km", 100); c.torp_track = r.num("torp_track", 1);
             c.hearing_km = r.num("hearing_km", 3); c.ping_km = r.num("ping_km", 0);
             c.shield = r.num("shield", 0); c.shield_threshold = r.num("shield_threshold", 0);
             c.shield_regen = r.num("shield_regen", 0); c.hull = r.num("hull", 100);
@@ -154,6 +169,7 @@ bool ClassDB::load(const std::string& path, std::string& err) {
             TorpClass t; t.key = key; t.name = r.str("name", key);
             t.speed_kmh = r.num("speed_kmh", 120); t.range_km = r.num("range_km", 40); t.damage = r.num("damage", 300);
             t.hp = r.num("hp", 3); t.seeker_km = r.num("seeker_km", 8);
+            t.sprint_kmh = r.num("sprint_kmh", 0); t.sprint_km = r.num("sprint_km", 0); t.run_signature = r.num("run_signature", 1); t.turn_dps = r.num("turn_dps", 6); t.sprint_heard_km = r.num("sprint_heard_km", -1);
             r.finish(); torps_[key] = t;
         } else {
             warnings.push_back("unknown section [" + name + "]");
@@ -165,9 +181,6 @@ bool ClassDB::load(const std::string& path, std::string& err) {
     }
     for (auto& [k, c] : crafts_)
         if (!c.torp_type.empty() && !torps_.count(c.torp_type)) warnings.push_back("craft." + k + ": unknown torp_type " + c.torp_type);
-    // tuning.cfg sits next to classes.cfg; without it the defaults in data.hpp apply
-    auto slash = path.find_last_of('/');
-    tuning.load((slash == std::string::npos ? std::string(".") : path.substr(0, slash)) + "/tuning.cfg", warnings);
     return true;
 }
 

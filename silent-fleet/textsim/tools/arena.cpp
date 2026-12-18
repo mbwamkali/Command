@@ -62,6 +62,7 @@ static Result play(const ClassDB& db, const Matchup& m, uint64_t seed, double sk
     bool trace = std::getenv("ARENA_TRACE");
     while (!w.result().over) { ai0.update(w); ai1.update(w); w.step(); auto ev = w.drainEvents();
         if (trace && int(w.time()) % 120 == 0 && w.time() > 0) { std::printf("t=%5.0f", w.time()); for (auto& sh : w.ships) std::printf(" %s%s:%.0f/%.0f", sh.side == sA ? "A" : "B", sh.cls->abbrev.c_str(), sh.hull, sh.shield); std::printf("\n"); }
+        if (trace) for (auto& e : ev) if (e.kind == Ev::StrikeReleased || e.kind == Ev::TorpsShotDown || e.kind == Ev::AirKills || e.kind == Ev::SquadronDestroyed) { static int sd[2] = {0, 0}; if (e.kind == Ev::TorpsShotDown) { sd[e.side == sA ? 0 : 1]++; continue; } std::printf("  t=%5.0f ev%d side %s n=%d (torps shot down so far A:%d B:%d)\n", w.time(), int(e.kind), e.side == sA ? "A" : "B", e.count, sd[0], sd[1]); }
         if (trace) for (auto& e : ev) if (e.kind == Ev::SalvoResult || e.kind == Ev::ShipLost || e.kind == Ev::TorpHit || e.kind == Ev::TorpsLaunched || e.kind == Ev::ShieldsDown) {
             const Ship* a = w.ship(e.actor); if (!a) continue;
             std::printf("  t=%5.0f side%d %s %-14s kind=%d n=%d of %.0f\n", w.time(), a->side, a->side == sA ? "A" : "B", a->cls->key.c_str(), int(e.kind), e.count, e.value); } }
@@ -102,7 +103,9 @@ int main(int argc, char** argv) {
         int la = std::atoi(argv[3]), lb = std::atoi(argv[4]); int seeds = argc > 5 ? std::atoi(argv[5]) : 40;
         std::printf("AI level %d (A) vs level %d (B), crews 0.50, %d battles per matchup\n", la, lb, seeds);
         Tally all;
+        int only = std::getenv("ARENA_ONLY") ? std::atoi(std::getenv("ARENA_ONLY")) : -1; int mi = -1;
         for (auto& m : ms) {
+            if (++mi, only >= 0 && mi != only) continue;
             Tally t, t2;
             for (int i = 0; i < seeds; ++i) { auto r = play(db, m, 5000 + i, 0.5, 0.5, la, lb, i % 2); t.add(r); all.add(r); }
             // the asymmetric matchups are also played with the fleets the other way round

@@ -1,0 +1,55 @@
+// Mouse and keyboard on the table.
+//   Left click: select a ship or contact.   Left drag: pan.   Wheel: zoom at the cursor.
+//   Right click: selected ship sets course there.   Esc: cancel an order waiting for its target.
+//   Order menu (right panel): pick Ship / Unit / Task group, a category, then an order; orders that need
+//   a target wait for a click on a contact, one of your ships or a point on the table.
+//   Space: pause / run.  1-6: pause, 1x, 10x, 60x, 300x, 600x.  Q / C / F: quiet, cruise, flank.
+//   R: all radar rings.  G: all gun rings.  N: names.  O: fold / unfold the orders panel.  Home: fit everything.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/PlayerController.h"
+#include "SFTableMap.h"
+#include "SFTableTypes.h"
+#include "SFTableController.generated.h"
+
+class ASFBattleManager;
+class ASFTableHUD;
+
+UCLASS()
+class SILENTFLEET_API ASFTableController : public APlayerController
+{
+	GENERATED_BODY()
+
+public:
+	ASFTableController();
+	virtual void PlayerTick(float DeltaTime) override;
+	virtual void BeginPlay() override;
+
+	FSFTableMap Map;
+	int32 SelectedId = -1;
+	bool bAllRadar = false, bAllGuns = false, bNames = true;
+	bool bPanelOpen = true; // selected-ship card and order menu; O or its Hide button folds it to a strip
+	FString Toast; float ToastLeft = 0.f; // crews' answers and prompts under the top bar
+
+	ESFScope Scope = ESFScope::Ship;
+	FString OpenCategory;
+	bool bPending = false; FSFMenuItem PendingItem; FString PendingSpec; // order waiting for its target
+
+	ASFBattleManager* Battle() const;
+	void FitAll();
+	void SetRate(float Rate);
+
+private:
+	FVector2D Center = FVector2D::ZeroVector;
+	double UnitsPerPixel = 600.0;
+	bool bPressed = false, bDragging = false, bFitted = false;
+	FVector2D PressPos, LastPos;
+	void UpdateMap();
+	void ZoomAt(const FVector2D& Screen, double Factor);
+	int32 Pick(const FVector2D& Screen) const;
+	void Say(const FString& Text) { Toast = Text.TrimEnd(); ToastLeft = 12.f; }
+	void Issue(const FSFMenuItem& Item, const FString& Spec, const FString& Target);
+	void ClickTable(const FVector2D& Mouse);
+	ASFTableHUD* TableHUD() const;
+};

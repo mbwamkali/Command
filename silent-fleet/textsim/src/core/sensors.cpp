@@ -116,8 +116,16 @@ void World::doSensors() {
         for (auto& t : torps) {
             if (!t.alive || t.side == S) continue;
             bool det = false;
-            for (auto& o : ships) if (o.alive() && o.side == S && dist(o.pos, t.pos) <= std::min(o.cls->radar_air_km, 30.0) * 0.5) det = true;
-            for (auto& f : squads) if (f.alive() && f.side == S && dist(f.pos, t.pos) <= f.cls->sensor_km * 0.5) det = true;
+            // the launch sprint is loud: every ship in earshot hears it and gets a bearing and course.
+            // After it the torpedo runs cold (run_signature), so only nearby or sharp-eyed sensors keep the track.
+            bool loud = t.cls->sprinting(t.cls->range_km - t.rangeLeft) || (t.homing && t.cls->sprint_kmh > 0);
+            double sig = t.cls->run_signature;   // the sprint is caught by the "heard" rule above, not by brighter radar returns
+            for (auto& o : ships) if (o.alive() && o.side == S) {
+                double d = dist(o.pos, t.pos);
+                if (loud && d <= (t.cls->sprint_heard_km >= 0 ? t.cls->sprint_heard_km : db_.tuning.sprint_heard_km)) det = true;
+                if (d <= std::min(o.cls->radar_air_km, 30.0) * 0.5 * sig * o.cls->torp_track * db_.tuning.sk(db_.tuning.sensors, o.skill)) det = true;
+            }
+            for (auto& f : squads) if (f.alive() && f.side == S && dist(f.pos, t.pos) <= f.cls->sensor_km * 0.5 * sig) det = true;
             if (det) mark(t.id, ObjKind::Torp, ContactLevel::Contact, t.pos, objVel(t.id));
         }
         // --- contacts not seen this step

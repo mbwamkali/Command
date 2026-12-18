@@ -308,6 +308,29 @@ int main(int argc, char** argv) {
         if (verbose) std::printf("  [menu] tried %d understood %d %s\n", tried, understood, bad.c_str());
         check("Every menu order is understood by the console", ok && tried > 10 && understood == tried ? 1 : 0, 1, 1.0);
     }
+    { // 16. Torpedoes: a long shot at a warned battleship can be dodged; a close one can't.
+        // The launch sprint is heard, so the crew turns away; the cold run leaves time to outrun a 45 km shot.
+        // Three destroyers fire together (one destroyer's spread is stopped by a battleship's point defence).
+        ClassDB blind = db; blind.tuning.torp_react_km = 0;   // same shot at a crew that never reacts
+        auto shoot = [&](const ClassDB& cdb, double rangeKm, uint64_t seed, int& fired) {
+            auto w = makeWorld(cdb, seed, {{0, "battleship", "bb", 0, 0, 90}, {1, "destroyer", "d1", -4, rangeKm, 180}, {1, "destroyer", "d2", 0, rangeKm, 180}, {1, "destroyer", "d3", 4, rangeKm, 180}}, {1, 0}, {-1, 0});
+            Ship* bb = const_cast<Ship*>(find(*w, "bb"));
+            w->orderSpeed(bb->id, SpeedSet::Cruise); w->orderHeading(bb->id, 90); w->orderFire(bb->id, FireMode::Hold);
+            std::vector<Ship*> dds; for (const char* cs : {"d1", "d2", "d3"}) { Ship* d = const_cast<Ship*>(find(*w, cs)); w->orderStop(d->id); w->orderFire(d->id, FireMode::Hold); dds.push_back(d); }
+            int hits = 0; fired = 0; bool ordered = false;
+            for (int k = 0; k < 7200 && bb->alive(); ++k) {
+                if (!ordered && k > 600 && w->contact(1, bb->id)) { for (Ship* d : dds) w->orderTorps(d->id, bb->id, d->cls->torp_tubes); ordered = true; }
+                w->step();
+                for (auto& e : w->drainEvents()) { if (e.kind == Ev::TorpHit && e.side == 0) hits += e.count; if (e.kind == Ev::TorpsLaunched && e.side == 1) fired += e.count; }
+                if (fired && w->torps.empty()) break;
+            }
+            return hits;
+        };
+        int farHits = 0, farBlind = 0, nearHits = 0, fF = 0, fB = 0, fN = 0;
+        for (int i = 0; i < N; ++i) { int f; farHits += shoot(db, 45, 1500 + i, f); fF += f; farBlind += shoot(blind, 45, 1500 + i, f); fB += f; nearHits += shoot(db, 10, 1600 + i, f); fN += f; }
+        if (verbose) std::printf("  [torps] far alert %d/%d far blind %d/%d near alert %d/%d\n", farHits, fF, farBlind, fB, nearHits, fN);
+        check("Long torpedo shot is dodged by an alert crew, close shot is not", fF > 0 && fN > 0 && farBlind > 0 && farHits * 2 <= farBlind && double(nearHits) / fN > 0.3 ? 1 : 0, 1, 1.0);
+    }
     std::printf(failures ? "\n%d check(s) failed\n" : "\nall checks passed\n", failures);
     return failures ? 1 : 0;
 }

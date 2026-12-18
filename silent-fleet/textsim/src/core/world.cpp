@@ -84,7 +84,7 @@ bool World::objAlive(int id) const {
 Vec2 World::objVel(int id) const { // km/s
     if (auto s = ship(id)) return headingVec(s->heading) * kmhToKms(s->speed);
     if (auto q = squad(id)) return headingVec(q->heading) * kmhToKms(q->cls->speed_kmh);
-    for (auto& t : torps) if (t.id == id) return headingVec(t.heading) * kmhToKms(t.cls->speed_kmh);
+    for (auto& t : torps) if (t.id == id) return headingVec(t.heading) * kmhToKms(t.cls->speedAt(t.cls->range_km - t.rangeLeft, t.homing));
     return {};
 }
 const Contact* World::contact(int side, int obj) const {

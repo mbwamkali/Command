@@ -52,6 +52,7 @@ struct Ship {
     SpeedSet speedSet = SpeedSet::Cruise;
     double wantHeading = 0; bool steering = false;
     ShipOrder order; bool evade = false; double evadeTimer = 0; double evadeOffset = 0;
+    double dodgeHeading = 0, dodgeUntil = -1;   // crew's turn to throw off a heard torpedo spread
     FireMode fire = FireMode::Free; AmmoPick ammo = AmmoPick::Auto;
     double shield = 0, hull = 0, lastHitT = -1e9;
     std::array<CompState, size_t(Comp::Count)> comp{};

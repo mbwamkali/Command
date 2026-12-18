@@ -108,3 +108,16 @@ that the counter tests pass. Current results, 12 seeds each:
 - Balance is unchanged: carrier group still wins ~75% vs a battle group, all 12 checks pass.
 - Side effect: ships can't outrun or turn away from torpedoes any more. Ranges in km are unchanged, so a
   Shade's 60 km shot now arrives in ~5 minutes instead of ~25.
+
+## Torpedoes: sprint, cold run, dodging (2026-12-18, Jared: long shots must leave time to manoeuvre; detection decides)
+- Air torpedoes: 700 km/h all the way (a bomber's close drop can't be dodged).
+- Ship torpedoes (long, heavy): 700 km/h launch sprint for 5 km, then a cold run at 140 / 120 km/h, then a 700 km/h
+  terminal sprint once the seeker has the target. hp back to 4 / 5.
+- The launch sprint is heard within 60 km (tuning sprint_heard_km); Shade heavy torpedoes are muffled (heard 8 km).
+  After it, run_signature 0.35: seen ~5 km out, further by pickets (torp_track: destroyers 1.8, frigates/hunter corvettes 2.5).
+- Crews who heard a spread reverse their sideways motion relative to the shooter (held 60 s per alarm) so they end up
+  far from the aim point; crews who see a torpedo closing turn away from it (tuning torp_react_km 30, 0 = never).
+- New check 16: three destroyers' 45 km shot at an alert battleship: 0 hits of 144; same shot at a crew that never
+  reacts: ~80; 10 km shot at the alert ship: ~90.
+- Side effect for Jared: two Shades now beat a battleship with one destroyer and one frigate about 2 times in 3
+  (before: never). Counter check 6 (destroyer + frigate screen vs one Shade) still passes 12/12.

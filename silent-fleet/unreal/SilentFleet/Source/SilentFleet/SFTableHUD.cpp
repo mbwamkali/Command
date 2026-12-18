@@ -345,11 +345,11 @@ void ASFTableHUD::DrawHUD()
 	}
 	if (PC->ToastLeft > 0.f)
 	{
-		TArray<FString> TL; PC->Toast.ParseIntoArrayLines(TL);
-		while (TL.Num() > 5) TL.RemoveAt(0);
-		const float TH = 12 + 22 * FMath::Max(TL.Num(), 1);
+		TArray<FString> ToastLines; PC->Toast.ParseIntoArrayLines(ToastLines);
+		while (ToastLines.Num() > 5) ToastLines.RemoveAt(0);
+		const float TH = 12 + 22 * FMath::Max(ToastLines.Num(), 1);
 		Panel(16, 56, FMath::Min(W * 0.6f, 900.f), TH);
-		for (int32 i = 0; i < TL.Num(); ++i) DrawText(TL[i], Unknown, 26, 62 + i * 22, GEngine->GetSmallFont());
+		for (int32 i = 0; i < ToastLines.Num(); ++i) DrawText(ToastLines[i], Unknown, 26, 62 + i * 22, GEngine->GetSmallFont());
 	}
 
 	// selected ship or contact

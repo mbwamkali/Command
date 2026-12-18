@@ -39,7 +39,7 @@ The Articles are the charter both navies swear by. Readers of the novel will kno
 3. An AI advises and designs, but never governs. Every decision about a person is signed by a person.
 4. No AI may judge a person by what they might do.
 5. Every AI log can be read by anyone. *(Open question: anyone in its own people, or anyone at all.)*
-6. No AI may decide to fight. Humans choose every target. *(Proposed reading, awaiting Jared: an AI may defend against incoming weapons and steer a weapon a human aimed, so point defense, flak and homing torpedoes are lawful; it may never choose a crewed target itself.)*
+6. No AI may decide to fight. Humans choose every target. *(Decided reading: an AI may defend against incoming weapons and steer a weapon a human aimed, so point defense, flak and homing torpedoes are lawful; it may never choose a crewed target itself.)*
 
 The Articles have held for three centuries. They cannot stop people from overruling an AI’s warning, which is what happened at Calder, or from breaking rule 6 when desperate, which is where the drones come from.
 
@@ -259,7 +259,7 @@ No ending proves what happened at Calder. They differ by who won, what the playe
 
 ### Mid-campaign escalation: the enemy turns to drones
 
-Decided by Jared on 18 Dec 2026. Partway through the campaign, whichever side the player is fighting starts crewing its small craft and escorts with AI drones. The player’s side never does: the player always commands human captains and crews. The enemy does it out of desperation after heavy crew losses, not villainy, so the war stays grey. It is the first open break of Articles rule 6: when a controller is jammed and its drones fall back to attacking the nearest target, a machine is choosing whom to kill. Many of the enemy’s own people call it the Administrator’s return, which pushes crews to defect. The player’s side keeps the Articles, but only because it has not yet run out of people.
+Decided by Jared on 18 Dec 2026. Partway through the campaign, whichever side the player is fighting starts crewing its small craft and escorts with AI drones. The player’s side never does: the player always commands human captains and crews. The enemy does it out of desperation after heavy crew losses, not villainy, so the war stays grey. It is the first open break of Articles rule 6: when a controller is jammed and its drones fall back to attacking the nearest target, a machine is choosing whom to kill. Many of the enemy’s own people call it the Administrator’s return, which pushes crews to defect. The player’s side keeps the Articles, but only because it has not yet run out of people. If the enemy goes further and fields whole drone fleets, each step is a deeper break of rule 6: more machines choosing targets, fewer humans signing for them, and more of the enemy’s own crews ready to defect.
 
 **Enemy drones**
 

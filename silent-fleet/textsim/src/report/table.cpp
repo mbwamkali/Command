@@ -91,6 +91,8 @@ int TableView::addEvents(const std::vector<Event>& events) {
     for (auto& e : events) {
         if (e.side != side_ && e.side != -1) continue;
         std::string line = rep_.format(e); if (line.empty()) continue;
+        // the log keeps the time separately, so drop the "[hh:mm:ss] " the console prints
+        if (line.size() > 2 && line[0] == '[') { auto close = line.find("] "); if (close != std::string::npos) line = line.substr(close + 2); }
         log_.push_front({e.t, e.prio, e.kind, line});
         top = std::max(top, e.prio);
     }

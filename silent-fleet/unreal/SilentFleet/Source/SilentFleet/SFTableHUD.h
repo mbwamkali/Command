@@ -22,6 +22,7 @@ public:
 private:
 	struct FButton { FBox2D Box; float Rate; };
 	TArray<FButton> Buttons;
+	TArray<FBox2D> Placed; // label boxes drawn this frame, to keep labels from landing on each other
 
 	void Ring(const FVector2D& C, double R, const FLinearColor& Col, bool bDashed, const FString& Label);
 	void Fill(const TArray<FVector2D>& Poly, const FVector2D& About, const FLinearColor& Col);

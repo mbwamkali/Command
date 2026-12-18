@@ -127,8 +127,27 @@ void ASFTableHUD::Ship(const FSFTableMarker& M, const FVector2D& P, const FLinea
 
 void ASFTableHUD::Label(const FVector2D& P, float Offset, const FString& Top, const FString& Sub, const FLinearColor& Col, float Alpha)
 {
-	DrawText(Top, A(Col, Alpha), P.X + Offset, P.Y - 14, GEngine->GetMediumFont(), 0.9f);
-	if (!Sub.IsEmpty()) DrawText(Sub, A(Dim, Alpha), P.X + Offset, P.Y + 3, GEngine->GetSmallFont());
+	float W1, H1, W2 = 0, H2 = 0;
+	GetTextSize(Top, W1, H1, GEngine->GetMediumFont(), 0.9f);
+	if (!Sub.IsEmpty()) GetTextSize(Sub, W2, H2, GEngine->GetSmallFont());
+	const FVector2D Size(FMath::Max(W1, W2), 17 + H2);
+	// first free slot: beside the ship, then stepped below and above it
+	static const float Steps[] = {0.f, 1.f, -1.f, 2.f, -2.f, 3.f};
+	float Dy = 0.f;
+	for (float S : Steps)
+	{
+		const FVector2D Min(P.X + Offset, P.Y - 14 + S * (Size.Y + 2));
+		const FBox2D Box(Min, Min + Size);
+		bool bFree = true;
+		for (const FBox2D& O : Placed) if (O.Intersect(Box)) { bFree = false; break; }
+		if (bFree) { Dy = S * (Size.Y + 2); break; }
+		Dy = S * (Size.Y + 2);
+	}
+	const FVector2D Min(P.X + Offset, P.Y - 14 + Dy);
+	Placed.Add(FBox2D(Min, Min + Size));
+	if (Dy != 0.f) DrawLine(P.X + Offset * 0.6f, P.Y, Min.X - 2, Min.Y + 8, A(Col, 0.5f * Alpha), 1.f); // leader line
+	DrawText(Top, A(Col, Alpha), Min.X, Min.Y, GEngine->GetMediumFont(), 0.9f);
+	if (!Sub.IsEmpty()) DrawText(Sub, A(Dim, Alpha), Min.X, Min.Y + 17, GEngine->GetSmallFont());
 }
 
 void ASFTableHUD::DrawHUD()
@@ -139,6 +158,7 @@ void ASFTableHUD::DrawHUD()
 	ASFTableController* PC = Cast<ASFTableController>(GetOwningPlayerController());
 	ASFBattleManager* B = PC ? PC->Battle() : nullptr;
 	DrawRect(Table, 0, 0, W, H);
+	Placed.Reset();
 	if (!PC || !B) { DrawText(TEXT("No battle running"), Ink, 40, 40, GEngine->GetLargeFont()); return; }
 	const FSFTableMap& Map = PC->Map;
 	const double SpanUU = 10.0 * B->UnitsPerKm, PxPerKm = B->UnitsPerKm / Map.UnitsPerPixel;
@@ -152,13 +172,13 @@ void ASFTableHUD::DrawHUD()
 	{
 		const float X = Map.ToScreen(FVector(0, Y, 0)).X;
 		const bool bMajor = FMath::IsNearlyZero(FMath::Fmod(FMath::Abs(Y) + 1, G * 5) - 1, 2.0);
-		DrawLine(X, 0, X, H, A(Chalk, bMajor ? 0.16f : 0.07f));
+		DrawLine(X, 0, X, H, A(Chalk, bMajor ? 0.09f : 0.035f));
 	}
 	for (double X = FMath::FloorToDouble(BR.X / G) * G; X <= TL.X; X += G)
 	{
 		const float Y = Map.ToScreen(FVector(X, 0, 0)).Y;
 		const bool bMajor = FMath::IsNearlyZero(FMath::Fmod(FMath::Abs(X) + 1, G * 5) - 1, 2.0);
-		DrawLine(0, Y, W, Y, A(Chalk, bMajor ? 0.16f : 0.07f));
+		DrawLine(0, Y, W, Y, A(Chalk, bMajor ? 0.09f : 0.035f));
 	}
 
 	const TArray<FSFTableMarker> Markers = B->GetMarkers();

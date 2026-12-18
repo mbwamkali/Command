@@ -49,7 +49,9 @@ void ASFTableController::FitAll()
 	for (const FSFTableMarker& M : B->GetMarkers()) Box += FVector2D(M.Location.X, M.Location.Y);
 	if (!Box.bIsValid) return;
 	Box = Box.ExpandBy(20.0 * B->UnitsPerKm); // 2 spans of margin
-	const FVector2D Size = Box.GetSize();
+	FVector2D Size = Box.GetSize();
+	// never closer than about 40 spans across: ranges here are long, and the first contacts sit 10-25 spans out
+	Size.Y = FMath::Max(Size.Y, 400.0 * B->UnitsPerKm);
 	Center = Box.GetCenter();
 	UnitsPerPixel = FMath::Max(Size.Y / FMath::Max(Map.W - 360.0, 200.0), Size.X / FMath::Max(Map.H - 120.0, 200.0));
 	UpdateMap();

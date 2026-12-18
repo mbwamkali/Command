@@ -40,6 +40,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") FString OrderMove(int32 ShipId, FVector WorldLocation);
 	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") FString OrderSpeed(int32 ShipId, ESFSpeed Speed);
 
+	// The order menu for a ship, its task unit or its task group. Title says who gets the orders;
+	// Spec is the name the order commands use for them.
+	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") TArray<FSFMenuItem> GetMenu(int32 ShipId, ESFScope Scope, FString& Title, FString& Spec) const;
+	// Gives a menu order. TargetToken: a marker's Desig for ships and contacts, or PointToken() for a point.
+	// Returns the crews' answer (also added to the plot log).
+	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") FString IssueOrder(const FString& Spec, const FSFMenuItem& Item, const FString& TargetToken);
+	UFUNCTION(BlueprintPure, Category = "Silent Fleet") FString PointToken(FVector WorldLocation) const;
+	// Any order command the text simulator accepts ("move bb1 3 2", "status"...). Returns the answer.
+	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") FString ExecCommand(const FString& Command);
+
 	UFUNCTION(BlueprintPure, Category = "Silent Fleet") FVector KmToWorld(FVector2D Km) const;
 	UFUNCTION(BlueprintPure, Category = "Silent Fleet") FVector2D WorldToKm(FVector World) const;
 

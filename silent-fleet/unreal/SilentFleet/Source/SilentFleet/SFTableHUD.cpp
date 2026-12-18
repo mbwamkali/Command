@@ -54,10 +54,71 @@ void ASFTableHUD::Line(double X0, double Y0, double X1, double Y1, const FLinear
 	DrawLine(float(X0), float(Y0), float(X1), float(Y1), C, Thick);
 }
 
-bool ASFTableHUD::HitButton(const FVector2D& P, float& Rate) const
+const ASFTableHUD::FButton* ASFTableHUD::HitButton(const FVector2D& P) const
 {
-	for (const FButton& B : Buttons) if (B.Box.IsInside(P)) { Rate = B.Rate; return true; }
-	return false;
+	for (const FButton& B : Buttons) if (B.Box.IsInside(P)) return &B;
+	return nullptr;
+}
+
+void ASFTableHUD::Button(float X, float Y, float BW, float BH, const FString& Text, bool bOn, EButton Kind, int32 Index, float Rate, UFont* Font, bool bLeft)
+{
+	if (!Font) Font = GEngine->GetMediumFont();
+	const float Scale = Font == GEngine->GetMediumFont() ? 0.85f : 1.f;
+	float TW, TH; GetTextSize(Text, TW, TH, Font, Scale);
+	DrawRect(bOn ? FLinearColor::FromSRGBColor(FColor(29, 77, 99)) : FLinearColor::FromSRGBColor(FColor(23, 58, 59)), X, Y, BW, BH);
+	if (bOn) Outline({{X, Y}, {X + BW, Y}, {X + BW, Y + BH}, {X, Y + BH}}, Own, 1.f);
+	DrawText(Text, Ink, bLeft ? X + 10 : X + (BW - TW) * 0.5f, Y + (BH - TH) * 0.5f, Font, Scale);
+	FButton B; B.Box = FBox2D(FVector2D(X, Y), FVector2D(X + BW, Y + BH)); B.Kind = Kind; B.Index = Index; B.Rate = Rate;
+	Buttons.Add(B);
+}
+
+float ASFTableHUD::DrawMenu(float X, float Y, float PW)
+{
+	ASFTableController* PC = Cast<ASFTableController>(GetOwningPlayerController());
+	ASFBattleManager* B = PC ? PC->Battle() : nullptr;
+	MenuItems.Reset(); MenuCategories.Reset(); MenuSpec.Reset(); MenuTitle.Reset();
+	if (!B) return Y;
+	MenuItems = B->GetMenu(PC->SelectedId, PC->Scope, MenuTitle, MenuSpec);
+	for (const FSFMenuItem& I : MenuItems) MenuCategories.AddUnique(I.Category);
+
+	// rough height first, so the panel sits behind everything
+	int32 Rows = MenuCategories.Num();
+	for (const FSFMenuItem& I : MenuItems) if (I.Category == PC->OpenCategory) ++Rows;
+	const float H = 86 + Rows * 30 + (PC->bPending ? 64 : 0);
+	Panel(X, Y, PW, H);
+	DrawText(TEXT("Orders"), Dim, X + 12, Y + 8, GEngine->GetSmallFont());
+	static const TCHAR* Scopes[] = {TEXT("Ship"), TEXT("Unit"), TEXT("Task group")};
+	float BX = X + 12;
+	for (int32 i = 0; i < 3; ++i) { const float BW = i == 2 ? 104 : 70; Button(BX, Y + 26, BW, 28, Scopes[i], uint8(PC->Scope) == i, EButton::Scope, i); BX += BW + 6; }
+	DrawText(MenuTitle, Ink, X + 12, Y + 58, GEngine->GetSmallFont());
+	float RY = Y + 82;
+	if (MenuItems.Num() == 0) { DrawText(TEXT("No orders this selection can be given right now."), Dim, X + 12, RY, GEngine->GetSmallFont()); return RY + 30; }
+	for (int32 c = 0; c < MenuCategories.Num(); ++c)
+	{
+		const bool bOpen = MenuCategories[c] == PC->OpenCategory;
+		Button(X + 12, RY, PW - 24, 26, (bOpen ? TEXT("- ") : TEXT("+ ")) + MenuCategories[c], bOpen, EButton::Category, c, 0.f, GEngine->GetSmallFont(), true);
+		RY += 30;
+		if (!bOpen) continue;
+		for (int32 i = 0; i < MenuItems.Num(); ++i)
+		{
+			if (MenuItems[i].Category != MenuCategories[c]) continue;
+			FString T = MenuItems[i].Label;
+			if (MenuItems[i].Target == ESFTargetKind::Contact) T += TEXT("  > contact");
+			else if (MenuItems[i].Target == ESFTargetKind::Point) T += TEXT("  > point");
+			else if (MenuItems[i].Target != ESFTargetKind::None) T += TEXT("  > ship");
+			const bool bThis = PC->bPending && PC->PendingItem.Label == MenuItems[i].Label;
+			Button(X + 28, RY, PW - 40, 26, T, bThis, EButton::Item, i, 0.f, GEngine->GetSmallFont(), true);
+			RY += 30;
+		}
+	}
+	if (PC->bPending)
+	{
+		static const TCHAR* Ask[] = {TEXT(""), TEXT("Click a contact on the table"), TEXT("Click one of your ships"), TEXT("Click a point on the table"), TEXT("Click a ship in this unit")};
+		DrawText(Ask[uint8(PC->PendingItem.Target)], Unknown, X + 12, RY + 4, GEngine->GetSmallFont());
+		Button(X + 12, RY + 28, 90, 26, TEXT("Cancel"), false, EButton::Cancel, 0, 0.f, GEngine->GetSmallFont());
+		RY += 64;
+	}
+	return RY;
 }
 
 void ASFTableHUD::Panel(float X, float Y, float W, float H) { DrawRect(PanelBg, X, Y, W, H); }
@@ -260,8 +321,8 @@ void ASFTableHUD::DrawHUD()
 		const FString T = FString::Printf(TEXT("%g %s"), Step, Step == 1.0 ? TEXT("span") : TEXT("spans"));
 		float TW, TH; GetTextSize(T, TW, TH, GEngine->GetSmallFont());
 		DrawText(T, Ink, X0 + Bar * 0.5f - TW * 0.5f, Y0 - 22, GEngine->GetSmallFont());
-		DrawText(TEXT("N"), Ink, W - 30, 70, GEngine->GetMediumFont());
-		Fill({FVector2D(W - 25, 92), FVector2D(W - 31, 106), FVector2D(W - 19, 106)}, FVector2D(W - 25, 101), Ink);
+		DrawText(TEXT("N"), Ink, W - 30, H - 150, GEngine->GetMediumFont());
+		Fill({FVector2D(W - 25, H - 128), FVector2D(W - 31, H - 114), FVector2D(W - 19, H - 114)}, FVector2D(W - 25, H - 119), Ink);
 	}
 
 	// top bar: title, rate buttons, clock
@@ -277,20 +338,24 @@ void ASFTableHUD::DrawHUD()
 			float TW, TH; GetTextSize(Names[i], TW, TH, GEngine->GetMediumFont(), 0.85f);
 			const float BW = FMath::Max(TW + 20, 52.f);
 			const bool bOn = Rates[i] >= 0 && FMath::IsNearlyEqual(B->TimeRate, Rates[i]);
-			DrawRect(bOn ? FLinearColor::FromSRGBColor(FColor(29, 77, 99)) : FLinearColor::FromSRGBColor(FColor(23, 58, 59)), X, 7, BW, 34);
-			if (bOn) Outline({{X, 7}, {X + BW, 7}, {X + BW, 41}, {X, 41}}, Own, 1.f);
-			DrawText(Names[i], Ink, X + (BW - TW) * 0.5f, 24 - TH * 0.5f, GEngine->GetMediumFont(), 0.85f);
-			Buttons.Add({FBox2D(FVector2D(X, 7), FVector2D(X + BW, 41)), Rates[i]});
+			Button(X, 7, BW, 34, Names[i], bOn, Rates[i] >= 0 ? EButton::Rate : EButton::Fit, i, Rates[i]);
 			X += BW + 6;
 		}
 		DrawText(B->GetClockText(), Ink, W - 130, 10, GEngine->GetLargeFont(), 0.9f);
 	}
-	if (PC->ToastLeft > 0.f) { Panel(16, 56, 620, 30); DrawText(PC->Toast, Unknown, 26, 62, GEngine->GetSmallFont()); }
+	if (PC->ToastLeft > 0.f)
+	{
+		TArray<FString> TL; PC->Toast.ParseIntoArrayLines(TL);
+		while (TL.Num() > 5) TL.RemoveAt(0);
+		const float TH = 12 + 22 * FMath::Max(TL.Num(), 1);
+		Panel(16, 56, FMath::Min(W * 0.6f, 900.f), TH);
+		for (int32 i = 0; i < TL.Num(); ++i) DrawText(TL[i], Unknown, 26, 62 + i * 22, GEngine->GetSmallFont());
+	}
 
 	// selected ship or contact
 	if (Sel)
 	{
-		const float X = W - 330, Y = 120, PW = 310;
+		const float X = W - 370, Y = 60, PW = 350;
 		Panel(X, Y, PW, Sel->bOwn ? 190 : 110);
 		const FLinearColor& Col = Sel->bOwn ? Own : (Sel->TypeCode == TEXT("?") ? Unknown : Foe);
 		DrawText(Sel->bOwn ? Sel->Label + TEXT("  ") + Sel->SubLabel : Sel->Label, Col, X + 12, Y + 10, GEngine->GetLargeFont(), 0.8f);
@@ -301,7 +366,7 @@ void ASFTableHUD::DrawHUD()
 			Lines.Add(FString::Printf(TEXT("Course %s   Speed %s"), *Pad3(Sel->Heading), *Sel->Speed));
 			Lines.Add(FString::Printf(TEXT("Hull %d%%   Shields %d%%"), FMath::RoundToInt(Sel->HullFrac * 100), FMath::RoundToInt(Sel->ShieldFrac * 100)));
 			Lines.Add(FString::Printf(TEXT("Radar %.1f spans   Guns %.1f spans"), Sel->RadarKm / 10.f, Sel->GunKm / 10.f));
-			Lines.Add(TEXT("Right-click to set course.  Q / C / F speed"));
+			Lines.Add(TEXT("Right-click: quick course.  Orders below."));
 		}
 		else
 		{
@@ -309,6 +374,7 @@ void ASFTableHUD::DrawHUD()
 			Lines.Add(Sel->bLost ? FString(TEXT("Lost: last known position")) : FString::Printf(TEXT("Tracking, course %s"), *Pad3(Sel->Heading)));
 		}
 		for (int32 i = 0; i < Lines.Num(); ++i) DrawText(Lines[i], i == Lines.Num() - 1 && Sel->bOwn ? Dim : Ink, X + 12, Y + 46 + i * 26, GEngine->GetSmallFont());
+		if (Sel->bOwn && Sel->Kind == ESFObjKind::Ship) DrawMenu(X, Y + 200, PW);
 	}
 
 	// plot log

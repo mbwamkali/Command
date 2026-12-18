@@ -1,6 +1,8 @@
 // Mouse and keyboard on the table.
 //   Left click: select a ship or contact.   Left drag: pan.   Wheel: zoom at the cursor.
-//   Right click: selected ship sets course there.
+//   Right click: selected ship sets course there.   Esc: cancel an order waiting for its target.
+//   Order menu (right panel): pick Ship / Unit / Task group, a category, then an order; orders that need
+//   a target wait for a click on a contact, one of your ships or a point on the table.
 //   Space: pause / run.  1-6: pause, 1x, 10x, 60x, 300x, 600x.  Q / C / F: quiet, cruise, flank.
 //   R: all radar rings.  G: all gun rings.  N: names.  Home: fit everything.
 #pragma once
@@ -8,6 +10,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
 #include "SFTableMap.h"
+#include "SFTableTypes.h"
 #include "SFTableController.generated.h"
 
 class ASFBattleManager;
@@ -26,7 +29,11 @@ public:
 	FSFTableMap Map;
 	int32 SelectedId = -1;
 	bool bAllRadar = false, bAllGuns = false, bNames = true;
-	FString Toast; float ToastLeft = 0.f; // short message under the top bar (order refused...)
+	FString Toast; float ToastLeft = 0.f; // crews' answers and prompts under the top bar
+
+	ESFScope Scope = ESFScope::Ship;
+	FString OpenCategory;
+	bool bPending = false; FSFMenuItem PendingItem; FString PendingSpec; // order waiting for its target
 
 	ASFBattleManager* Battle() const;
 	void FitAll();
@@ -40,6 +47,8 @@ private:
 	void UpdateMap();
 	void ZoomAt(const FVector2D& Screen, double Factor);
 	int32 Pick(const FVector2D& Screen) const;
-	void Say(const FString& Text) { Toast = Text; ToastLeft = 4.f; }
+	void Say(const FString& Text) { Toast = Text.TrimEnd(); ToastLeft = 8.f; }
+	void Issue(const FSFMenuItem& Item, const FString& Spec, const FString& Target);
+	void ClickTable(const FVector2D& Mouse);
 	ASFTableHUD* TableHUD() const;
 };

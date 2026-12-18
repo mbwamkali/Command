@@ -13,6 +13,26 @@ enum class ESFContactLevel : uint8 { None, Blip, Contact, Identified };
 UENUM(BlueprintType)
 enum class ESFSpeed : uint8 { Stop, Quiet, Cruise, Flank };
 
+UENUM(BlueprintType)
+enum class ESFTargetKind : uint8 { None, Contact, OwnShip, Point, Member };
+
+// who an order goes to: the selected ship, its task unit, or its task group
+UENUM(BlueprintType)
+enum class ESFScope : uint8 { Ship, Unit, Group };
+
+// One entry of the order menu (see textsim/include/sf/menu.hpp): only orders this selection can be given now.
+USTRUCT(BlueprintType)
+struct SILENTFLEETSIM_API FSFMenuItem
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FString Category;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FString Label;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FString Verb;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FString Arg;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") ESFTargetKind Target = ESFTargetKind::None;
+};
+
 USTRUCT(BlueprintType)
 struct SILENTFLEETSIM_API FSFTableMarker
 {
@@ -23,6 +43,8 @@ struct SILENTFLEETSIM_API FSFTableMarker
 	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") ESFObjKind Kind = ESFObjKind::Ship;
 	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") ESFContactLevel Level = ESFContactLevel::Identified;
 	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") bool bLost = false;
+	// what orders call it: own callsign ("bb1") or contact designation ("K3")
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FString Desig;
 	// "BB", "CV", "CLAA"... or "?" until identified
 	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FString TypeCode;
 	// own ship "BB-1"; contact "K3" or "K3 · BB"

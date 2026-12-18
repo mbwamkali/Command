@@ -80,6 +80,29 @@ int32 ASFTableController::Pick(const FVector2D& Screen) const
 	return Best;
 }
 
+void ASFTableController::Issue(const FSFMenuItem& Item, const FString& Spec, const FString& Target)
+{
+	if (ASFBattleManager* B = Battle()) Say(B->IssueOrder(Spec, Item, Target));
+}
+
+void ASFTableController::ClickTable(const FVector2D& Mouse)
+{
+	ASFBattleManager* B = Battle(); if (!B) return;
+	if (!bPending) { const int32 Was = SelectedId; SelectedId = Pick(Mouse); if (SelectedId != Was) { OpenCategory.Reset(); } return; }
+	if (PendingItem.Target == ESFTargetKind::Point) { bPending = false; Issue(PendingItem, PendingSpec, B->PointToken(Map.ToWorld(Mouse))); return; }
+	const int32 Id = Pick(Mouse);
+	for (const FSFTableMarker& M : B->GetMarkers())
+	{
+		if (M.Id != Id || M.Kind != ESFObjKind::Ship) continue;
+		const bool bWantOwn = PendingItem.Target != ESFTargetKind::Contact;
+		if (M.bOwn != bWantOwn) { Say(bWantOwn ? TEXT("That's not one of ours. Click one of your ships.") : TEXT("That's one of ours. Click a contact.")); return; }
+		bPending = false;
+		Issue(PendingItem, PendingSpec, M.Desig);
+		return;
+	}
+	Say(PendingItem.Target == ESFTargetKind::Contact ? TEXT("No contact there. Click a contact, or Esc to cancel.") : TEXT("No ship there. Click one of your ships, or Esc to cancel."));
+}
+
 void ASFTableController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
@@ -135,11 +158,31 @@ void ASFTableController::PlayerTick(float DeltaTime)
 		bPressed = false;
 		if (!bDragging)
 		{
-			float Rate = -1.f;
-			if (ASFTableHUD* Hud = TableHUD(); Hud && Hud->HitButton(Mouse, Rate)) { if (Rate >= 0.f) SetRate(Rate); else FitAll(); }
-			else SelectedId = Pick(Mouse);
+			ASFTableHUD* Hud = TableHUD();
+			const ASFTableHUD::FButton* Btn = Hud ? Hud->HitButton(Mouse) : nullptr;
+			if (!Btn) ClickTable(Mouse);
+			else switch (Btn->Kind)
+			{
+			case ASFTableHUD::EButton::Rate: SetRate(Btn->Rate); break;
+			case ASFTableHUD::EButton::Fit: FitAll(); break;
+			case ASFTableHUD::EButton::Scope: Scope = ESFScope(uint8(Btn->Index)); OpenCategory.Reset(); bPending = false; break;
+			case ASFTableHUD::EButton::Category:
+				if (Hud->MenuCategories.IsValidIndex(Btn->Index)) OpenCategory = OpenCategory == Hud->MenuCategories[Btn->Index] ? FString() : Hud->MenuCategories[Btn->Index];
+				bPending = false;
+				break;
+			case ASFTableHUD::EButton::Item:
+				if (Hud->MenuItems.IsValidIndex(Btn->Index))
+				{
+					const FSFMenuItem Item = Hud->MenuItems[Btn->Index];
+					if (Item.Target == ESFTargetKind::None) { bPending = false; Issue(Item, Hud->MenuSpec, FString()); }
+					else { bPending = true; PendingItem = Item; PendingSpec = Hud->MenuSpec; }
+				}
+				break;
+			case ASFTableHUD::EButton::Cancel: bPending = false; break;
+			}
 		}
 	}
+	if (WasInputKeyJustPressed(EKeys::Escape)) bPending = false;
 
 	// right click: course for the selected own ship
 	if (WasInputKeyJustPressed(EKeys::RightMouseButton) && SelectedId >= 0)

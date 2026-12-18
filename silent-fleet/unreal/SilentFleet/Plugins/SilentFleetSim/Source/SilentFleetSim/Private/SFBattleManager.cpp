@@ -6,6 +6,8 @@
 
 #include "sf/battle.hpp"
 #include "sf/world.hpp"
+#include "console.hpp"
+#include "sf/menu.hpp"
 #include "table.hpp"
 
 namespace
@@ -82,7 +84,7 @@ TArray<FSFTableMarker> ASFBattleManager::GetMarkers() const
 	for (const sf::TableMarker& M : F.markers)
 	{
 		FSFTableMarker R;
-		R.Id = M.v.id; R.bOwn = M.v.own; R.Kind = ESFObjKind(uint8(M.v.kind));
+		R.Id = M.v.id; R.bOwn = M.v.own; R.Desig = ToF(M.v.desig); R.Kind = ESFObjKind(uint8(M.v.kind));
 		R.Level = ESFContactLevel(uint8(M.v.level)); R.bLost = M.v.lost;
 		R.TypeCode = ToF(M.typeCode); R.Label = ToF(M.label); R.SubLabel = ToF(M.subLabel);
 		R.ClassName = ToF(M.className); R.UnitLabel = ToF(M.unitLabel);
@@ -115,17 +117,72 @@ TArray<FSFLogLine> ASFBattleManager::GetLog(int32 MaxLines) const
 	return Out;
 }
 
+TArray<FSFMenuItem> ASFBattleManager::GetMenu(int32 ShipId, ESFScope Scope, FString& Title, FString& Spec) const
+{
+	TArray<FSFMenuItem> Out; Title.Reset(); Spec.Reset();
+	if (!Sim || !Sim->IsLoaded()) return Out;
+	const sf::World& W = *Sim->World();
+	const sf::Ship* S = W.ship(ShipId);
+	if (!S || !S->alive() || S->side != Sim->PlayerSide) return Out;
+	sf::Selection Sel;
+	const sf::Group* G = W.group(S->unit);
+	if (Scope != ESFScope::Ship && G && Scope == ESFScope::Group) G = W.group(G->parent);
+	if (Scope == ESFScope::Ship || !G)
+	{
+		Sel.ships.push_back(ShipId);
+		Spec = ToF(S->callsign);
+		Title = ToF(Sim->Table()->hullNumber(ShipId) + " " + S->name);
+	}
+	else
+	{
+		Sel.group = G->id;
+		Spec = ToF(G->name);
+		Title = ToF((G->level == sf::GroupLevel::Unit ? "TU " : "TG ") + G->number + " " + G->name + " (" + W.contents(G->id) + ")");
+	}
+	for (const sf::MenuItem& I : sf::menuFor(W, Sim->PlayerSide, Sel, Sim->GetConsole()->rank))
+	{
+		FSFMenuItem R;
+		R.Category = ToF(I.category); R.Label = ToF(I.label); R.Verb = ToF(I.verb); R.Arg = ToF(I.arg);
+		R.Target = ESFTargetKind(uint8(I.target));
+		Out.Add(MoveTemp(R));
+	}
+	return Out;
+}
+
+FString ASFBattleManager::IssueOrder(const FString& Spec, const FSFMenuItem& Item, const FString& TargetToken)
+{
+	FString Cmd = Item.Verb + TEXT(" ") + Spec;
+	if (!Item.Arg.IsEmpty()) Cmd += TEXT(" ") + Item.Arg;
+	if (!TargetToken.IsEmpty()) Cmd += TEXT(" ") + TargetToken;
+	return ExecCommand(Cmd);
+}
+
+FString ASFBattleManager::PointToken(FVector WorldLocation) const
+{
+	const FVector2D K = WorldToKm(WorldLocation);
+	return FString::Printf(TEXT("%.2f %.2f"), K.X / sf::SPAN_KM, K.Y / sf::SPAN_KM);
+}
+
+FString ASFBattleManager::ExecCommand(const FString& Command)
+{
+	if (!Sim || !Sim->IsLoaded()) return TEXT("No battle running.");
+	return Sim->Exec(Command);
+}
+
 FString ASFBattleManager::OrderMove(int32 ShipId, FVector WorldLocation)
 {
 	if (!Sim || !Sim->IsLoaded()) return TEXT("No battle running.");
-	const FVector2D K = WorldToKm(WorldLocation);
-	return ToF(Sim->World()->orderMove(ShipId, sf::Vec2(K.X, K.Y)));
+	const sf::Ship* S = Sim->World()->ship(ShipId); if (!S) return TEXT("No such ship.");
+	return ExecCommand(TEXT("move ") + ToF(S->callsign) + TEXT(" ") + PointToken(WorldLocation));
 }
 
 FString ASFBattleManager::OrderSpeed(int32 ShipId, ESFSpeed Speed)
 {
 	if (!Sim || !Sim->IsLoaded()) return TEXT("No battle running.");
-	return ToF(Sim->World()->orderSpeed(ShipId, sf::SpeedSet(uint8(Speed))));
+	const sf::Ship* S = Sim->World()->ship(ShipId); if (!S) return TEXT("No such ship.");
+	static const TCHAR* Names[] = {TEXT("stop"), TEXT("quiet"), TEXT("cruise"), TEXT("flank")};
+	if (Speed == ESFSpeed::Stop) return ExecCommand(TEXT("stop ") + ToF(S->callsign));
+	return ExecCommand(TEXT("speed ") + ToF(S->callsign) + TEXT(" ") + Names[uint8(Speed)]);
 }
 
 void ASFBattleManager::DrawDebugTable() const

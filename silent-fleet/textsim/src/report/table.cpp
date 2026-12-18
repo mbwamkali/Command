@@ -100,6 +100,12 @@ TableFrame TableView::frame(double foldKm) const {
     return f;
 }
 
+void TableView::addNote(double t, int prio, const std::string& text) {
+    if (text.empty()) return;
+    log_.push_front({t, prio, Ev::CrewReply, text});
+    while (log_.size() > maxLog) log_.pop_back();
+}
+
 int TableView::addEvents(const std::vector<Event>& events) {
     int top = -1;
     for (auto& e : events) {

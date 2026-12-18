@@ -4,13 +4,16 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
+#include "sf/ai.hpp"
 #include "sf/battle.hpp"
 #include "sf/scenario.hpp"
 #include "sf/world.hpp"
+#include "console.hpp"
 #include "table.hpp"
 
 #include <cstdlib>
 #include <sstream>
+#include <string>
 
 DEFINE_LOG_CATEGORY_STATIC(LogSilentFleet, Log, All);
 
@@ -39,7 +42,7 @@ FString FSFSimSession::DataDir()
 
 bool FSFSimSession::Load(const FString& Scenario, FString& Error)
 {
-	Battle.Reset(); TableView.Reset(); Sim.Reset(); Db.Reset();
+	Console.Reset(); TableView.Reset(); Sim.Reset(); Db.Reset();
 	const FString Dir = DataDir();
 	std::string Classes, Tuning, ScenarioText, Err;
 
@@ -56,26 +59,32 @@ bool FSFSimSession::Load(const FString& Scenario, FString& Error)
 	if (!sf::loadScenarioText(ScenarioText, std::string(TCHAR_TO_UTF8(*Scenario)) + ".scn", *Sim, Extras, Err)) { Error = ToF(Err); Sim.Reset(); return false; }
 	PlayerSide = Extras.playerSide;
 
-	Battle = MakeUnique<sf::Battle>(*Sim, PlayerSide);
+	Console = MakeUnique<sf::Console>(*Sim, PlayerSide);
+	Console->rank = sf::Rank(Extras.rank);
+	for (const auto& [Side, Level] : Extras.aiLevel)
+		if (Side >= 0 && Side < int(Console->battle.ais.size())) Console->battle.ais[size_t(Side)]->setLevel(Level);
 	TableView = MakeUnique<sf::TableView>(*Sim, PlayerSide);
-
-	// Scenario "start" lines are console commands. The table understands "follow <ship> <leader> [spans]";
-	// anything else is logged and skipped until the order menus arrive in Unreal.
-	for (const std::string& Cmd : Extras.startCommands)
-	{
-		std::istringstream In(Cmd); std::string Verb, A, B; double Spans = 0.5;
-		In >> Verb >> A >> B; In >> Spans;
-		sf::Ship* S = Sim->shipByCallsign(A); sf::Ship* L = Sim->shipByCallsign(B);
-		if (Verb == "follow" && S && L) Sim->orderFollow(S->id, L->id, Spans * sf::SPAN_KM);
-		else UE_LOG(LogSilentFleet, Warning, TEXT("Skipped scenario start command: %s"), *ToF(Cmd));
-	}
+	for (const std::string& Cmd : Extras.startCommands) Console->exec(Cmd); // scenario "start" lines, e.g. "follow aa1 bb1 0.3"
 	UE_LOG(LogSilentFleet, Log, TEXT("Loaded %s: %d ships"), *ToF(Sim->scenarioName), int32(Sim->ships.size()));
 	return true;
 }
 
+sf::Battle* FSFSimSession::GetBattle() const { return Console ? &Console->battle : nullptr; }
+
 int32 FSFSimSession::Step()
 {
-	if (!Battle) return -1;
-	const int32 Top = TableView->addEvents(Battle->tick());
-	return Top;
+	if (!Console) return -1;
+	return TableView->addEvents(Console->battle.tick());
+}
+
+FString FSFSimSession::Exec(const FString& Command)
+{
+	if (!Console) return FString();
+	const std::string Out = Console->exec(std::string(TCHAR_TO_UTF8(*Command)));
+	// one plot-log line per answer line, most important first
+	std::istringstream In(Out); std::string Line;
+	TArray<std::string> Lines;
+	while (std::getline(In, Line)) if (!Line.empty() && Line[0] != '>') Lines.Add(Line);
+	for (int32 i = Lines.Num() - 1; i >= 0; --i) TableView->addNote(Sim->time(), 2, Lines[i]);
+	return ToF(Out);
 }

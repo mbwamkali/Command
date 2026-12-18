@@ -19,6 +19,9 @@ bool FSFFirstContactHour::RunTest(const FString& Parameters)
 	FString Error;
 	if (!TestTrue(TEXT("First Contact loads: ") + Error, Session.Load(TEXT("first_contact"), Error))) return false;
 
+	const FString Answer = Session.Exec(TEXT("move bb1 3 0"));
+	TestFalse(TEXT("The battleship answers a move order"), Answer.IsEmpty());
+
 	int32 LogLines = 0;
 	for (int32 i = 0; i < 3600 && !Session.World()->result().over; ++i)
 		if (Session.Step() >= 0) ++LogLines;

@@ -28,7 +28,12 @@ and spawns the battle manager, an orthographic top-down camera, the controller a
 - Contacts show as a yellow `?` until identified, then a red silhouette `K3 · BB`; lost contacts fade.
 - Grid in spans with a scale bar; radar, gun, air radar and hearing rings for the selected ship.
 - Top bar: pause, 1x to 600x, fit all, battle clock. Selected-ship card and plot log.
-- Mouse: drag pans, wheel zooms at the cursor, click selects, right-click sets course.
+- Order menu (step 4): select one of your ships, pick Ship / Unit / Task group, open a category and pick an
+  order. The list comes from the sim (`menuFor`), so it only offers orders that selection can give right now.
+  Orders that need a target wait for a click on a contact, one of your ships or a point (Esc cancels).
+  Orders run through the text simulator's own command handling (`sf::Console`), so crews answer, adapt or refuse
+  exactly as in the text version; answers show under the top bar and in the plot log.
+- Mouse: drag pans, wheel zooms at the cursor, click selects, right-click is a quick course order.
   Keys: Space pause, 1-6 rates, Q/C/F quiet/cruise/flank, R/G all radar/gun rings, N names, Home fit.
 
 Run it windowed (uses the GPU):

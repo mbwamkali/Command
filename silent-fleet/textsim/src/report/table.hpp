@@ -16,7 +16,7 @@
 namespace sf {
 
 struct TableMarker {
-    ViewObject v;                   // identity, contact level, positions (interpolate prevPos -> pos)
+    ViewObject v;                   // v.desig: own callsign ("bb1") or contact designation ("K3"), what orders name                   // identity, contact level, positions (interpolate prevPos -> pos)
     std::string typeCode;           // "BB", "CV", "CLAA"... for ships; craft abbrev for squadrons; "?" until identified
     std::string label;              // own ship: hull designation "BB-1"; contact: "K3" or "K3 · BB"; squadron: callsign
     std::string subLabel;           // own ship: name; contact: class name, "unknown contact" or "last known"
@@ -51,6 +51,8 @@ public:
     // Adds this side's report lines for a step's events. Returns the highest priority added (-1 if none),
     // so the view can drop time compression on notable news.
     int addEvents(const std::vector<Event>& events);
+    // Adds a line of your own (a crew's answer to an order, for example) to the plot log.
+    void addNote(double t, int prio, const std::string& text);
     std::string hullNumber(int shipId) const; // "BB-1"
     const Reporter& reporter() const { return rep_; }
     size_t maxLog = 200;

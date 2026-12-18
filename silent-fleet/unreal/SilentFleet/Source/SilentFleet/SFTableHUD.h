@@ -5,9 +5,9 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "SFTableTypes.h"
 #include "SFTableHUD.generated.h"
 
-struct FSFTableMarker;
 
 UCLASS()
 class SILENTFLEET_API ASFTableHUD : public AHUD
@@ -16,12 +16,20 @@ class SILENTFLEET_API ASFTableHUD : public AHUD
 
 public:
 	virtual void DrawHUD() override;
-	// true if a top-bar button is under the point; Rate = the time rate it sets, or -1 for "Fit"
-	bool HitButton(const FVector2D& P, float& Rate) const;
+	enum class EButton : uint8 { Rate, Fit, Scope, Category, Item, Cancel };
+	struct FButton { FBox2D Box; EButton Kind = EButton::Rate; int32 Index = 0; float Rate = 0.f; };
+	// the button under the point, if any
+	const FButton* HitButton(const FVector2D& P) const;
+
+	// order menu shown this frame (the controller acts on clicks into it)
+	TArray<FSFMenuItem> MenuItems;
+	TArray<FString> MenuCategories;
+	FString MenuSpec, MenuTitle;
 
 private:
-	struct FButton { FBox2D Box; float Rate; };
 	TArray<FButton> Buttons;
+	void Button(float X, float Y, float W, float H, const FString& Text, bool bOn, EButton Kind, int32 Index, float Rate = 0.f, UFont* Font = nullptr, bool bLeft = false);
+	float DrawMenu(float X, float Y, float W);
 	TArray<FBox2D> Placed; // label boxes drawn this frame, to keep labels from landing on each other
 
 	void Line(double X0, double Y0, double X1, double Y1, const FLinearColor& Col, float Thick = 1.f);

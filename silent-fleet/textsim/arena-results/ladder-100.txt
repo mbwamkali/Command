@@ -1,0 +1,13 @@
+skill_hit 0.30 skill_guard 0.30 skill_crit 1.00. Win rate of the first-named grade (draws count half); 100 battles each, sides swapped half the time.
+                                                          veteran v green veteran v regular regular v regular
+Light craft (2 torpedo corvettes, gunboat)                     72% (d 1)       62% (d 3)       48% (d 5)
+Frigates (3 FF)                                                73% (d 0)       70% (d 0)       49% (d 0)
+Destroyers (3 DD, FF)                                          96% (d 0)       69% (d 0)       44% (d 0)
+Cruisers (2 CA, DD)                                            74% (d 0)       59% (d 0)       50% (d 0)
+Shades (killer, hunter)                                        62% (d21)       46% (d57)       48% (d58)
+Battle line (BB, AA, 2 DD)                                    100% (d 0)       72% (d 0)       62% (d 0)
+Light carriers (CVL, 2 DD): scouts, fighters, bombers          50% (d100)       50% (d100)       50% (d100)
+Carriers (CV, AA, 2 DD)                                        66% (d39)       62% (d42)       53% (d38)
+Carrier group vs battle group (CV side skilled)               100% (d 0)      100% (d 0)      100% (d 0)
+Battle group vs carrier group (BB side skilled)                 0% (d 0)        0% (d 0)        0% (d 0)
+Carrier group vs BB, 2 AA, 2 DD (CV side skilled)              96% (d 8)       74% (d51)       54% (d93)

@@ -410,6 +410,8 @@ class Master:
                 if "winner" not in r: break
                 if engagement is None and r.get("ships_d"):
                     engagement = {"defender": r["ships_d"], "attacker": r["ships_a"], "craft_d": r.get("craft_d"), "craft_a": r.get("craft_a")}
+                    ck = class_key(r["data"]); used = {x.split(":")[0] for x in (r["ships_d"] + " " + r["ships_a"]).split() if ":" in x}
+                    engagement["key"] = {a: ck[a] for a in sorted(used) if a in ck}
                 k = r["data"].split("/")[-1] + "  " + "/".join(r.get(c, "") for c in ("cmd_d", "cmd_a", "ew") if r.get(c))
                 w, n = res.get(k, (0, 0)); res[k] = (w + (r["winner"] == "attacker"), n + 1)
                 for c in self.show:
@@ -617,6 +619,23 @@ def cmd_run(a):
 
 
 # ---------- watching a run ----------
+def class_key(data_dir):
+    """abbrev -> class name, from classes.cfg (for the engagement key in the live status)."""
+    key, cur = {}, {}
+    try:
+        for raw in open(os.path.join(HERE, data_dir, "classes.cfg")):
+            line = raw.split("#", 1)[0].strip()
+            if line.startswith("["):
+                if cur.get("abbrev"): key[cur["abbrev"]] = cur.get("name", "")
+                cur = {}
+            elif "=" in line:
+                k, v = (x.strip() for x in line.split("=", 1)); cur[k] = v
+        if cur.get("abbrev"): key[cur["abbrev"]] = cur.get("name", "")
+    except OSError:
+        pass
+    return key
+
+
 def bar(done, total, width=40):
     f = done / total if total else 0
     return "[" + "#" * int(f * width) + "-" * (width - int(f * width)) + f"] {100 * f:5.1f}%"
@@ -636,6 +655,9 @@ def render_status(st, color=True):
         n = lambda f: sum(int(x.split(":")[1]) for x in f.split() if ":" in x)
         lines.append(f"engagement: defender {n(eg['defender'])} ships, {eg.get('craft_d')} craft:  {eg['defender']}")
         lines.append(f"            attacker {n(eg['attacker'])} ships, {eg.get('craft_a')} craft:  {eg['attacker']}")
+        if eg.get("key"):   # Jared 2026-12-19: a key for the type codes
+            items = [f"{a} {v}" for a, v in eg["key"].items()]
+            lines.append("key: " + ", ".join(items[:7])); lines += ["     " + ", ".join(items[i:i + 7]) for i in range(7, len(items), 7)]
     th = st.get("thermal") or {}
     if th.get("peak_c"): lines.append(f"thermal: peak {th['peak_c']:.0f} C here, {th.get('slots')} job slots" + (f", HALTED: {th['halted']}" if th.get("halted") else ""))
     lines.append("nodes:")

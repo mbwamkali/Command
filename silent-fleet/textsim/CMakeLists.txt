@@ -18,7 +18,7 @@ add_library(sfcore STATIC src/core/data.cpp src/core/world.cpp src/core/sim.cpp 
 target_include_directories(sfcore PUBLIC include)
 
 # Report feed wording, shared by any view (text, 2D, 3D)
-add_library(sfreport STATIC src/report/report.cpp src/report/table.cpp)
+add_library(sfreport STATIC src/report/report.cpp src/report/table.cpp src/report/lines.cpp src/report/json.cpp)
 target_link_libraries(sfreport PUBLIC sfcore)
 target_include_directories(sfreport PUBLIC src/report)
 

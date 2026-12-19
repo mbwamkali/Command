@@ -44,6 +44,8 @@ static void csvRow(const std::string& header, const std::string& row) {
     std::fprintf(f, "%s\n", row.c_str()); std::fclose(f);
 }
 static std::string envOr(const char* k, const char* d) { const char* v = std::getenv(k); return v ? v : d; }
+// a CSV field: commas inside a value ("veteran,cautious,Commodore Vey") become '/', so the row keeps its columns
+static std::string envCsv(const char* k, const char* d) { std::string v = envOr(k, d); for (char& c : v) if (c == ',' || c == '\n') c = '/'; return v; }
 struct Result { int winner; double lostA, lostB; };   // share of points lost
 
 static Result play(const ClassDB& db, const Matchup& m, uint64_t seed, double skillA, double skillB, int levelA, int levelB, bool swap) {
@@ -203,11 +205,13 @@ int main(int argc, char** argv) {
             w.start(); AIController ai0(0), ai1(1); ai0.setLevel(2); ai1.setLevel(2);
             if (!std::getenv("MIDWAY_NOOBJ")) for (auto& s : w.ships) if (s.cls->key == "outpost") { ai0.holdObjective = s.id; ai1.takeObjective = s.id; }
             ai1.plan = plan; ai0.homeGuard = std::getenv("MIDWAY_HOMEGUARD") != nullptr;
-            // commanders (history lessons): MIDWAY_CMD_D / MIDWAY_CMD_A = "<grade or skill>[,<temperament>]", e.g. veteran,cautious
-            auto setCmd = [&](AIController& ai, const char* env) { const char* v = std::getenv(env); if (!v) return; std::string s(v), g = s, t; size_t c = s.find(',');
-                if (c != std::string::npos) { g = s.substr(0, c); t = s.substr(c + 1); }
-                double gv; char* end; double x = std::strtod(g.c_str(), &end); ai.cmdSkill = *end == 0 ? x : db.tuning.gradeSkill(g, gv) ? gv : 0.5; ai.temper = AIController::temperFromName(t); };
-            setCmd(ai0, "MIDWAY_CMD_D"); setCmd(ai1, "MIDWAY_CMD_A"); w.sides[0].cmdSkill = ai0.cmdSkill; w.sides[1].cmdSkill = ai1.cmdSkill;
+            // commanders (history lessons): MIDWAY_CMD_D / MIDWAY_CMD_A = "<grade or skill>[,<temperament>[,<name>]]",
+            // e.g. veteran,cautious or veteran,cautious,Commodore Vey (the name is a label for reports and replays)
+            auto setCmd = [&](AIController& ai, const char* env, SideState& sd) { const char* v = std::getenv(env); if (!v) return; std::string s(v), g = s, t, nm; size_t c = s.find(',');
+                if (c != std::string::npos) { g = s.substr(0, c); t = s.substr(c + 1); size_t c2 = t.find(','); if (c2 != std::string::npos) { nm = t.substr(c2 + 1); t = t.substr(0, c2); } }
+                double gv; char* end; double x = std::strtod(g.c_str(), &end); ai.cmdSkill = *end == 0 ? x : db.tuning.gradeSkill(g, gv) ? gv : 0.5; ai.temper = AIController::temperFromName(t);
+                sd.cmdTemper = t; sd.cmdName = nm; };
+            setCmd(ai0, "MIDWAY_CMD_D", w.sides[0]); setCmd(ai1, "MIDWAY_CMD_A", w.sides[1]); w.sides[0].cmdSkill = ai0.cmdSkill; w.sides[1].cmdSkill = ai1.cmdSkill;
             if (plan == 3 || plan == 6) for (auto& s : w.ships) if (s.side == 1 && (s.cls->key == "light_carrier" || (s.pos.x > 440 && s.pos.x < 495 && s.pos.y < 0))) ai1.decoy.insert(s.id);
             double found[2] = {-1, -1};   // when each side first had an enemy carrier on its plot
             bool tr = std::getenv("ARENA_TRACE") && i == firstSeed;
@@ -277,8 +281,8 @@ int main(int argc, char** argv) {
                 for (auto& q : w.squads) { (q.side == 0 ? airD : airA) += q.launched; (q.side == 0 ? airLD : airLA) += q.launched - q.count; }
                 auto lstS = [](const std::map<std::string, int>& m) { std::string r; for (auto& [k, v] : m) { if (!r.empty()) r += ";"; r += k + ":" + std::to_string(v); } return r; };
                 char b[1024]; std::snprintf(b, sizeof b, "%s,%d,%d,%.0f,%s,%s,%s,%s,%s,%s,%s,%s,%.2f,%.1f,%.1f,%c,%c,%c,%c,%c,%.1f,%.0f,%d,%d,%d,%.2f,%.2f,%d,%d,%d,%d,%s,%s",
-                    mode.c_str(), i, plan, hours / 24, envOr("MIDWAY_CMD_D", "").c_str(), envOr("MIDWAY_CMD_A", "").c_str(), envOr("MIDWAY_CREW_D", "").c_str(), envOr("MIDWAY_CREW_A", "").c_str(),
-                    envOr("MIDWAY_EW", "0").c_str(), envOr("MIDWAY_CONVOY", "none").c_str(), win == 1 ? "attacker" : win == 0 ? "defender" : "draw", endWhy, w.time() / 3600,
+                    mode.c_str(), i, plan, hours / 24, envCsv("MIDWAY_CMD_D", "").c_str(), envCsv("MIDWAY_CMD_A", "").c_str(), envCsv("MIDWAY_CREW_D", "").c_str(), envCsv("MIDWAY_CREW_A", "").c_str(),
+                    envCsv("MIDWAY_EW", "0").c_str(), envCsv("MIDWAY_CONVOY", "none").c_str(), win == 1 ? "attacker" : win == 0 ? "defender" : "draw", endWhy, w.time() / 3600,
                     100 * (1 - w.sidePoints(0, true) / std::max(1.0, double(w.sides[0].startPoints))), 100 * (1 - w.sidePoints(1, true) / std::max(1.0, double(w.sides[1].startPoints))),
                     cs(Comp::Guns), cs(Comp::Bays), cs(Comp::ShieldGen), cs(Comp::Stores), cs(Comp::Yard), stn ? 100 * stn->hull / stn->cls->hull : 0, gar, sent, arrived, sunkC,
                     found[0] / 3600, found[1] / 3600, airD, airLD, airA, airLA, lstS(sd).c_str(), lstS(sa).c_str());

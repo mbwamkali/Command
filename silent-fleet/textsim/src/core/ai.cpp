@@ -7,7 +7,8 @@
 namespace sf {
 
 namespace {
-std::string lowerStr(std::string t) { for (char& ch : t) ch = char(std::tolower((unsigned char)ch)); return t; }
+std::string lowerStr(std::string t) { if (t.size() > 1 && std::isupper((unsigned char)t[1])) return t; if (!t.empty()) t[0] = char(std::tolower((unsigned char)t[0])); return t; }   // "Heavy cruiser" -> "heavy cruiser", "AA cruiser" kept
+std::string aName(const std::string& n) { std::string l = lowerStr(n); return (std::string("aeiou").find(l.empty() ? 'x' : l[0]) != std::string::npos ? "an " : "a ") + l; }
 bool isCapital(const Ship& s) { return s.cls->carrier || s.cls->tier <= Tier::Capital; }
 bool isAAEscort(const Ship& s) { return s.cls->aa_rating >= 1.5 && !isCapital(s) && s.cls->bays == 0; }
 int targetValue(const ShipClass* c) {
@@ -325,10 +326,10 @@ void AIController::hunches(World& w) {
         const bool wrongReport = c.cls != t->cls;
         if (x > 0 && wrongReport && hunchRoll(w, true)) {
             ++hunchesRight;
-            if (hunchRng_.chance(0.5)) { guessCls_[id] = t->cls; hunchLog.push_back({now, "That's no " + c.cls->name + ". Look at how it moves: it's a " + t->cls->name + "."}); w.staffNote(side_, "@hunch_read|target=" + c.desig + "|class=" + lowerStr(c.cls->name) + "|real=" + lowerStr(t->cls->name) + "|#" + c.desig + " doesn't move like a " + lowerStr(c.cls->name) + ", sir. I'd say it's a " + lowerStr(t->cls->name) + "."); }
-            else { doubted_[id] = now + 1800; hunchLog.push_back({now, "That " + c.cls->name + " report doesn't add up. Confirm it before we commit."}); w.staffNote(side_, "@hunch_doubt|target=" + c.desig + "|class=" + lowerStr(c.cls->name) + "|#The report on " + c.desig + " doesn't add up, sir. A " + lowerStr(c.cls->name) + "? Recommend we confirm before we commit."); }
+            if (hunchRng_.chance(0.5)) { guessCls_[id] = t->cls; hunchLog.push_back({now, "That's no " + c.cls->name + ". Look at how it moves: it's a " + t->cls->name + "."}); w.staffNote(side_, "@hunch_read|target=" + c.desig + "|class=" + lowerStr(c.cls->name) + "|a_class=" + aName(c.cls->name) + "|real=" + lowerStr(t->cls->name) + "|a_real=" + aName(t->cls->name) + "|#" + c.desig + " doesn't move like " + aName(c.cls->name) + ", sir. I'd say it's " + aName(t->cls->name) + "."); }
+            else { doubted_[id] = now + 1800; hunchLog.push_back({now, "That " + c.cls->name + " report doesn't add up. Confirm it before we commit."}); w.staffNote(side_, "@hunch_doubt|target=" + c.desig + "|class=" + lowerStr(c.cls->name) + "|a_class=" + aName(c.cls->name) + "|#The report on " + c.desig + " doesn't add up, sir. Reported as " + lowerStr(c.cls->name) + "? Recommend we confirm before we commit."); }
         } else if (x < 0 && !wrongReport && hunchRoll(w, false)) {
-            ++hunchesWrong; doubted_[id] = now + 1800; hunchLog.push_back({now, "I don't trust that " + c.cls->name + " report. Confirm it first."}); w.staffNote(side_, "@hunch_doubt|target=" + c.desig + "|class=" + lowerStr(c.cls->name) + "|#The report on " + c.desig + " doesn't add up, sir. A " + lowerStr(c.cls->name) + "? Recommend we confirm before we commit.");
+            ++hunchesWrong; doubted_[id] = now + 1800; hunchLog.push_back({now, "I don't trust that " + c.cls->name + " report. Confirm it first."}); w.staffNote(side_, "@hunch_doubt|target=" + c.desig + "|class=" + lowerStr(c.cls->name) + "|a_class=" + aName(c.cls->name) + "|#The report on " + c.desig + " doesn't add up, sir. Reported as " + lowerStr(c.cls->name) + "? Recommend we confirm before we commit.");
         }
     }
     // "It's been too quiet." Once per quiet spell; a new sighting ends it.

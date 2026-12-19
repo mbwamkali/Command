@@ -64,11 +64,14 @@ void World::doSensors() {
         // enemy jammers switched on (usually none or a few)
         std::vector<const Ship*> jammers;
         for (auto& j : ships) if (j.alive() && j.side != S && j.jamming && !j.cloaked && (j.cls->jam_km > 0 || j.cls->jam_cover_km > 0)) jammers.push_back(&j);
+        const double jamResist = db_.tuning.cmd_jam_resist * cmdX(S);
         auto jam = [&](const Ship& o, const Ship* tgt) {
             if (jammers.empty()) return 1.0;
             double f = 1; int n = 0;
             for (auto* j : jammers) if (dist(j->pos, o.pos) <= j->cls->jam_km || (tgt && dist(j->pos, tgt->pos) <= j->cls->jam_cover_km)) { f = std::min(f, j->cls->jam_factor); n++; }
-            return n >= 2 ? f * 0.85 : f;
+            f = n >= 2 ? f * 0.85 : f;
+            if (jamResist != 0 && f < 1) f = std::clamp(1 - (1 - f) * (1 - jamResist), 0.02, 1.0);   // steady under jamming (cmd_jam_resist)
+            return f;
         };
         // this side's own sensors, worked out once per step (they don't depend on what is being looked at)
         struct Own { const Ship* o; double sensSurf, sensAir, skSens, jamAir; };

@@ -113,6 +113,15 @@ struct Tuning {
     double cmd_deck = 0;          // faster deck: bay cycle, bay shield and launch times * (1 - cmd_deck * x)
     double strike_leash_km = 0;   // > 0: an experienced commander's bombers only go at contacts this close (a known carrier excepted)
     double strike_keep_frac = 0;  // experienced: this share of bombers stays aboard when a strike goes out
+    // Commander hunches (Jared 2026-12-19): pattern-recognition a commander has from experience. A hidden roll per
+    // hunch: chance hunch_skill * x for a commander above regular (x as for cmd_lift); a commander below regular
+    // sometimes gets a wrong hunch instead (chance hunch_wrong * -x). Regular commanders get none. 0 = off.
+    double hunch_skill = 0;        // master switch and strength of the roll
+    double hunch_wrong = 0.2;      // below regular: chance per -x of a wrong hunch
+    double hunch_distract = 1;     // "too small, probably a distraction": hold the deck home while the visible enemy is small
+    double hunch_small_frac = 0.5; //   small = visible enemy points below this share of the expected enemy (our own starting points)
+    double hunch_quiet = 1;        // "it's been too quiet": raise alert, double the fighter cover, scout the likely approach
+    double hunch_quiet_s = 5400;   //   quiet = no enemy ship seen for this long
     double reserve_fighters = 16; // experienced: fighters kept home when a strike goes out
     double hunt_km = 400;
     double hunt_ship_km = 80;     // experienced attacker: its destroyers go after enemy pickets this close

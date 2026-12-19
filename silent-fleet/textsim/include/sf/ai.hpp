@@ -112,6 +112,19 @@ private:
     bool haveRaidGuess_ = false; Vec2 raidGuess_; std::set<int> raidSeen_;
     std::map<int, int> initialBombers_;
     int bestTarget(World& w, const Ship& s, double maxKm, bool preferCarriers);
+    // Commander hunches (hunch_*): rolled on their own dice so the battle's dice are untouched; the AI acts on the
+    // result as its own judgement. hunchLog keeps what was felt, for reports and the officers' voices.
+    void hunches(World& w);
+    bool hunchRoll(World& w, bool right);
+    Rng hunchRng_{1}; bool hunchSeeded_ = false;
+    std::set<int> hunchSeen_;               // enemy ship contacts already weighed
+    bool distraction_ = false; double distractionUntil_ = -1;
+    bool alert_ = false; bool quietRolled_ = false; double lastEnemyT_ = 0;
+    double lastHunchScoutT_ = -1e9; int fleetPts_ = -1;   // our own fleet at the start (stations not counted): the size of force we expect
+public:
+    std::vector<std::pair<double, std::string>> hunchLog;   // (time, the commander's hunch in words)
+    int hunchesRight = 0, hunchesWrong = 0;
+private:
     void attackIfNew(World& w, Ship& s, int target);
 };
 

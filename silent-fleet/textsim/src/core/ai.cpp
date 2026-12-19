@@ -285,6 +285,45 @@ bool AIController::nurseDamaged(World& w, Ship& s) {
     return true;
 }
 
+// ---------------------------------------------------------------- commander hunches (Jared 2026-12-19)
+// A hidden roll on the commander's own dice: right hunches for a commander above regular, wrong ones below.
+bool AIController::hunchRoll(World& w, bool right) {
+    if (!hunchSeeded_) { hunchRng_ = Rng(w.seed * 1000003ull + 7919ull * uint64_t(side_ + 1)); hunchSeeded_ = true; }
+    double x = w.cmdX(side_), p = right ? w.db().tuning.hunch_skill * x : w.db().tuning.hunch_wrong * -x;
+    return p > 0 && hunchRng_.chance(std::min(1.0, p));
+}
+
+void AIController::hunches(World& w) {
+    const auto& T = w.db().tuning; double now = w.time();
+    const double x = w.cmdX(side_);
+    if (x == 0) return;   // a regular commander goes by the book
+    if (fleetPts_ < 0) { fleetPts_ = 0; for (auto& o : w.ships) if (o.alive() && o.side == side_ && !o.cls->station) fleetPts_ += o.cls->cost; }
+    int seenPts = 0; bool fresh = false;
+    for (auto& [id, c] : plot_) if (c.kind == ObjKind::Ship && !c.gone && now - c.lastSeen < 1800) if (const Ship* t = w.ship(id)) {
+        seenPts += t->cls->cost; lastEnemyT_ = std::max(lastEnemyT_, c.lastSeen);
+        if (!hunchSeen_.count(id)) { hunchSeen_.insert(id); fresh = true; }
+    }
+    // "Too small: this is probably a distraction." Weighed again each time a new enemy ship is reported.
+    if (T.hunch_distract > 0 && holdObjective >= 0 && fresh) {
+        const bool small = seenPts < T.hunch_small_frac * std::max(1, fleetPts_);
+        bool felt = false;
+        if (small && x > 0 && hunchRoll(w, true)) { felt = true; ++hunchesRight; hunchLog.push_back({now, "Too small a force for a real attack. This is a distraction: hold the deck home."}); }
+        else if (!small && x < 0 && hunchRoll(w, false)) { felt = true; ++hunchesWrong; hunchLog.push_back({now, "That's only a feint. Hold the deck home."}); }
+        else if (x < 0 && small && distraction_) { distraction_ = false; }   // a green commander drops a wary mood at the next report
+        if (felt) { distraction_ = true; distractionUntil_ = now + 3600; }
+        else if (x > 0 && !small) distraction_ = false;   // the real force is in sight: strike
+    }
+    if (distraction_ && now > distractionUntil_) distraction_ = false;
+    // "It's been too quiet." Once per quiet spell; a new sighting ends it.
+    if (T.hunch_quiet > 0 && x > 0) {
+        if (now - lastEnemyT_ < T.hunch_quiet_s) { alert_ = false; quietRolled_ = false; }
+        else if (!quietRolled_ && now > T.hunch_quiet_s) {
+            quietRolled_ = true;
+            if (hunchRoll(w, true)) { alert_ = true; ++hunchesRight; hunchLog.push_back({now, "It's been too quiet. They're coming: more fighters up, scouts down the approach."}); }
+        }
+    }
+}
+
 void AIController::trackRaids(World& w) {
     for (auto& [id, c] : plot_) {
         if (c.kind != ObjKind::Air || c.gone || raidSeen_.count(id)) continue;
@@ -407,6 +446,7 @@ void AIController::update(World& w) {
     for (auto& [id, c] : plot_) if (c.kind == ObjKind::Ship && !c.gone) if (auto t = w.ship(id)) seenEnemy += t->cls->cost;
     if (fleetTurn && has(HuntRaids)) trackRaids(w);
     if (fleetTurn && experienced(w)) { if (!picketsSet_) postPickets(w); vectorFighters(w); }
+    if (fleetTurn && w.db().tuning.hunch_skill > 0) hunches(w);
     if (fleetTurn && !sd.retreating && sd.startPoints > 0 && mine < sd.startPoints * (temper == Aggressive ? 0.25 : temper == Cautious ? 0.5 : 0.35) && seenEnemy > mine) {
         sd.retreating = true;
     }
@@ -476,10 +516,20 @@ void AIController::runCarrier(World& w, Ship& s) {
         if (aboard("multirole") > 8) { w.orderLaunch(s.id, "multirole", 8, Mission::CAP, -1, {}, s.id); n++; }
         if (n) return;
     }
+    if (alert_ && !queued && capUp > 0 && capUp < 16 && aboard("multirole") > 16) { w.orderLaunch(s.id, "multirole", 8, Mission::CAP, -1, {}, s.id); return; }   // hunch "too quiet": more cover up
+    if (alert_ && !queued && scoutUp == 0 && aboard("scout") > 0 && now - lastHunchScoutT_ > 1800) {
+        lastHunchScoutT_ = now;   // ... and look down the likely approach
+        Vec2 p = s.pos + headingVec(bearingDeg({0, 0}, sd.searchDir)) * 300;
+        w.orderLaunch(s.id, "scout", std::min(2, aboard("scout")), Mission::Scout, -1, p, -1); return;
+    }
     // 2. strike the best known target within reach
     double reach = 350;
     int tgt = bestTarget(w, s, reach, true);
     const bool expert = experienced(w);
+    // hunch "too small, probably a distraction": the deck stays home for anything outside the hold radius
+    if (distraction_ && holdObjective >= 0 && tgt >= 0) if (const Contact* hc = w.contact(side_, tgt)) if (outsideHold(w, hc->estPos)) {
+        const Ship* ht = w.ship(tgt); if (!(ht && ht->cls->bays >= 4 && ht->cls->flank_kmh > 0)) tgt = -1;   // a fleet carrier is never the distraction
+    }
     // strike leash (Jared 2026-12-19): an experienced commander's bombers only go at contacts close to home, unless it is a known carrier
     if (expert && tgt >= 0 && w.db().tuning.strike_leash_km > 0) {
         const Contact* lc = w.contact(side_, tgt); const Ship* lt = w.ship(tgt);

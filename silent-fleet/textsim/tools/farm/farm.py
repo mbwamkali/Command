@@ -29,7 +29,7 @@ at or above hard on one slot for 60 s, it reports an error and takes no more job
 match the master's output byte for byte, which catches machines that do the math differently (ARM, other compilers or
 math libraries). A worker that drops out has its jobs put back in the queue. Every result row is tagged with the node that ran it.
 """
-import argparse, glob, hashlib, itertools, json, os, queue, socket, subprocess, sys, tempfile, threading, time
+import argparse, glob, hashlib, itertools, json, os, queue, shutil, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))  # silent-fleet/textsim
 
@@ -252,8 +252,10 @@ class Thermal:
             self.running -= 1; self.cond.notify_all()
 
 
-def run_job(job, cpus):
+def run_job(job, cpus, replay=None):
     env = dict(os.environ); env.update(job["env"]); env[job["seed_env"]] = str(job["seed"])
+    if replay:
+        env["ARENA_REPLAY"] = replay   # this battle is also recorded, for the live view in 'farm.py watch'
     fd, path = tempfile.mkstemp(suffix=".csv"); os.close(fd); os.unlink(path)
     env["SF_CSV"] = path
     cmd = ["nice", "-n", "10"]
@@ -583,6 +585,9 @@ def cmd_run(a):
                         hf.write(time.strftime("%Y-%m-%d %H:%M:%S") + f",{k}," + ",".join(str(v.get(c, "")) for c in cols) + "\n")
         threading.Thread(target=reporter, daemon=True).start()
 
+    live_dir = os.path.join(os.path.dirname(status_path), "replays"); os.makedirs(live_dir, exist_ok=True)
+    live_lock, live_t = threading.Lock(), [0.0]
+
     def local():
         while True:
             if not therm.acquire():
@@ -593,8 +598,17 @@ def cmd_run(a):
                 if m.finished.is_set() or not a.listen:
                     return
                 time.sleep(2); continue
+            live = None
+            with live_lock:   # every 30 s or so one local battle is also recorded, so 'watch' always has a recent fight to show
+                if time.time() - live_t[0] > 30:
+                    live_t[0] = time.time(); live = os.path.join(live_dir, f"live-{threading.get_ident()}.json")
             try:
-                m.record(job, run_job(job, cpus), node)
+                m.record(job, run_job(job, cpus, live), node)
+                if live and os.path.exists(live):
+                    with open(live) as lf: ld = json.load(lf)
+                    ld["label"] = " ".join(f"{k.replace('MIDWAY_', '').lower()}={v}" for k, v in sorted(job["env"].items()) if k != "DATA") + f"  data={os.path.basename(job['data'])}  seed {job['seed']}"
+                    with open(live + ".tmp", "w") as lf: json.dump(ld, lf)
+                    os.replace(live + ".tmp", os.path.join(live_dir, "live.json")); os.unlink(live)
             except Exception as e:
                 m.fail(job, str(e), node)
             finally:
@@ -674,21 +688,59 @@ def render_status(st, color=True):
 
 
 def cmd_watch(a):
+    """Live progress, plus a recent battle from the run playing as ASCII art underneath (Jared 2026-12-19:
+    something that shows the work getting done)."""
     path = a.status or os.path.join(HERE, "arena-results", "farm-status.json")
-    last = None
-    while True:
-        try:
-            st = json.load(open(path))
-        except (OSError, ValueError):
-            print(f"\rwaiting for {path} ...", end="", flush=True); time.sleep(2); continue
-        if st["updated"] != last:
-            last = st["updated"]
-            if a.once:
-                print(render_status(st)); return
-            print("\033[2J\033[H" + render_status(st), flush=True)   # redraw in place
-        if st["finished"] and not a.follow:
-            return
-        time.sleep(a.every)
+    live = os.path.join(os.path.dirname(path), "replays", "live.json")
+    sys.path.insert(0, os.path.join(HERE, "tools", "replay"))
+    try:
+        from ascii_replay import Battle
+    except ImportError:
+        Battle = None
+    st, st_t, bat, bat_m, fi, label = None, 0, None, 0, 0, ""
+    if not a.once: sys.stdout.write("\033[?25l")
+    try:
+        while True:
+            now = time.time()
+            if now - st_t >= a.every or st is None:
+                st_t = now
+                try:
+                    st = json.load(open(path))
+                except (OSError, ValueError):
+                    print(f"\rwaiting for {path} ...", end="", flush=True); time.sleep(2); continue
+                if a.once:
+                    print(render_status(st)); return
+            if Battle and a.battle and os.path.exists(live) and (bat is None or fi >= len(bat.frames) - 1 + 15):
+                try:   # a finished replay (held a moment on its last frame) moves on to the newest battle
+                    mt = os.path.getmtime(live)
+                    if mt != bat_m or bat is None:
+                        d = json.load(open(live)); bat, bat_m, fi, label = Battle(d), mt, 0, d.get("label", "")
+                    else:
+                        fi = 0
+                except (OSError, ValueError):
+                    pass
+            W, H = shutil.get_terminal_size((110, 40))
+            top = render_status(st).split("\n")
+            if bat:
+                keep, inn = [top[0]], False   # compact: title, progress bar, thermal, machines
+                for l in top[1:]:
+                    if "sieges" in l or l.startswith("thermal"): keep.append(l)
+                    elif l == "nodes:": inn = True; keep.append(l)
+                    elif inn and l.startswith("  "): keep.append(l[:W])
+                    else: inn = False
+                mh = max(8, H - len(keep) - 13)
+                body = keep + ["", f"\033[2mnow showing a battle from this run: {label}\033[0m"] + bat.lines(min(fi, len(bat.frames) - 1), W, mh, nlog=4)
+                fi += 1
+            else:
+                body = top
+            sys.stdout.write("\033[H\033[2J" + "\n".join(body) + "\n"); sys.stdout.flush()
+            if st["finished"] and not a.follow and (not bat or fi >= len(bat.frames)):
+                return
+            time.sleep(0.15 if bat else a.every)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if not a.once: sys.stdout.write("\033[?25h\n"); sys.stdout.flush()
 
 
 def start_status_page(m, port):
@@ -831,7 +883,7 @@ def main():
     r.add_argument("--status-port", type=int, default=7071, help="status page port on the home network (0 = off; default 7071)")
     wa = sub.add_parser("watch", help="watch a running sweep: progress bar, nodes, temperatures, results so far")
     wa.add_argument("--status", help="status file (default arena-results/farm-status.json)"); wa.add_argument("--every", type=float, default=2)
-    wa.add_argument("--once", action="store_true", help="print once and exit"); wa.add_argument("--follow", action="store_true", help="keep watching after the run finishes (for the next one)")
+    wa.add_argument("--once", action="store_true", help="print once and exit"); wa.add_argument("--no-battle", dest="battle", action="store_false", help="progress only, no live battle"); wa.add_argument("--follow", action="store_true", help="keep watching after the run finishes (for the next one)")
     c = sub.add_parser("check", help="is this node fit to take jobs? (idle, no llama-server, cool, right commit)")
     c.add_argument("--temp-max", type=float, default=0); c.add_argument("--max-load", type=float, default=1.5); c.add_argument("--commit", default="")
     w = sub.add_parser("worker", help="join a master and run its jobs"); w.add_argument("master")

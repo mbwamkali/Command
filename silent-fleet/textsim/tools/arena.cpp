@@ -213,6 +213,9 @@ int main(int argc, char** argv) {
                 sd.cmdTemper = t; sd.cmdName = nm; };
             setCmd(ai0, "MIDWAY_CMD_D", w.sides[0]); setCmd(ai1, "MIDWAY_CMD_A", w.sides[1]); w.sides[0].cmdSkill = ai0.cmdSkill; w.sides[1].cmdSkill = ai1.cmdSkill;
             if (plan == 3 || plan == 6) for (auto& s : w.ships) if (s.side == 1 && (s.cls->key == "light_carrier" || (s.pos.x > 440 && s.pos.x < 495 && s.pos.y < 0))) ai1.decoy.insert(s.id);
+            std::string fleet[2]; int craft0[2] = {0, 0};   // the engagement at the start (Jared 2026-12-19: show it in the farm status)
+            { std::map<std::string, int> by[2]; for (auto& s : w.ships) if (s.side == 0 || s.side == 1) { by[s.side][s.cls->abbrev]++; for (auto& [k, n] : s.hangar) craft0[s.side] += n; }
+              for (int sd = 0; sd < 2; ++sd) for (auto& [k, n] : by[sd]) fleet[sd] += (fleet[sd].empty() ? "" : " ") + k + ":" + std::to_string(n); }
             double found[2] = {-1, -1};   // when each side first had an enemy carrier on its plot
             bool tr = std::getenv("ARENA_TRACE") && i == firstSeed;
             const char* endWhy = "time"; double outSince = -1;
@@ -286,7 +289,7 @@ int main(int argc, char** argv) {
                     100 * (1 - w.sidePoints(0, true) / std::max(1.0, double(w.sides[0].startPoints))), 100 * (1 - w.sidePoints(1, true) / std::max(1.0, double(w.sides[1].startPoints))),
                     cs(Comp::Guns), cs(Comp::Bays), cs(Comp::ShieldGen), cs(Comp::Stores), cs(Comp::Yard), stn ? 100 * stn->hull / stn->cls->hull : 0, gar, sent, arrived, sunkC,
                     found[0] / 3600, found[1] / 3600, airD, airLD, airA, airLA, lstS(sd).c_str(), lstS(sa).c_str());
-                csvRow("mode,seed,plan,days,cmd_d,cmd_a,crew_d,crew_a,ew,convoy,winner,end,hours,def_lost_pct,att_lost_pct,guns,bays,shieldgen,silos,yard,outpost_hull_pct,garrison,convoys_sent,convoys_in,convoys_sunk,found_by_d_h,found_by_a_h,air_sorties_d,air_lost_d,air_sorties_a,air_lost_a,sunk_d,sunk_a,hunch_ok_d,hunch_bad_d,hunch_ok_a,hunch_bad_a,rep_wrong_d,rep_fixed_d,rep_wrong_a,rep_fixed_a", std::string(b) + "," + std::to_string(ai0.hunchesRight) + "," + std::to_string(ai0.hunchesWrong) + "," + std::to_string(ai1.hunchesRight) + "," + std::to_string(ai1.hunchesWrong) + "," + std::to_string(w.sides[0].reportsWrong) + "," + std::to_string(w.sides[0].reportsFixed) + "," + std::to_string(w.sides[1].reportsWrong) + "," + std::to_string(w.sides[1].reportsFixed));
+                csvRow("mode,seed,plan,days,cmd_d,cmd_a,crew_d,crew_a,ew,convoy,winner,end,hours,def_lost_pct,att_lost_pct,guns,bays,shieldgen,silos,yard,outpost_hull_pct,garrison,convoys_sent,convoys_in,convoys_sunk,found_by_d_h,found_by_a_h,air_sorties_d,air_lost_d,air_sorties_a,air_lost_a,sunk_d,sunk_a,hunch_ok_d,hunch_bad_d,hunch_ok_a,hunch_bad_a,rep_wrong_d,rep_fixed_d,rep_wrong_a,rep_fixed_a,ships_d,ships_a,craft_d,craft_a", std::string(b) + "," + std::to_string(ai0.hunchesRight) + "," + std::to_string(ai0.hunchesWrong) + "," + std::to_string(ai1.hunchesRight) + "," + std::to_string(ai1.hunchesWrong) + "," + std::to_string(w.sides[0].reportsWrong) + "," + std::to_string(w.sides[0].reportsFixed) + "," + std::to_string(w.sides[1].reportsWrong) + "," + std::to_string(w.sides[1].reportsFixed) + "," + fleet[0] + "," + fleet[1] + "," + std::to_string(craft0[0]) + "," + std::to_string(craft0[1]));
             }
         }
         auto lst = [](const std::map<std::string, int>& m, int n) { std::string r; for (auto& [k, v] : m) { char b[64]; std::snprintf(b, sizeof b, "%s %.1f  ", k.c_str(), double(v) / n); r += b; } return r.empty() ? std::string("none") : r; };

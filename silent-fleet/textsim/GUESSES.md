@@ -262,3 +262,10 @@ All numbers below live in `data/tuning.cfg` (or `data/classes.cfg` where noted) 
   still hot on one slot for 60 s = THERMAL ERROR, no more jobs. Health line (CPU/GPU temp, VRAM, load, free RAM,
   clock, slots) every 60 s, on by default (`--no-health`). Arena writes one CSV row per run when SF_CSV is set.
   Same seeds give identical rows on master and worker (tested).
+  Farm upgrades (2026-12-19): master starts workers over SSH from a nodes file (`--nodes sweeps/nodes.example.cfg
+  --advertise <LAN ip>`): each node's dedicated clone moves to the master's commit, builds, passes `farm.py check`
+  (load, no llama-server/ollama, not already warm, right commit) or is skipped with the reason; nodes stop with the
+  master. Every joining worker plays a golden seed (siege 1 1 6, seed 0) that must match the master byte for byte.
+  Result rows carry a job key and are flushed per job; `--append` resumes a sweep. Two thermal limits: `--temp-soft`
+  (default hard - 4) sheds 1 slot / 10 s, `--temp-max` sheds 2; still >= hard on 1 slot for 60 s = THERMAL ERROR.
+  Workers send health on a timer; health also logged to <out>.health.csv. Early time estimate after 8 jobs.

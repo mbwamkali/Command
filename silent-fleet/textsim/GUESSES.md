@@ -255,3 +255,10 @@ All numbers below live in `data/tuning.cfg` (or `data/classes.cfg` where noted) 
   destroyers and battle lines, 73% cruisers, 63-68% light craft, Shades and carriers. Light-carrier mirrors are all
   draws (the CVL carries no bombers), carrier mirrors are ~1/3 draws, and carrier group vs battle group is 100% for the
   carrier side whatever the grades (was ~77% on 2026-12-17): flagged for Jared.
+- **Test farm (Jared 2026-12-19).** `tools/farm/farm.py` (Python stdlib) runs sweep files (`sweeps/*.sweep`: set/vary
+  lines x seeds) standalone or as master over workers on the home network (`run --listen`, `worker host:port`).
+  Workers pull one job per free slot; fingerprint check of engine sources + data dirs; dropped jobs requeued; rows
+  tagged by node. Thermal (`--temp-max`): one slot fewer per 30 s at/above the limit, one more after 60 s 5 C below;
+  still hot on one slot for 60 s = THERMAL ERROR, no more jobs. Health line (CPU/GPU temp, VRAM, load, free RAM,
+  clock, slots) every 60 s, on by default (`--no-health`). Arena writes one CSV row per run when SF_CSV is set.
+  Same seeds give identical rows on master and worker (tested).

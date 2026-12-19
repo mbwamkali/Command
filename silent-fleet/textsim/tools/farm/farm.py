@@ -295,8 +295,11 @@ def start_node(n, master_addr, commit, log):
     stops when the master closes (its connection drops, and ssh -tt hangs up the remote process)."""
     q = lambda x: "'" + str(x).replace("'", "'\\''") + "'"
     farm = "python3 tools/farm/farm.py"
+    p = str(n["path"])
+    where = "~/" + q(p[2:]) if p.startswith("~/") else q(p)   # a quoted ~ is not expanded by the remote shell
     script = " && ".join([
-        f"cd {q(n['path'])}",
+        'export PATH="$HOME/.local/bin:$PATH"',   # user-level tools (pip --user cmake) on hosts like Silverblue
+        f"cd {where}",
         f"git fetch -q origin && git checkout -q --detach {commit}",
         "cmake -S . -B build -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build build -j >/dev/null",
         f"{farm} check --commit {commit} --max-load {n['max_load']}" + (f" --temp-max {n['temp_max']}" if n["temp_max"] else ""),

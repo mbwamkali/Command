@@ -62,7 +62,7 @@ int AIController::bestTarget(World& w, const Ship& s, double maxKm, bool preferC
 
 void AIController::rebuildPlot(World& w) {
     const auto& T = w.db().tuning; double now = w.time();
-    bool expert = experienced(w);
+    bool expert = experienced(w) && w.db().tuning.doubt_expert <= 0;
     plot_.clear();
     std::vector<Vec2> posts, mine;   // command ships (station, carriers, capital ships) relay reports; any ship sees what is close
     for (auto& o : w.ships) if (o.alive() && o.side == side_) { mine.push_back(o.pos); if (o.cls->station || o.cls->bays > 0 || o.cls->tier <= Tier::Capital) posts.push_back(o.pos); }
@@ -160,6 +160,9 @@ void AIController::vectorFighters(World& w) {
             if (!q.alive() || q.side != side_ || q.mission != Mission::CAP || q.vectorTo >= 0 || isBomberKey(q.cls->key)) continue;
             const Ship* g = w.ship(q.guard); if (!g) continue;
             double dg = dist(c.estPos, g->pos); if (dg > reach || dg < 25) continue;
+            // only a raid closing on the ship this patrol guards: chasing raids bound elsewhere strips the ship of its cover
+            { Vec2 to = g->pos - c.estPos; double v = std::sqrt(c.estVel.x * c.estVel.x + c.estVel.y * c.estVel.y);
+              if (v < 1e-6 || (to.x * c.estVel.x + to.y * c.estVel.y) / (dg * v) < 0.9) continue; }
             double d = dist(q.pos, c.estPos); if (d < bd) { bd = d; best = &q; }
         }
         if (best) { w.orderVector(best->id, id); claimed[id] += best->count; }
@@ -418,8 +421,10 @@ void AIController::update(World& w) {
         if (pickets_.count(s.id) && runPicket(w, s)) continue;
         if (s.marinesLeft > 0 && takeObjective >= 0 && runMarines(w, s)) continue;
         // card 9: an experienced attacker's destroyers go after enemy pickets they come near
-        if (takeObjective >= 0 && experienced(w) && s.cls->tier == Tier::Destroyer && s.cls->bays == 0 && s.cls->arm_count == 0 && s.cls->jam_km <= 0 && !isAAEscort(s)) {
-            int prey = -1; double pd = 80;
+        bool screening = false;   // destroyers screening our carriers stay with them: hunting leaves the carriers open
+        for (auto& o : w.ships) if (o.alive() && o.side == side_ && o.cls->bays > 0 && o.cls->flank_kmh > 0 && !decoy.count(o.id) && dist(o.pos, s.pos) < 40) screening = true;
+        if (takeObjective >= 0 && experienced(w) && !screening && s.cls->tier == Tier::Destroyer && s.cls->bays == 0 && s.cls->arm_count == 0 && s.cls->jam_km <= 0 && !isAAEscort(s)) {
+            int prey = -1; double pd = w.db().tuning.hunt_ship_km;
             for (auto& [id, c] : plot_) if (c.kind == ObjKind::Ship && !c.gone && now - c.lastSeen < 300) if (const Ship* t = w.ship(id)) if (picketClass(*t)) { double d = dist(c.estPos, s.pos); if (d < pd) { pd = d; prey = id; } }
             if (prey >= 0) { attackIfNew(w, s, prey); if (s.speedSet != SpeedSet::Flank) w.orderSpeed(s.id, SpeedSet::Flank); continue; }
         }
@@ -477,10 +482,10 @@ void AIController::runCarrier(World& w, Ship& s) {
     // card 9: an experienced attacker clears the enemy's picket screen first, with small strikes
     if (expert && takeObjective >= 0 && !windowStrike && !queued && strikeUp == 0) {
         int ht = huntTarget(w, s);
-        if (ht >= 0 && now - lastStrikeT_[s.id] > 600 && (aboard("bomber") >= 2 || aboard("multirole") >= 16)) {
+        // fighters only: bombers spent on pickets were missing from the main blow and delayed it (tested 2026-12-19)
+        if (ht >= 0 && now - lastStrikeT_[s.id] > 600 && aboard("multirole") >= 16) {
             int tag = 1000 * (side_ + 1) + groupTag_++;
-            if (aboard("bomber") >= 2) { w.orderLaunch(s.id, "bomber", std::min(4, aboard("bomber")), Mission::Strike, ht, {}, -1, tag); if (aboard("multirole") > 16) w.orderLaunch(s.id, "multirole", 8, Mission::Escort, -1, {}, -1, tag); }
-            else w.orderLaunch(s.id, "multirole", 8, Mission::Strike, ht, {}, -1, tag);
+            w.orderLaunch(s.id, "multirole", 8, Mission::Strike, ht, {}, -1, tag);
             huntedT_[ht] = now; lastStrikeT_[s.id] = now; return;
         }
     }
@@ -507,7 +512,7 @@ void AIController::runCarrier(World& w, Ship& s) {
             if (aboard("heavy_bomber")) w.orderLaunch(s.id, "heavy_bomber", maybeBait ? std::max(1, aboard("heavy_bomber") / 2) : 0, Mission::Strike, tgt, {}, -1, tag);
             if (aboard("bomber")) w.orderLaunch(s.id, "bomber", nb, Mission::Strike, tgt, {}, -1, tag);
             int keep = homeGuard ? 16 : has(MassStrike) && capUp > 0 ? 0 : 8;
-            if (expert) keep = std::max(keep, int(w.db().tuning.reserve_fighters));   // card 4: experienced commanders keep a reserve
+            if (expert && holdObjective >= 0) keep = std::max(keep, int(w.db().tuning.reserve_fighters));   // a defender keeps a home reserve; an attacker's strikes need every escort (tested 2026-12-19)   // card 4: experienced commanders keep a reserve
             int mr = aboard("multirole") - keep;   // mass strike: every spare fighter escorts
             if (mr > 0) w.orderLaunch(s.id, "multirole", mr, Mission::Escort, -1, {}, -1, tag);
             if (aboard("superiority")) w.orderLaunch(s.id, "superiority", 0, Mission::Escort, -1, {}, -1, tag);
@@ -751,6 +756,7 @@ Comp AIController::nextPart(const Ship& st, std::initializer_list<Comp> order) {
 bool AIController::enemyCarriersKnown(World& w) const {
     for (auto& [id, c] : plot_) {
         if (c.kind != ObjKind::Ship || c.gone || w.time() - c.lastSeen > 3 * 3600) continue;
+        if (c.best < ContactLevel::Identified && c.lastSeen - c.firstSeen < w.db().tuning.doubt_s) continue;   // a plan changes only on confirmed carriers, not a lone report
         const Ship* t = w.ship(id); if (t && t->alive() && t->cls->carrier && t->cls->flank_kmh > 0) return true;
     }
     return false;

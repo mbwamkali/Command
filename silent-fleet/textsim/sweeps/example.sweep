@@ -1,0 +1,12 @@
+# Example sweep: veteran vs green attacker fleets against a veteran defence (plan 6, jammers, near convoys).
+# One job = one seed of one setting combination. 'vary' lines multiply; 'set' lines apply to every job.
+# 'vary DATA = data, /path/to/variant' sweeps tuning variants (each data dir must exist on every node).
+engine = build/arena
+args = siege 1 10 6          # mode, seeds per job (keep 1), days, attacker plan
+seed_env = SIEGE_FIRST
+seeds = 0-15
+set MIDWAY_EW = 1
+set MIDWAY_CONVOY = near
+set MIDWAY_CMD_D = veteran
+set MIDWAY_CREW_D = veteran
+vary MIDWAY_CMD_A = veteran, green

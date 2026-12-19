@@ -35,6 +35,15 @@ static std::vector<Matchup> matchups() {
     };
 }
 
+
+// Results table (2026-12-19): set SF_CSV=<file> and every run appends one row (header written when the file is new).
+static void csvRow(const std::string& header, const std::string& row) {
+    const char* path = std::getenv("SF_CSV"); if (!path || !*path) return;
+    FILE* f = std::fopen(path, "a+"); if (!f) return;
+    std::fseek(f, 0, SEEK_END); if (std::ftell(f) == 0) std::fprintf(f, "%s\n", header.c_str());
+    std::fprintf(f, "%s\n", row.c_str()); std::fclose(f);
+}
+static std::string envOr(const char* k, const char* d) { const char* v = std::getenv(k); return v ? v : d; }
 struct Result { int winner; double lostA, lostB; };   // share of points lost
 
 static Result play(const ClassDB& db, const Matchup& m, uint64_t seed, double skillA, double skillB, int levelA, int levelB, bool swap) {
@@ -260,6 +269,21 @@ int main(int argc, char** argv) {
                 w.time() / 3600, 100 * (1 - w.sidePoints(0, true) / std::max(1.0, double(w.sides[0].startPoints))), 100 * (1 - w.sidePoints(1, true) / std::max(1.0, double(w.sides[1].startPoints))),
                 stn ? 100 * stn->hull / stn->cls->hull : 0, out ? " OUT" : "", found[0] >= 0 && (found[1] < 0 || found[0] < found[1]) ? "defender" : found[1] >= 0 ? "attacker" : "nobody", found[0] / 3600, found[1] / 3600);
             std::fflush(stdout);
+            {   // one table row per run
+                int sent = 0, arrived = 0, sunkC = 0; for (auto& s : w.ships) if (s.convoyTo >= 0 && s.cls->supply > 0) { ++sent; arrived += s.delivered && s.status != Status::Sunk && (s.supplyLeft < s.cls->supply || s.cargoFighters < 16 || s.status == Status::Jumped); sunkC += s.status == Status::Sunk; }
+                double gar = 0; if (stn) for (Comp c : {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores, Comp::Yard}) gar += stn->garrison[size_t(c)];
+                std::map<std::string, int> sd, sa; int airD = 0, airLD = 0, airA = 0, airLA = 0;
+                for (auto& s : w.ships) if (s.status == Status::Sunk) (s.side == 0 ? sd : sa)[s.cls->abbrev]++;
+                for (auto& q : w.squads) { (q.side == 0 ? airD : airA) += q.launched; (q.side == 0 ? airLD : airLA) += q.launched - q.count; }
+                auto lstS = [](const std::map<std::string, int>& m) { std::string r; for (auto& [k, v] : m) { if (!r.empty()) r += ";"; r += k + ":" + std::to_string(v); } return r; };
+                char b[1024]; std::snprintf(b, sizeof b, "%s,%d,%d,%.0f,%s,%s,%s,%s,%s,%s,%s,%s,%.2f,%.1f,%.1f,%c,%c,%c,%c,%c,%.1f,%.0f,%d,%d,%d,%.2f,%.2f,%d,%d,%d,%d,%s,%s",
+                    mode.c_str(), i, plan, hours / 24, envOr("MIDWAY_CMD_D", "").c_str(), envOr("MIDWAY_CMD_A", "").c_str(), envOr("MIDWAY_CREW_D", "").c_str(), envOr("MIDWAY_CREW_A", "").c_str(),
+                    envOr("MIDWAY_EW", "0").c_str(), envOr("MIDWAY_CONVOY", "none").c_str(), win == 1 ? "attacker" : win == 0 ? "defender" : "draw", endWhy, w.time() / 3600,
+                    100 * (1 - w.sidePoints(0, true) / std::max(1.0, double(w.sides[0].startPoints))), 100 * (1 - w.sidePoints(1, true) / std::max(1.0, double(w.sides[1].startPoints))),
+                    cs(Comp::Guns), cs(Comp::Bays), cs(Comp::ShieldGen), cs(Comp::Stores), cs(Comp::Yard), stn ? 100 * stn->hull / stn->cls->hull : 0, gar, sent, arrived, sunkC,
+                    found[0] / 3600, found[1] / 3600, airD, airLD, airA, airLA, lstS(sd).c_str(), lstS(sa).c_str());
+                csvRow("mode,seed,plan,days,cmd_d,cmd_a,crew_d,crew_a,ew,convoy,winner,end,hours,def_lost_pct,att_lost_pct,guns,bays,shieldgen,silos,yard,outpost_hull_pct,garrison,convoys_sent,convoys_in,convoys_sunk,found_by_d_h,found_by_a_h,air_sorties_d,air_lost_d,air_sorties_a,air_lost_a,sunk_d,sunk_a", b);
+            }
         }
         auto lst = [](const std::map<std::string, int>& m, int n) { std::string r; for (auto& [k, v] : m) { char b[64]; std::snprintf(b, sizeof b, "%s %.1f  ", k.c_str(), double(v) / n); r += b; } return r.empty() ? std::string("none") : r; };
         static const char* planNames[] = {"none (naive)", "carrier knockout", "Shade ambush first", "decoy and hammer", "suppress the station, then storm", "starve it (not built)", "draw them out, then hit the Outpost"};
@@ -281,6 +305,7 @@ int main(int argc, char** argv) {
         std::vector<Unit> dd = {{"destroyer", 0, 0}, {"destroyer", 0, 5}, {"destroyer", 0, -5}, {"frigate", 5, 0}};
         std::vector<Unit> ca = {{"heavy_cruiser", 0, 0}, {"heavy_cruiser", 0, 6}, {"destroyer", 5, 3}};
         std::vector<Unit> bb = {{"battleship", 0, 0}, {"aa_cruiser", 3, 3}, {"destroyer", 6, -4}, {"destroyer", 6, 4}};
+        std::vector<Unit> bb2 = {{"battleship", 0, 0}, {"aa_cruiser", 3, 3}, {"aa_cruiser", 3, -3}, {"destroyer", 6, -4}, {"destroyer", 6, 4}};
         std::vector<Unit> cvl = {{"light_carrier", 0, 0}, {"destroyer", 5, -4}, {"destroyer", 5, 4}};
         std::vector<Unit> cv = {{"carrier", 0, 0}, {"aa_cruiser", 3, 3}, {"destroyer", 5, -4}, {"destroyer", 5, 4}};
         std::vector<Unit> sh = {{"shade_killer", 0, 0}, {"shade_hunter", 0, 20}};
@@ -290,14 +315,18 @@ int main(int argc, char** argv) {
             {"Shades (killer, hunter)", sh, sh, 90, true}, {"Battle line (BB, AA, 2 DD)", bb, bb, 130, true},
             {"Light carriers (CVL, 2 DD): scouts, fighters, bombers", cvl, cvl, 260, true},
             {"Carriers (CV, AA, 2 DD)", cv, cv, 300, true}, {"Carrier group vs battle group (CV side skilled)", cv, bb, 260, false},
-            {"Battle group vs carrier group (BB side skilled)", bb, cv, 260, false}};
+            {"Battle group vs carrier group (BB side skilled)", bb, cv, 260, false},
+            {"Carrier group vs BB, 2 AA, 2 DD (CV side skilled)", cv, bb2, 260, false}};
         double sk[3]; db.tuning.gradeSkill("veteran", sk[0]); db.tuning.gradeSkill("regular", sk[1]); db.tuning.gradeSkill("green", sk[2]);
         std::printf("skill_hit %.2f skill_guard %.2f skill_crit %.2f. Win rate of the first-named grade (draws count half); %d battles each, sides swapped half the time.\n",
             db.tuning.skill_hit, db.tuning.skill_guard, db.tuning.skill_crit, seeds);
         std::printf("%-56s %16s %16s %16s\n", "", "veteran v green", "veteran v regular", "regular v regular");
         for (auto& m : lad) { std::printf("%-56s", m.name);
             double pr[3][2] = {{sk[0], sk[2]}, {sk[0], sk[1]}, {sk[1], sk[1]}};
-            for (auto& p : pr) { Tally t; for (int i = 0; i < seeds; ++i) t.add(play(db, m, 9000 + i, p[0], p[1], 2, 2, i % 2)); std::printf(" %8.0f%% (d%2d)", 100 * t.winA(), t.draw); }
+            for (auto& p : pr) { Tally t; for (int i = 0; i < seeds; ++i) { Result r = play(db, m, 9000 + i, p[0], p[1], 2, 2, i % 2); t.add(r);
+                    char b[512]; std::snprintf(b, sizeof b, "\"%s\",%d,%.2f,%.2f,%s,%.1f,%.1f", m.name, i, p[0], p[1], r.winner == 0 ? "A" : r.winner == 1 ? "B" : "draw", 100 * r.lostA, 100 * r.lostB);
+                    csvRow("matchup,seed,skill_a,skill_b,winner,lost_a_pct,lost_b_pct", b); }
+                std::printf(" %8.0f%% (d%2d)", 100 * t.winA(), t.draw); }
             std::printf("\n"); std::fflush(stdout); }
     } else if (mode == "grades") {
         int seeds = argc > 3 ? std::atoi(argv[3]) : 30;

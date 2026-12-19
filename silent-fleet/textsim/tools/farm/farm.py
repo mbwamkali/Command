@@ -8,14 +8,21 @@ Master that also accepts workers on the home network (still runs jobs itself unl
 Worker (another machine, same git commit and data files):
     python3 tools/farm/farm.py worker 192.168.1.20:7070 --temp-max 85
 
+Master that starts its own workers over SSH (each node: a dedicated clone, moved to the master's commit, built, checked
+for idle / no llama-server / cool / right commit, then joined; skipped with a reason if not fit):
+    python3 tools/farm/farm.py run sweeps/example.sweep --out results.csv --listen 0.0.0.0:7070 --advertise 192.168.1.20 --nodes nodes.cfg
+Resume after a crash or reboot (skips jobs already in the file):
+    python3 tools/farm/farm.py run sweeps/example.sweep --out results.csv --append
+
 Run from silent-fleet/textsim after building (build/arena). Python standard library only.
 
 Each job is one seed of one settings combination. Workers pull jobs one at a time per free slot, so a fast machine
-takes more work and a hot or slow one takes less. With --temp-max, a node steps down one job slot at a time while its
-CPU is at or above the limit and steps back up once cooled; still over the limit on one slot, it reports an error
-and takes no more jobs. The master refuses a worker whose engine sources or data files differ
-(fingerprint check), so results are identical whichever machine ran them. A worker that drops out has its jobs put
-back in the queue. Every result row is tagged with the node that ran it.
+takes more work and a hot or slow one takes less. With --temp-max (hard) and --temp-soft (default hard - 4), a node sheds one
+job slot every 10 s at or above soft, two at or above hard, and adds one back after 60 s at soft - 5 or below; still
+at or above hard on one slot for 60 s, it reports an error and takes no more jobs. The master refuses a worker whose engine sources or data files differ
+(fingerprint check), so results are identical whichever machine ran them. A joining worker also plays one known battle (the golden seed) and must
+match the master's output byte for byte, which catches machines that do the math differently (ARM, other compilers or
+math libraries). A worker that drops out has its jobs put back in the queue. Every result row is tagged with the node that ran it.
 """
 import argparse, glob, hashlib, itertools, json, os, queue, socket, subprocess, sys, tempfile, threading, time
 
@@ -50,6 +57,12 @@ def load_sweep(path):
     return sw
 
 
+def job_key(job):
+    """Stable id of a job (settings + seed), written in each result row so --append can resume a sweep."""
+    k = json.dumps([job["data"], job["engine"], job["args"], sorted(job["env"].items()), job["seed"]])
+    return hashlib.sha1(k.encode()).hexdigest()[:12]
+
+
 def make_jobs(sw):
     keys = list(sw["vary"].keys())
     combos = [dict(zip(keys, vals)) for vals in itertools.product(*[sw["vary"][k] for k in keys])] or [{}]
@@ -58,7 +71,9 @@ def make_jobs(sw):
         for seed in parse_seeds(sw["seeds"]):
             env = dict(sw["set"]); env.update(combo)
             data = env.pop("DATA", sw["data"])  # 'vary DATA = data, /tmp/e_x' sweeps tuning variants
-            jobs.append({"id": len(jobs), "seed": seed, "env": env, "data": data, "engine": sw["engine"], "args": sw["args"], "seed_env": sw["seed_env"]})
+            job = {"id": len(jobs), "seed": seed, "env": env, "data": data, "engine": sw["engine"], "args": sw["args"], "seed_env": sw["seed_env"]}
+            job["key"] = job_key(job)
+            jobs.append(job)
     return jobs
 
 
@@ -158,11 +173,13 @@ def fmt_health(name, h):
 
 
 class Thermal:
-    """Graduated throttle (Jared 2026-12-19). Every 5 s: at or above the limit, run one job fewer (at most one step per
-    30 s); cooled 5 C below the limit for 60 s, run one more. Still at or above the limit for 60 s at one job: report an
-    error and take no more jobs (jobs already running finish)."""
-    def __init__(self, limit, slots):
+    """Graduated throttle (Jared 2026-12-19: cut cores first, error only if still too hot on one). Every 5 s:
+    at or above the soft limit (default hard - 4), run one job fewer (at most every 10 s); at or above the hard limit,
+    two fewer. Down to one job and still at or above the hard limit for 60 s: report an error and take no more jobs
+    (running jobs finish). Back up one job after 60 s at or below soft - 5. Every step is logged with its temperature."""
+    def __init__(self, limit, slots, soft=0):
         self.limit, self.slots, self.active = limit, slots, slots
+        self.soft = soft or (limit - 4 if limit else 0)
         self.lock, self.peak, self.running, self.halted = threading.Lock(), None, 0, None
         self.cond = threading.Condition(self.lock)
         if limit and slots:
@@ -178,15 +195,17 @@ class Thermal:
             now = time.time()
             with self.cond:
                 self.peak = t if self.peak is None else max(self.peak, t)
-                if t >= self.limit:
-                    cool_since = None; hot_since = hot_since or now
-                    if self.active > 1 and now - last_step >= 30:
-                        self.active -= 1; last_step = now
-                        print(f"\n  thermal: {t:.0f} C >= {self.limit:.0f} C, down to {self.active} job slot(s)", flush=True)
-                    elif self.active == 1 and now - hot_since >= 60 and now - last_step >= 60:
+                if t >= self.soft:
+                    cool_since = None
+                    hot_since = (hot_since or now) if t >= self.limit else None
+                    if self.active > 1 and now - last_step >= 10:
+                        drop = 2 if t >= self.limit else 1
+                        self.active = max(1, self.active - drop); last_step = now
+                        print(f"\n  thermal: {t:.0f} C (soft {self.soft:.0f}, hard {self.limit:.0f}), down to {self.active} job slot(s)", flush=True)
+                    elif self.active == 1 and hot_since and now - hot_since >= 60:
                         self.halted = f"CPU still {t:.0f} C (limit {self.limit:.0f} C) on one job slot: taking no more jobs"
                         print(f"\n  THERMAL ERROR: {self.halted}", flush=True)
-                elif t <= self.limit - 5:
+                elif t <= self.soft - 5:
                     hot_since = None; cool_since = cool_since or now
                     if self.active < self.slots and now - cool_since >= 60 and now - last_step >= 60:
                         self.active += 1; last_step = now; cool_since = now
@@ -227,6 +246,86 @@ def run_job(job, cpus):
     return {"header": rows[0], "rows": rows[1:], "secs": time.time() - t0}
 
 
+# ---------- node pre-check ----------
+BUSY_PROCS = ("llama-server", "llama-cli", "ollama")
+
+
+def node_check(temp_max, max_load, commit):
+    """Is this node fit to take jobs? Returns a list of reasons it is not (empty = fit)."""
+    why = []
+    load = os.getloadavg()[0]
+    if load > max_load:
+        why.append(f"busy: load {load:.1f} > {max_load}")
+    for proc in BUSY_PROCS:
+        if subprocess.run(["pgrep", "-x", proc], capture_output=True).returncode == 0:
+            why.append(f"busy: {proc} is running")
+    t = cpu_temp()
+    if temp_max and t is not None and t >= temp_max - 5:
+        why.append(f"warm already: CPU {t:.0f} C (limit {temp_max:.0f} C)")
+    if commit:
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=HERE, capture_output=True, text=True).stdout.strip()
+        if not head.startswith(commit) and not commit.startswith(head or "x"):
+            why.append(f"wrong code: at {head[:10]}, master at {commit[:10]}")
+    return why
+
+
+def cmd_check(a):
+    why = node_check(a.temp_max, a.max_load, a.commit)
+    print(json.dumps({"ok": not why, "why": why, "health": health()}))
+    sys.exit(0 if not why else 4)
+
+
+# ---------- nodes started by the master over SSH ----------
+def load_nodes(path):
+    """nodes.cfg lines: <name> <ssh target> <path to silent-fleet/textsim there> [threads=N] [temp_max=C] [temp_soft=C] [reserve=N] [max_load=L]"""
+    nodes = []
+    for raw in open(path):
+        line = raw.split("#", 1)[0].split()
+        if len(line) < 3:
+            continue
+        n = {"name": line[0], "ssh": line[1], "path": line[2], "threads": 0, "temp_max": 0, "temp_soft": 0, "reserve": 2, "max_load": 1.5}
+        for kv in line[3:]:
+            k, v = kv.split("=", 1); n[k] = float(v) if k in ("temp_max", "temp_soft", "max_load") else int(v)
+        nodes.append(n)
+    return nodes
+
+
+def start_node(n, master_addr, commit, log):
+    """Update the node's dedicated clone to the master's commit, build, pre-check, then run a worker. The worker
+    stops when the master closes (its connection drops, and ssh -tt hangs up the remote process)."""
+    q = lambda x: "'" + str(x).replace("'", "'\\''") + "'"
+    farm = "python3 tools/farm/farm.py"
+    script = " && ".join([
+        f"cd {q(n['path'])}",
+        f"git fetch -q origin && git checkout -q --detach {commit}",
+        "cmake -S . -B build -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build build -j >/dev/null",
+        f"{farm} check --commit {commit} --max-load {n['max_load']}" + (f" --temp-max {n['temp_max']}" if n["temp_max"] else ""),
+        f"exec {farm} worker {master_addr} --name {q(n['name'])} --reserve-cores {n['reserve']}" + (f" --threads {n['threads']}" if n["threads"] else "")
+        + (f" --temp-max {n['temp_max']}" if n["temp_max"] else "") + (f" --temp-soft {n['temp_soft']}" if n["temp_soft"] else "")])
+    print(f"  starting node {n['name']} ({n['ssh']})", flush=True)
+    p = subprocess.Popen(["ssh", "-tt", "-o", "BatchMode=yes", n["ssh"], script], stdout=log, stderr=subprocess.STDOUT)
+
+    def watch():
+        rc = p.wait()
+        if rc == 4:
+            print(f"\n  node {n['name']} skipped: failed its pre-check (see {log.name})", flush=True)
+        elif rc not in (0, 255):
+            print(f"\n  node {n['name']} stopped with exit {rc} (see {log.name})", flush=True)
+    threading.Thread(target=watch, daemon=True).start()
+    return p
+
+
+# ---------- golden seed: proves a node does the math the same way (chip, compiler, math library) ----------
+GOLDEN = {"engine": "build/arena", "data": "data", "args": "siege 1 1 6", "env": {"SIEGE_FIRST": "0", "MIDWAY_EW": "1", "MIDWAY_CONVOY": "near"}}
+
+
+def golden_hash():
+    env = dict(os.environ); env.update(GOLDEN["env"]); env.pop("SF_CSV", None)
+    out = subprocess.run([os.path.join(HERE, GOLDEN["engine"]), os.path.join(HERE, GOLDEN["data"])] + GOLDEN["args"].split(),
+                         env=env, cwd=HERE, capture_output=True, text=True).stdout
+    return hashlib.sha256(out.encode()).hexdigest()[:16]
+
+
 # ---------- master ----------
 class Master:
     def __init__(self, jobs, out, fp):
@@ -255,10 +354,15 @@ class Master:
             new = not os.path.exists(self.out) or os.path.getsize(self.out) == 0
             with open(self.out, "a") as f:
                 if new:
-                    f.write("node,data," + res["header"] + "\n")
+                    f.write("node,data,job," + res["header"] + "\n")
                 for r in res["rows"]:
-                    f.write(f"{node},{job['data']},{r}\n")
+                    f.write(f"{node},{job['data']},{job['key']},{r}\n")
+                f.flush(); os.fsync(f.fileno())   # each row is safe on disk before the next job
             self.done += 1; self.by_node[node] = self.by_node.get(node, 0) + 1; self.secs.append(res["secs"])
+            if self.done == min(8, self.total) and self.total > self.done:   # early estimate, before a long run commits
+                el = time.time() - self.t0; left = el / self.done * (self.total - self.done)
+                print(f"\n  estimate: about {left / 60:.0f} more minutes for {self.total - self.done} jobs at the current pace" +
+                      ("  (LONG RUN: over 10 minutes)" if left > 600 else ""), flush=True)
             self.progress()
             if self.done + len(self.failed) >= self.total:
                 self.finished.set()
@@ -288,6 +392,11 @@ class Master:
             if hello.get("fingerprint") != self.fp:
                 f.write(json.dumps({"refuse": f"engine/data fingerprint {hello.get('fingerprint')} != master {self.fp}: pull the same commit and data"}) + "\n"); f.flush()
                 print(f"\n  refused worker {name}: fingerprint mismatch", flush=True); return
+            f.write(json.dumps({"golden": True}) + "\n"); f.flush()   # one known battle, compared byte for byte
+            g = json.loads(f.readline()).get("golden")
+            if g != self.golden:
+                f.write(json.dumps({"refuse": f"golden seed differs ({g} != master {self.golden}): this machine computes battles differently"}) + "\n"); f.flush()
+                print(f"\n  refused worker {name}: golden seed mismatch ({g} vs {self.golden})", flush=True); return
             f.write(json.dumps({"ok": True, "jobs_total": self.total}) + "\n"); f.flush()
             print(f"\n  worker {name} joined ({hello.get('slots')} slots)", flush=True)
             for line in f:
@@ -324,7 +433,14 @@ def cmd_run(a):
     jobs = make_jobs(sw)
     fp = fingerprint([j["data"] for j in jobs])
     if os.path.exists(a.out) and not a.append:
-        sys.exit(f"{a.out} exists: pass --append to add to it, or choose another --out")
+        sys.exit(f"{a.out} exists: pass --append to resume it, or choose another --out")
+    if a.append and os.path.exists(a.out):   # resume: skip jobs whose rows are already in the file
+        import csv
+        done = {r.get("job") for r in csv.DictReader(open(a.out))}
+        before = len(jobs); jobs = [j for j in jobs if j["key"] not in done]
+        print(f"farm: resuming {a.out}: {before - len(jobs)} of {before} jobs already done")
+        if not jobs:
+            summarize(a.out); return
     m = Master(jobs, a.out, fp)
     cpus = allowed_cpus(a.reserve_cores)
     slots = 0 if a.no_local else (a.threads or len(cpus))
@@ -332,6 +448,8 @@ def cmd_run(a):
     print(f"farm: {len(jobs)} jobs ({combos} setting combinations x {len(parse_seeds(sw['seeds']))} seeds), fingerprint {fp}")
     print(f"  local: {slots} slots on threads {','.join(map(str, cpus))}" + (f", pausing at {a.temp_max:.0f} C" if a.temp_max else ""))
     if a.listen:
+        m.golden = golden_hash()
+        print(f"  golden seed {m.golden} (every worker must match it)")
         host, port = a.listen.rsplit(":", 1)
         srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); srv.bind((host, int(port))); srv.listen()
         print(f"  listening for workers on {a.listen} (home network only)")
@@ -346,15 +464,34 @@ def cmd_run(a):
                     conn.close(); continue
                 threading.Thread(target=m.serve, args=(conn, addr), daemon=True).start()
         threading.Thread(target=accept, daemon=True).start()
-    therm = Thermal(a.temp_max, slots)
+    procs = []
+    if a.nodes:
+        if not a.listen or not a.advertise:
+            sys.exit("--nodes needs --listen and --advertise <this machine's LAN address>")
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=HERE, capture_output=True, text=True).stdout.strip()
+        dirty = subprocess.run(["git", "status", "--porcelain", "--", "src", "include", "tools", "data", "CMakeLists.txt"], cwd=HERE, capture_output=True, text=True).stdout.strip()
+        if dirty:
+            print("  warning: local engine changes are not committed; nodes build the committed code and will be refused if it differs")
+        for n in load_nodes(a.nodes):
+            log = open(os.path.join(tempfile.gettempdir(), f"farm-node-{n['name']}.log"), "w")
+            procs.append(start_node(n, f"{a.advertise}:{a.listen.rsplit(':', 1)[1]}", commit, log))
+    therm = Thermal(a.temp_max, slots, a.temp_soft)
     node = a.name or socket.gethostname()
 
     if a.health:   # system stats every --health-every seconds (on by default; --no-health turns it off)
         def reporter():
+            hlog = a.health_log or (os.path.splitext(a.out)[0] + ".health.csv")
+            cols = ["cpu_c", "gpu_c", "vram_gb", "load", "ram_free_gb", "cpu_mhz", "slots", "THERMAL_ERROR"]
             while not m.finished.wait(a.health_every):
                 if slots:
                     m.health[node] = health(therm)
                 print("\n  health  " + "  |  ".join(fmt_health(k, v) for k, v in sorted(m.health.items())), flush=True)
+                new = not os.path.exists(hlog)
+                with open(hlog, "a") as hf:   # kept for looking back at a night run
+                    if new:
+                        hf.write("time,node," + ",".join(c.lower() for c in cols) + "\n")
+                    for k, v in sorted(m.health.items()):
+                        hf.write(time.strftime("%Y-%m-%d %H:%M:%S") + f",{k}," + ",".join(str(v.get(c, "")) for c in cols) + "\n")
         threading.Thread(target=reporter, daemon=True).start()
 
     def local():
@@ -381,6 +518,9 @@ def cmd_run(a):
     while not m.finished.wait(5):
         if therm.halted and not a.listen and therm.running == 0:
             print(f"\nfarm: stopped early, {therm.halted}; {m.done}/{m.total} done, results so far in {a.out}"); summarize(a.out); sys.exit(3)
+    for p in procs:   # nodes stop with the master
+        if p.poll() is None:
+            p.terminate()
     print(f"\nfarm: finished {m.done}/{m.total} in {(time.time() - m.t0)/60:.1f} min; failed {len(m.failed)}; by node: {m.by_node}" +
           (f"; peak CPU {therm.peak:.0f} C here" if therm.peak else ""))
     summarize(a.out)
@@ -406,14 +546,24 @@ def cmd_worker(a):
     host, port = a.master.rsplit(":", 1)
     cpus = allowed_cpus(a.reserve_cores)
     slots = a.threads or len(cpus)
-    therm = Thermal(a.temp_max, slots)
+    therm = Thermal(a.temp_max, slots, a.temp_soft)
     name = a.name or socket.gethostname()
-    sock = socket.create_connection((host, int(port)))
+    for attempt in range(30):   # the master may still be starting (it plays the golden seed first)
+        try:
+            sock = socket.create_connection((host, int(port))); break
+        except OSError:
+            if attempt == 29:
+                raise
+            time.sleep(5)
     f = sock.makefile("rw"); lock = threading.Lock()
     f.write(json.dumps({"name": name, "slots": slots}) + "\n"); f.flush()
     dirs = json.loads(f.readline())["data_dirs"]   # fingerprint the same engine sources and data files the master uses
     f.write(json.dumps({"fingerprint": fingerprint(dirs)}) + "\n"); f.flush()
     resp = json.loads(f.readline())
+    if resp.get("golden"):
+        print(f"worker {name}: running the golden seed", flush=True)
+        f.write(json.dumps({"golden": golden_hash()}) + "\n"); f.flush()
+        resp = json.loads(f.readline())
     if "refuse" in resp:
         sys.exit("master refused: " + resp["refuse"])
     print(f"worker {name}: {slots} slots on threads {','.join(map(str, cpus))}" + (f", thermal limit {a.temp_max:.0f} C" if a.temp_max else ", no thermal limit"), flush=True)
@@ -452,7 +602,13 @@ def cmd_worker(a):
     if a.health:
         def reporter():
             while not done_flag.wait(a.health_every):
-                print("  health  " + fmt_health(name, health(therm)), flush=True)
+                h = health(therm)
+                print("  health  " + fmt_health(name, h), flush=True)
+                try:   # on a timer too, so a busy worker's line at the master doesn't go stale
+                    with lock:
+                        f.write(json.dumps({"health": h}) + "\n"); f.flush()
+                except OSError:
+                    return
         threading.Thread(target=reporter, daemon=True).start()
     ts = [threading.Thread(target=slot, daemon=True) for _ in range(slots)]
     for t in ts:
@@ -471,16 +627,22 @@ def main():
     r = sub.add_parser("run", help="run a sweep here, optionally as master for workers")
     r.add_argument("sweep"); r.add_argument("--out", required=True); r.add_argument("--append", action="store_true")
     r.add_argument("--listen", help="host:port to accept workers, e.g. 0.0.0.0:7070"); r.add_argument("--no-local", action="store_true")
+    r.add_argument("--nodes", help="nodes.cfg: machines the master starts as workers over SSH")
+    r.add_argument("--health-log", help="CSV of health reports (default: <out>.health.csv)")
+    r.add_argument("--advertise", help="this machine's LAN address, given to nodes started with --nodes")
+    c = sub.add_parser("check", help="is this node fit to take jobs? (idle, no llama-server, cool, right commit)")
+    c.add_argument("--temp-max", type=float, default=0); c.add_argument("--max-load", type=float, default=1.5); c.add_argument("--commit", default="")
     w = sub.add_parser("worker", help="join a master and run its jobs"); w.add_argument("master")
     for p in (r, w):
         p.add_argument("--threads", type=int, default=0, help="job slots (default: all threads left after the reserve)")
         p.add_argument("--reserve-cores", type=int, default=2, help="physical cores kept free for the OS (default 2)")
-        p.add_argument("--temp-max", type=float, default=0, help="thermal limit in C: step down one job slot at a time above it; error and stop at one slot")
+        p.add_argument("--temp-max", type=float, default=0, help="hard thermal limit in C: shed two job slots at a time above it; still above it on one slot = error, stop")
+        p.add_argument("--temp-soft", type=float, default=0, help="soft limit in C where it starts shedding one slot at a time (default: temp-max - 4)")
         p.add_argument("--name", help="node name in the results (default: hostname)")
         p.add_argument("--no-health", dest="health", action="store_false", help="turn off the system stats in progress reports")
         p.add_argument("--health-every", type=float, default=60, help="seconds between system stats reports (default 60)")
     a = ap.parse_args()
-    cmd_run(a) if a.cmd == "run" else cmd_worker(a)
+    {"run": cmd_run, "worker": cmd_worker, "check": cmd_check}[a.cmd](a)
 
 
 if __name__ == "__main__":

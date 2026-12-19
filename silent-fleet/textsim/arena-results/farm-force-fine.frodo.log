@@ -1,0 +1,14 @@
+frodo: idle, joining 172.16.68.121:7070 at 270f2891a564210462b4027a0952cb6cfea9642703a116a8c9f48927dc260114
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+worker frodo: running the golden seed
+worker frodo: 10 slots on threads 4,5,6,7,8,9,10,11, no thermal limit
+  health  frodo: load 6.1, ram free 7/8 GB, 3400 MHz, jobs 10/10
+  health  frodo: load 8.7, ram free 7/8 GB, 3400 MHz, jobs 10/10
+  health  frodo: load 9.6, ram free 7/8 GB, 3400 MHz, jobs 10/10
+  health  frodo: load 10.0, ram free 7/8 GB, 3400 MHz, jobs 10/10
+  health  frodo: load 10.0, ram free 7/8 GB, 3400 MHz, jobs 10/10
+  health  frodo: load 10.0, ram free 7/8 GB, 3400 MHz, jobs 10/10
+  health  frodo: load 9.4, ram free 7/8 GB, 3400 MHz, jobs 6/10
+frodo: master closed; worker stopped

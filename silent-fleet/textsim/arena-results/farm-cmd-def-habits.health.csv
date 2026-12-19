@@ -1,0 +1,5 @@
+time,node,cpu_c,gpu_c,vram_gb,load,ram_free_gb,cpu_mhz,slots,thermal_error
+2026-12-19 05:53:35,mb-linux,82,35,0.9/8,4.3,29/31,4055,12/12,
+2026-12-19 05:53:35,mbwamkali-X670-AORUS-ELITE-AX,82,56,0.0/24,8.1,44/59,5187,12/12,
+2026-12-19 05:54:35,mb-linux,84,35,0.9/8,9.9,29/31,3892,11/11 (of 12),
+2026-12-19 05:54:35,mbwamkali-X670-AORUS-ELITE-AX,82,56,0.0/24,10.6,44/59,5163,12/12,

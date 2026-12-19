@@ -1,0 +1,14 @@
+# Commander habits: veteran defender with one habit off at a time (tuning variants in sweeps/data-variants).
+# vector0 = no radar vectoring, doubt1 = waits for confirmation, reserve0 = no home fighter reserve,
+# picket0 = picket_km 0 (pickets sit at the station, no extra pickets asked of HQ).
+engine = build/arena
+args = siege 1 10 6
+seed_env = SIEGE_FIRST
+seeds = 0-31
+set MIDWAY_EW = 1
+set MIDWAY_CONVOY = near
+set MIDWAY_CREW_D = regular
+set MIDWAY_CREW_A = regular
+set MIDWAY_CMD_A = regular
+set MIDWAY_CMD_D = veteran
+vary DATA = sweeps/data-variants/vector0, sweeps/data-variants/doubt1, sweeps/data-variants/reserve0, sweeps/data-variants/picket0

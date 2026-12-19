@@ -634,6 +634,14 @@ void World::applyDamage(Ship& s, double raw, DmgType type, int srcSide, int srcO
         hullDmg = raw * (type == DmgType::HE ? 1.3 : 1.0);
     }
     if (hullDmg <= 0) return;
+    // Jared 2026-12-19: experience counts on both ends of a hit. A skilled attacker knows where to aim (more damage,
+    // more parts hit); a skilled crew keeps its weak spots turned away and its least vital sections exposed.
+    double srcSkill = 0.5;
+    if (const Ship* a = ship(srcObj)) srcSkill = a->skill; else if (const Squadron* q = squad(srcObj)) srcSkill = q->skill;
+    const auto& T = db_.tuning;
+    double skillMul = std::clamp((1 + T.skill_hit * (srcSkill - 0.5)) * (1 - T.skill_guard * (s.skill - 0.5)), 0.5, 1.5);
+    double critMul = std::clamp(1 + T.skill_crit * (srcSkill - s.skill), 0.25, 2.0);
+    hullDmg *= skillMul;
     double before = s.hull / s.cls->hull;
     s.hull -= hullDmg;
     if (s.cls->station && s.hull <= 0) s.hull = s.cls->hull * 0.02;   // too big to sink: a station is put out of commission part by part
@@ -654,7 +662,7 @@ void World::applyDamage(Ship& s, double raw, DmgType type, int srcSide, int srcO
             else { if (s.raidPart < 0 || s.comp[size_t(s.raidPart)] == CompState::Destroyed) s.raidPart = int(c); c = Comp(s.raidPart); }
         }
         auto& st = s.comp[size_t(c)];
-        s.compDmg[size_t(c)] += hullDmg * 2.5;   // parts are what the attacker aims at
+        s.compDmg[size_t(c)] += hullDmg * 2.5 * critMul;   // parts are what the attacker aims at (skilled crews find them better)
         CompState ns = s.compDmg[size_t(c)] >= s.cls->station_comp_hp ? CompState::Destroyed : s.compDmg[size_t(c)] >= s.cls->station_comp_hp * 0.5 ? CompState::Damaged : CompState::Ok;
         if (ns != st && int(ns) > int(st)) {
             st = ns; if (st == CompState::Destroyed) { if (t_ - s.lastPartWreckT >= db_.tuning.raid_lock_s) s.raidWrecks = 0; s.lastPartWreckT = t_; ++s.raidWrecks; } s.compHitT[size_t(c)] = t_; s.rebuildProgress[size_t(c)] = 0; s.garrison[size_t(c)] *= 1 - db_.tuning.bombard_kill; ev(s.side, 2, Ev::Component, s.id, -1, int(c), st == CompState::Destroyed ? 1 : 0);
@@ -662,7 +670,7 @@ void World::applyDamage(Ship& s, double raw, DmgType type, int srcSide, int srcO
         }
         return;
     }
-    double p = std::min(0.6, hullDmg / s.cls->hull * 3);
+    double p = std::min(0.6, hullDmg / s.cls->hull * 3 * critMul);
     if (rng_.chance(p)) {
         std::vector<Comp> opts = {Comp::Engines, Comp::Sensors, Comp::ShieldGen};
         if (s.cls->gun.present()) opts.push_back(Comp::Guns);

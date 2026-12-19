@@ -243,3 +243,11 @@ All numbers below live in `data/tuning.cfg` (or `data/classes.cfg` where noted) 
   Follow-up 2026-12-19: switching off picket hunting (7 of 16) or bay-window strikes (8 of 16) changed nothing. Over 32
   sieges the veteran attacker wins 44% and green 58%, a gap about the size of chance. Experience now neither helps nor
   clearly hurts the attacker; making it help needs a new veteran skill (e.g. timing the raid to a defender's overreach).
+- **Skill in every hit (Jared 2026-12-19).** "A veteran would know where to hit a target ... and would have more luck at
+  making sure non critical spots were vulnerable." Every hit on a ship or station is scaled by both crews' skill:
+  damage x (1 + skill_hit*(attacker-0.5)) x (1 - skill_guard*(target-0.5)), and the chance of hitting a part (or part
+  damage on a station) x (1 + skill_crit*(attacker - target)). Attacker = the firing ship or squadron (pilots take their
+  carrier's skill). Knobs in tuning.cfg: skill_hit 0.3, skill_guard 0.3, skill_crit 1.0 (all 0 = old rule). Ship
+  duels: veteran vs green 79% -> 85%, veteran vs regular 62% -> 66%. Arena MIDWAY_CREW_D/A sets crew grade in sieges.
+  Sieges (plan 6 + jammers, near convoys, defender veteran commander + crews): veteran attacker fleet 5 of 16, green
+  attacker fleet 0 of 16. Experience now pays for the attacker, and the defender keeps its edge.

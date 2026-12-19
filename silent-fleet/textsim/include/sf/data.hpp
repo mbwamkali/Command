@@ -107,6 +107,9 @@ struct Tuning {
     double reserve_fighters = 16; // experienced: fighters kept home when a strike goes out
     double hunt_km = 400;
     double hunt_ship_km = 80;     // experienced attacker: its destroyers go after enemy pickets this close
+    double skill_hit = 0.3;       // Jared 2026-12-19: skilled crews hit where it hurts: damage x (1 + skill_hit*(skill-0.5))
+    double skill_guard = 0.3;     // ...and keep their weak spots covered: damage taken x (1 - skill_guard*(skill-0.5))
+    double skill_crit = 1.0;      // part-hit chance x (1 + skill_crit*(attacker skill - target skill))
     double doubt_expert = 0;      // 1 = experienced commanders also wait for confirmation (test switch)         // experienced attacker: hunts enemy light ships this close to the enemy station before the main strike
     double bay_window_s = 900;    // experienced attacker: a raid seen heading home means its carrier will have its bays open within this
     // card 8: garrisons and boarding

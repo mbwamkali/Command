@@ -348,3 +348,7 @@ Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by pu
   veteran with picket hunting off: 7/16; with bay-window strikes off: 8/16 (neither habit is the cause)
   seeds 16-31: veteran 7/16, green 8/15 (one run unfinished)
   overall: veteran attacker 14/32 (44%), green 18/31 (58%); the gap is about one standard error, so it may be chance
+
+== 2026-12-19 skill in every hit (skill_hit 0.3, skill_guard 0.3, skill_crit 1.0); crews and commanders same grade
+  arena grades, rule off -> on: veteran vs green 79% -> 85%, veteran vs regular 62% -> 66%, regular vs trained 64% -> 67%
+  siege vs veteran defence (cmd+crew): veteran attacker 5/16 (s0 2/4, s4 1/4, s8 0/4, s12 2/4), green attacker 0/16

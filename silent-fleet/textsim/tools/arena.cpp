@@ -187,6 +187,10 @@ int main(int argc, char** argv) {
                     add("ammo_ship", 0, 16); add("destroyer", 4, 0); add("destroyer", -4, 0);
                 }
             }
+            // crews (2026-12-19): MIDWAY_CREW_D / MIDWAY_CREW_A = grade or skill for every ship of that side (default 0.5)
+            for (int sd = 0; sd < 2; ++sd) if (const char* cv = std::getenv(sd ? "MIDWAY_CREW_A" : "MIDWAY_CREW_D")) {
+                double gv; char* end; double x = std::strtod(cv, &end); double sk = *end == 0 ? x : db.tuning.gradeSkill(cv, gv) ? gv : 0.5;
+                for (auto& s : w.ships) if (s.side == sd) s.skill = sk; }
             w.start(); AIController ai0(0), ai1(1); ai0.setLevel(2); ai1.setLevel(2);
             if (!std::getenv("MIDWAY_NOOBJ")) for (auto& s : w.ships) if (s.cls->key == "outpost") { ai0.holdObjective = s.id; ai1.takeObjective = s.id; }
             ai1.plan = plan; ai0.homeGuard = std::getenv("MIDWAY_HOMEGUARD") != nullptr;

@@ -105,7 +105,9 @@ struct Tuning {
     int picket_pairs = 3;         // ... and asks HQ for enough ships to make this many pairs
     double vector_km = 160;       // experienced: CAP is vectored onto raids this far from the ship it guards (green: only within 30 km)
     double reserve_fighters = 16; // experienced: fighters kept home when a strike goes out
-    double hunt_km = 400;         // experienced attacker: hunts enemy light ships this close to the enemy station before the main strike
+    double hunt_km = 400;
+    double hunt_ship_km = 80;     // experienced attacker: its destroyers go after enemy pickets this close
+    double doubt_expert = 0;      // 1 = experienced commanders also wait for confirmation (test switch)         // experienced attacker: hunts enemy light ships this close to the enemy station before the main strike
     double bay_window_s = 900;    // experienced attacker: a raid seen heading home means its carrier will have its bays open within this
     // card 8: garrisons and boarding
     double bombard_kill = 0.05;    // share of a section's garrison killed each time its part is knocked down a step (most shelter)

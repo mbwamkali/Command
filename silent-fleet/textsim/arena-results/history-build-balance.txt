@@ -337,3 +337,11 @@ Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by pu
   run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1412  defender   t=240.0h  def lost  32%  att lost  41%  outpost hull   2%  carriers found first by defender (D  3.5h, A  5.2h)
   run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  25%  att lost  42%  outpost hull 100%  carriers found first by defender (D  1.3h, A  4.1h)
   run  3: parts GX BX SX siloX yardX stock 1404  garrison 1354  attacker   t=12.8h  def lost   9%  att lost  54%  outpost hull   2% OUT  carriers found first by defender (D  3.7h, A  5.2h)
+
+== 2026-12-19 veteran attacker fixes (plan 6 + jammers, near convoys, defender veteran, seeds 0-15)
+  before fixes: veteran attacker 1/14, green ~10/16
+  one habit on at a time (before fixes): none 4/8, vectoring 1/8, belief 2/8, hunting 3/8, bay window 3/8
+  after vectoring fix: vectoring-only 4/8; after confirmed-carriers fix: veteran 2/8, green 5/8
+  after fighter-only picket hunting: veteran 3/16
+  after reserve for defenders only: veteran 7/16 (s0 2/4, s4 1/4, s8 1/4, s12 3/4)
+  green on the same code: 10/16 (s0 3/4, s4 2/4, s8 2/4, s12 3/4)

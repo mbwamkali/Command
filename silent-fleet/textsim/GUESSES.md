@@ -232,3 +232,11 @@ All numbers below live in `data/tuning.cfg` (or `data/classes.cfg` where noted) 
   2 parts = veteran vs veteran 1 of 4, green attacker vs veteran 3 of 6; 3 parts = 1 of 4 and 4 of 6.
   Open: a veteran attacker does no better than a green one. Its own habits (picket hunting, early belief in reports)
   don't help it yet. Picket hunting moved to destroyers and the bait group, since carrier strikes gave the carriers away.
+- **Veteran attacker fixes (2026-12-19).** A veteran attacker was winning less often than a green one (1 of 14 vs about 10
+  of 16, veteran defender, plan 6 + jammers). Switching each veteran habit on alone found the causes, now fixed:
+  radar vectoring sent fighters at any raid nearby (now only raids heading at the guarded ship); plans treated a doubtful
+  carrier contact as found (now only confirmed carriers count); picket hunting spent bombers (now fighters only); the
+  16-fighter reserve starved the attacker's escorts (now kept by defenders only). Destroyers screening a carrier no longer
+  hunt. New knobs: `hunt_ship_km` 80, `doubt_expert` 0 (test switch). Same 16 sieges: veteran attacker 7 of 16, green
+  10 of 16. Gap narrowed but a veteran still does no better than green; next guess is that caution (bait spotting,
+  waiting for confirmation) costs the attacker the early raid that wins most sieges.

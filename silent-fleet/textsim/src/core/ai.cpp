@@ -416,7 +416,7 @@ void AIController::update(World& w) {
         // each captain re-thinks on its own clock: 5 s for an average crew, faster for good ones
         auto it = nextThink_.find(s.id);
         if (it != nextThink_.end() && now < it->second) continue;
-        nextThink_[s.id] = now + w.db().tuning.reaction_base_s * w.db().tuning.sk(w.db().tuning.reaction, s.skill);
+        nextThink_[s.id] = now + w.db().tuning.reaction_base_s * w.db().tuning.sk(w.db().tuning.reaction, w.crewSkill(s.side, s.skill));
         // carriers run their own flight deck: the job you gave them is carried out even right after an order
         if (s.cls->bays > 0 && s.airTask != int(AirTask::None)) runAirTask(w, s);
         if (isManual(s.id, now)) { selfPreservation(w, s); continue; }
@@ -480,6 +480,12 @@ void AIController::runCarrier(World& w, Ship& s) {
     double reach = 350;
     int tgt = bestTarget(w, s, reach, true);
     const bool expert = experienced(w);
+    // strike leash (Jared 2026-12-19): an experienced commander's bombers only go at contacts close to home, unless it is a known carrier
+    if (expert && tgt >= 0 && w.db().tuning.strike_leash_km > 0) {
+        const Contact* lc = w.contact(side_, tgt); const Ship* lt = w.ship(tgt);
+        if (lc && !(lt && lt->cls->carrier && lc->best >= ContactLevel::Identified) && dist(lc->estPos, s.pos) > w.db().tuning.strike_leash_km)
+            tgt = bestTarget(w, s, w.db().tuning.strike_leash_km, true);
+    }
     // card 5: an experienced attacker strikes a carrier that is about to recover its raid (bay shield down)
     bool windowStrike = false;
     if (expert && takeObjective >= 0) { int bw = bayWindowTarget(w); if (bw >= 0) { const Contact* bc = w.contact(side_, bw); if (bc && dist(bc->estPos, s.pos) < reach) { tgt = bw; windowStrike = true; } } }
@@ -511,8 +517,9 @@ void AIController::runCarrier(World& w, Ship& s) {
         // target not a carrier and not threatening the station): half the bombers go, the rest wait
         const Ship* tship = w.ship(tgt);
         bool maybeBait = expert && holdObjective >= 0 && !enemyCarriersKnown(w) && tship && !tship->cls->carrier && outsideHold(w, tc->estPos);
+        const double keepF = expert ? std::clamp(w.db().tuning.strike_keep_frac, 0.0, 0.9) : 0;   // strike leash: a share of the bombers stays aboard
         if (bombers > 0) {
-            int nb = maybeBait ? std::max(1, aboard("bomber") / 2) : 0;
+            int nb = maybeBait ? std::max(1, aboard("bomber") / 2) : keepF > 0 ? std::max(1, int(aboard("bomber") * (1 - keepF))) : 0;
             if (aboard("heavy_bomber")) w.orderLaunch(s.id, "heavy_bomber", maybeBait ? std::max(1, aboard("heavy_bomber") / 2) : 0, Mission::Strike, tgt, {}, -1, tag);
             if (aboard("bomber")) w.orderLaunch(s.id, "bomber", nb, Mission::Strike, tgt, {}, -1, tag);
             int keep = homeGuard ? 16 : has(MassStrike) && capUp > 0 ? 0 : 8;

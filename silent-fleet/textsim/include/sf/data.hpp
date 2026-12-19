@@ -106,6 +106,13 @@ struct Tuning {
     double picket_cover_km = 0;   // > 0: picket posts no farther out than this (inside the station's air cover); 0 = picket_km
     double picket_jam_recall = 0; // 1: a picket being jammed falls back to the station's cover until the jamming stops
     double vector_km = 160;       // experienced: CAP is vectored onto raids this far from the ship it guards (green: only within 30 km)
+    // Commander edge (Jared 2026-12-19). Each scales with the commander's grade: x = (commander skill - 0.5) / 0.2,
+    // so regular = 0, veteran = +1, trained = -0.5, green = -1.5. All 0 = off (behaviour unchanged).
+    double cmd_lift = 0;          // leadership: crew skill + cmd_lift * x for every ship and squadron on the side
+    double cmd_jam_resist = 0;    // steady under jamming: the share of jamming loss removed = cmd_jam_resist * x (negative x: worse)
+    double cmd_deck = 0;          // faster deck: bay cycle, bay shield and launch times * (1 - cmd_deck * x)
+    double strike_leash_km = 0;   // > 0: an experienced commander's bombers only go at contacts this close (a known carrier excepted)
+    double strike_keep_frac = 0;  // experienced: this share of bombers stays aboard when a strike goes out
     double reserve_fighters = 16; // experienced: fighters kept home when a strike goes out
     double hunt_km = 400;
     double hunt_ship_km = 80;     // experienced attacker: its destroyers go after enemy pickets this close

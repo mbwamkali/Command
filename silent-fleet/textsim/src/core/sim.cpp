@@ -238,7 +238,7 @@ void World::doLaunches() {
         q.skill = s.skill; q.mission = Mission(r.mission); q.target = r.target; q.point = r.point; q.guard = r.guard; q.groupTag = r.groupTag;
         if (cc->torps > 0) { int each = std::min(cc->torps, s.airTorps / n); q.torpsEach = each; s.airTorps -= each * n; }
         q.launchedT = t_; q.enduranceLeft_s = cc->endurance_min * 60; q.boostLeft_s = cc->boost_min * 60;
-        s.lastLaunchT = t_; s.baysOpenUntil = t_ + 30 + db_.tuning.bay_raise_s;
+        s.lastLaunchT = t_; s.baysOpenUntil = t_ + (30 + db_.tuning.bay_raise_s) * deckMul(s.side);
         squads.push_back(q);
         ev(s.side, 1, Ev::SquadronLaunched, q.id, q.target, n);
     }
@@ -252,7 +252,7 @@ void World::doLaunches() {
 
 bool World::baysDown(Ship& s) {
     // shield over the bays: down (open) while t < baysOpenUntil. Coming down takes bay_lower_s, and the bay is exposed meanwhile.
-    if (t_ > s.baysOpenUntil && t_ >= s.bayLowerDoneT) s.bayLowerDoneT = t_ + db_.tuning.bay_lower_s;
+    if (t_ > s.baysOpenUntil && t_ >= s.bayLowerDoneT) s.bayLowerDoneT = t_ + db_.tuning.bay_lower_s * deckMul(s.side);
     s.baysOpenUntil = std::max(s.baysOpenUntil, t_ + 1);
     return t_ >= s.bayLowerDoneT;
 }
@@ -268,7 +268,7 @@ void World::landSquadron(Squadron& q, Ship& c) {
     c.hangar[q.cls->key] += q.count;
     c.airTorps += q.torpsEach * q.count;
     q.status = Status::Landed;
-    c.baysOpenUntil = t_ + 30 + db_.tuning.bay_raise_s; c.lastLaunchT = t_;
+    c.baysOpenUntil = t_ + (30 + db_.tuning.bay_raise_s) * deckMul(c.side); c.lastLaunchT = t_;
     ev(q.side, 1, Ev::SquadronLanded, q.id, c.id, q.count);
     for (auto& sd : sides) { auto it = sd.contacts.find(q.id); if (it != sd.contacts.end()) it->second.gone = true; }
 }
@@ -366,7 +366,7 @@ void World::doSquadronMovement() {
                 int n = q.torpsEach * q.count;
                 if (tc) {
                     Vec2 lead = ts->pos + objVel(ts->id) * (dTrue / kmhToKms(tc->speed_kmh));
-                    for (int k = 0; k < n; ++k) spawnTorp(q.side, q.id, tc, q.pos + Vec2(rng_.normal() * 0.3, rng_.normal() * 0.3), normDeg(bearingDeg(q.pos, lead) + rng_.normal() * 3 * db_.tuning.sk(db_.tuning.bomber_aim, q.skill)), ts->id);
+                    for (int k = 0; k < n; ++k) spawnTorp(q.side, q.id, tc, q.pos + Vec2(rng_.normal() * 0.3, rng_.normal() * 0.3), normDeg(bearingDeg(q.pos, lead) + rng_.normal() * 3 * db_.tuning.sk(db_.tuning.bomber_aim, crewSkill(q.side, q.skill))), ts->id);
                 }
                 q.torpsEach = 0;
                 ev(q.side, 2, Ev::StrikeReleased, q.id, q.target, n);
@@ -498,7 +498,7 @@ void World::doTorpedoes() {
 
 // ---------------------------------------------------------------- gunnery
 double World::gunAimError(const Ship& s, const Contact& c, double r) const {
-    double sigma = r * s.cls->gun.dispersion * db_.tuning.sk(db_.tuning.gun_scatter, s.skill);
+    double sigma = r * s.cls->gun.dispersion * db_.tuning.sk(db_.tuning.gun_scatter, crewSkill(s.side, s.skill));
     if (s.comp[size_t(Comp::Sensors)] != CompState::Ok) sigma *= 1.5;
     if (c.level == ContactLevel::Blip) sigma += 2.0;
     return sigma;
@@ -543,7 +543,7 @@ void World::fireSalvo(Ship& s, int targetObj, const Contact& c) {
     for (int k = 0; k < g.shells; ++k) sv.points.push_back(aim + Vec2(rng_.normal() * sigma, rng_.normal() * sigma));
     salvos.push_back(sv);
     s.salvosLeft--; s.lastFiredT = t_;
-    double reload = g.reload_s * db_.tuning.sk(db_.tuning.gun_reload, s.skill) * (s.comp[size_t(Comp::Guns)] == CompState::Damaged ? 2 : 1);
+    double reload = g.reload_s * db_.tuning.sk(db_.tuning.gun_reload, crewSkill(s.side, s.skill)) * (s.comp[size_t(Comp::Guns)] == CompState::Damaged ? 2 : 1);
     s.gunReadyT = t_ + reload;
     if (targetObj != s.lastEngagedTarget) { s.lastEngagedTarget = targetObj; ev(s.side, 2, Ev::Engaging, s.id, targetObj, 0, r); }
     if (s.salvosLeft == g.salvos / 4) ev(s.side, 2, Ev::AmmoLow, s.id, -1, s.salvosLeft, 0, "main battery");
@@ -639,10 +639,11 @@ void World::applyDamage(Ship& s, double raw, DmgType type, int srcSide, int srcO
     // Jared 2026-12-19: experience counts on both ends of a hit. A skilled attacker knows where to aim (more damage,
     // more parts hit); a skilled crew keeps its weak spots turned away and its least vital sections exposed.
     double srcSkill = 0.5;
-    if (const Ship* a = ship(srcObj)) srcSkill = a->skill; else if (const Squadron* q = squad(srcObj)) srcSkill = q->skill;
+    if (const Ship* a = ship(srcObj)) srcSkill = crewSkill(a->side, a->skill); else if (const Squadron* q = squad(srcObj)) srcSkill = crewSkill(q->side, q->skill);
+    const double tgtSkill = crewSkill(s.side, s.skill);
     const auto& T = db_.tuning;
-    double skillMul = std::clamp((1 + T.skill_hit * (srcSkill - 0.5)) * (1 - T.skill_guard * (s.skill - 0.5)), 0.5, 1.5);
-    double critMul = std::clamp(1 + T.skill_crit * (srcSkill - s.skill), 0.25, 2.0);
+    double skillMul = std::clamp((1 + T.skill_hit * (srcSkill - 0.5)) * (1 - T.skill_guard * (tgtSkill - 0.5)), 0.5, 1.5);
+    double critMul = std::clamp(1 + T.skill_crit * (srcSkill - tgtSkill), 0.25, 2.0);
     hullDmg *= skillMul;
     double before = s.hull / s.cls->hull;
     s.hull -= hullDmg;
@@ -727,7 +728,7 @@ void World::doAirCombat() {
             double d = dist(a.pos, b.pos); if (d < bd) { bd = d; best = int(j); }
         }
         if (best < 0) continue;
-        dmg.push_back({best, a.count * a.cls->air_attack * DT * 0.05 * rng_.range(0.5, 1.5) * db_.tuning.sk(db_.tuning.air_dealt, a.skill) * db_.tuning.sk(db_.tuning.air_taken, squads[best].skill)});
+        dmg.push_back({best, a.count * a.cls->air_attack * DT * 0.05 * rng_.range(0.5, 1.5) * db_.tuning.sk(db_.tuning.air_dealt, crewSkill(a.side, a.skill)) * db_.tuning.sk(db_.tuning.air_taken, crewSkill(squads[best].side, squads[best].skill))});
         Squadron& b = squads[best];
         if (a.engagedWith != b.id) {
             // report the first exchange of each pairing
@@ -772,7 +773,7 @@ void World::doAA() {
                 if (score < bd) { bd = score; best = &q; } }
             if (best) {
                 double aaMul = !s.cls->station ? 1.0 : s.comp[size_t(Comp::Guns)] == CompState::Destroyed ? 0.0 : s.comp[size_t(Comp::Guns)] == CompState::Damaged ? 0.5 : 1.0;
-                best->dmgPool += aaMul * s.cls->aa_rating * DT * best->cls->aa_vuln * rng_.range(0.5, 1.5) * db_.tuning.sk(db_.tuning.aa_dealt, s.skill) * db_.tuning.sk(db_.tuning.aa_taken, best->skill);
+                best->dmgPool += aaMul * s.cls->aa_rating * DT * best->cls->aa_vuln * rng_.range(0.5, 1.5) * db_.tuning.sk(db_.tuning.aa_dealt, crewSkill(s.side, s.skill)) * db_.tuning.sk(db_.tuning.aa_taken, crewSkill(best->side, best->skill));
                 int kills = 0;
                 while (best->dmgPool >= best->cls->hp && kills < best->count) { best->dmgPool -= best->cls->hp; ++kills; }
                 if (kills > 0) { int left = best->count - kills; loseCraft(*best, kills, s.side); if (left > 0) ev(s.side, 1, Ev::AirKills, s.id, best->id, kills); }
@@ -812,7 +813,7 @@ void World::doShieldsAndRepair() {
         }
         if (dmgIdx != s.lastRepairIdx) { s.repairProgress = 0; s.lastRepairIdx = dmgIdx; }
         if (dmgIdx >= 0) {
-            s.repairProgress += DT * db_.tuning.sk(db_.tuning.repair, s.skill);
+            s.repairProgress += DT * db_.tuning.sk(db_.tuning.repair, crewSkill(s.side, s.skill));
             if (s.repairProgress >= s.cls->repair_s * db_.tuning.techOf(dmgIdx)) {
                 s.repairProgress = 0; s.comp[dmgIdx] = CompState::Ok;
                 ev(s.side, 1, Ev::Repaired, s.id, -1, dmgIdx);

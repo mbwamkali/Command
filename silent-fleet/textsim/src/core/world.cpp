@@ -244,7 +244,7 @@ std::string World::impl_orderLaunch(int id, const std::string& craft, int count,
     double cycles = std::ceil(double(slots) / (8.0 * bays));
     double startAt = std::max(t_, s->launchQ.empty() ? t_ : s->launchQ.back().readyAt);
     LaunchReq r; r.craft = craft; r.count = count; r.mission = int(m); r.target = target; r.point = point;
-    r.guard = guard < 0 && m == Mission::CAP ? s->id : guard; r.readyAt = startAt + cycles * 30; r.groupTag = groupTag;
+    r.guard = guard < 0 && m == Mission::CAP ? s->id : guard; r.readyAt = startAt + cycles * 30 * deckMul(s->side); r.groupTag = groupTag;
     s->launchQ.push_back(r);
     return "";
 }

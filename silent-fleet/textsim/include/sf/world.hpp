@@ -296,6 +296,9 @@ public:
     std::string orderLand(int ship, int station);         // card 8: put this ship's marines aboard an enemy station whose guns are wrecked      // radar-guided interception: send a CAP squadron out to meet a raid (-1 = back to its ship)
     void launchArms(Ship& s, int targetObj, int n = 0);
     bool hearsRadar(const Ship& s, const Ship& emitter) const;
+    double cmdX(int side) const;                    // commander grade step from regular: green -1.5, regular 0, veteran +1
+    double crewSkill(int side, double skill) const; // crew skill with the commander's leadership lift (cmd_lift)
+    double deckMul(int side) const;                 // carrier deck timing multiplier (cmd_deck)
     double jamFactor(const Ship& sensor, const Ship* target) const;   // 1 = unjammed
     // command organization
     std::vector<Group> groups;

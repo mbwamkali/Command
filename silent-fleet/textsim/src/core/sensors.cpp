@@ -75,7 +75,7 @@ void World::doSensors() {
         std::vector<Own> own;
         for (auto& o : ships) {
             if (!o.alive() || o.side != S) continue;
-            double sk = db_.tuning.sk(db_.tuning.sensors, o.skill);
+            double sk = db_.tuning.sk(db_.tuning.sensors, crewSkill(o.side, o.skill));
             CompState cs = o.comp[size_t(Comp::Sensors)];
             own.push_back({&o, (cs == CompState::Ok ? 1.0 : cs == CompState::Damaged || o.cls->station ? 0.5 : 0.2) * sk,   // stations keep backup arrays
                            (cs == CompState::Ok ? 1.0 : 0.5) * sk, sk, 1.0});
@@ -200,8 +200,13 @@ namespace sf {
 double World::jamFactor(const Ship& o, const Ship* tgt) const {
     double f = 1; int n = 0;
     for (auto& j : ships) if (j.alive() && j.side != o.side && j.jamming && !j.cloaked && (dist(j.pos, o.pos) <= j.cls->jam_km || (tgt && dist(j.pos, tgt->pos) <= j.cls->jam_cover_km))) { f = std::min(f, j.cls->jam_factor); n++; }
-    return n >= 2 ? f * 0.85 : f;
+    f = n >= 2 ? f * 0.85 : f;
+    if (db_.tuning.cmd_jam_resist != 0 && f < 1) f = std::clamp(1 - (1 - f) * (1 - db_.tuning.cmd_jam_resist * cmdX(o.side)), 0.02, 1.0);
+    return f;
 }
+double World::cmdX(int side) const { return side < 0 || side >= int(sides.size()) ? 0 : std::clamp((sides[side].cmdSkill - 0.5) / 0.2, -1.5, 1.5); }
+double World::crewSkill(int side, double skill) const { return db_.tuning.cmd_lift == 0 ? skill : std::clamp(skill + db_.tuning.cmd_lift * cmdX(side), 0.0, 1.0); }
+double World::deckMul(int side) const { return db_.tuning.cmd_deck == 0 ? 1 : std::clamp(1 - db_.tuning.cmd_deck * cmdX(side), 0.3, 2.5); }
 // Passive listening: a radar is heard well beyond the range at which it can see you.
 bool World::hearsRadar(const Ship& s, const Ship& e) const {
     if (!e.alive() || e.side == s.side || e.cloaked || e.comp[size_t(Comp::Sensors)] == CompState::Destroyed) return false;

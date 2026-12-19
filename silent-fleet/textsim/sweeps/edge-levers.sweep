@@ -1,0 +1,10 @@
+# Commander edge levers (Jared 2026-12-19): each lever alone and all together, in the key cells of the grade grid.
+# Cells are defender|attacker grades (commander and crews matched). Siege plan 6, near convoys, jamming on, seeds 0-31.
+engine = build/arena
+args = siege 1 10 6
+seed_env = SIEGE_FIRST
+seeds = 0-31
+set MIDWAY_CONVOY = near
+set MIDWAY_EW = 1
+vary MIDWAY_CMD_D+MIDWAY_CREW_D|MIDWAY_CMD_A+MIDWAY_CREW_A = veteran|green, green|veteran, regular|regular, veteran|regular, regular|veteran
+vary DATA = sweeps/data-variants/edge-lift10, sweeps/data-variants/edge-lift20, sweeps/data-variants/edge-leash, sweeps/data-variants/edge-jam, sweeps/data-variants/edge-deck, sweeps/data-variants/edge-all

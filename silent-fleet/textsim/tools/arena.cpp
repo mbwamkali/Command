@@ -7,6 +7,9 @@
 #include <map>
 #include "sf/ai.hpp"
 #include "sf/world.hpp"
+#include "../src/report/report.hpp"
+#include "../src/report/lines.hpp"
+#include <sstream>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -226,8 +229,29 @@ int main(int argc, char** argv) {
               for (int sd = 0; sd < 2; ++sd) for (auto& [k, n] : by[sd]) fleet[sd] += (fleet[sd].empty() ? "" : " ") + k + ":" + std::to_string(n); }
             double found[2] = {-1, -1};   // when each side first had an enemy carrier on its plot
             bool tr = std::getenv("ARENA_TRACE") && i == firstSeed;
+            // battle replay (Jared 2026-12-19: something to watch): ARENA_REPLAY=<file.json> records the first seed's
+            // ships and squadrons every 3 minutes, plus the notable reports and staff lines of both sides
+            const char* replayPath = i == firstSeed ? std::getenv("ARENA_REPLAY") : nullptr;
+            std::ostringstream rf, rl; bool rfFirst = true, rlFirst = true;
+            static LineBank rlines; static bool rlinesOk = false; if (replayPath && !rlinesOk) { std::string e2; rlinesOk = rlines.load(std::string(argv[1]) + "/lines.cfg", e2); }
+            Reporter rep0(w, 0), rep1(w, 1); if (rlinesOk) rep0.lines = rep1.lines = &rlines;
+            auto jstr = [](const std::string& s) { std::string o = "\""; for (char c : s) { if (c == '"' || c == '\\') o += '\\'; if (c == '\n') { o += "\\n"; continue; } if ((unsigned char)c >= 32) o += c; } return o + "\""; };
             const char* endWhy = "time"; double outSince = -1;
             while (!w.result().over) { ai0.update(w); ai1.update(w); w.step(); auto evs = w.drainEvents();
+                if (replayPath) {
+                    if (int(w.time()) % 180 == 0) {
+                        rf << (rfFirst ? "" : ",\n") << "[" << int(w.time()) << ",["; rfFirst = false; bool f = true;
+                        for (auto& s : w.ships) if (s.alive() && (s.side == 0 || s.side == 1)) { char b2[96]; std::snprintf(b2, sizeof b2, "%s[%d,%.1f,%.1f,%d,%d,%d]", f ? "" : ",", s.id, s.pos.x, s.pos.y, int(100 * s.hull / std::max(1.0, s.cls->hull)), s.cls->shield > 0 ? int(100 * s.shield / s.cls->shield) : -1, s.cloaked ? 1 : 0); rf << b2; f = false; }
+                        rf << "],["; f = true;
+                        for (auto& q : w.squads) if (q.alive()) { char b2[128]; std::snprintf(b2, sizeof b2, "%s[%d,%.1f,%.1f,%d,%d,\"%s\"]", f ? "" : ",", q.side, q.pos.x, q.pos.y, q.count, int(q.mission), q.cls ? q.cls->key.c_str() : ""); rf << b2; f = false; }
+                        rf << "]]";
+                    }
+                    for (auto& e : evs) if (e.side == 0 || e.side == 1) if (e.prio >= 2 || e.kind == Ev::Note) {
+                        std::string line = (e.side ? rep1 : rep0).format(e); if (line.empty()) continue;
+                        if (auto c = line.find("] "); c != std::string::npos && c < 12) line = line.substr(c + 2);
+                        rl << (rlFirst ? "" : ",\n") << "[" << int(e.t) << "," << e.side << "," << e.prio << "," << (e.kind == Ev::Note ? 1 : e.kind == Ev::ShipLost ? 2 : 0) << "," << jstr(line) << "]"; rlFirst = false;
+                    }
+                }
                 if (siege && int(w.time()) % 600 == 0) {   // operation end conditions (Jared: past 10 days the attack has failed)
                     const Ship* st = nullptr; for (auto& s : w.ships) if (s.cls->key == "outpost") st = &s;
                     auto dead = [&](Comp c) { return st->comp[size_t(c)] == CompState::Destroyed; };
@@ -297,6 +321,10 @@ int main(int argc, char** argv) {
                     100 * (1 - w.sidePoints(0, true) / std::max(1.0, double(w.sides[0].startPoints))), 100 * (1 - w.sidePoints(1, true) / std::max(1.0, double(w.sides[1].startPoints))),
                     cs(Comp::Guns), cs(Comp::Bays), cs(Comp::ShieldGen), cs(Comp::Stores), cs(Comp::Yard), stn ? 100 * stn->hull / stn->cls->hull : 0, gar, sent, arrived, sunkC,
                     found[0] / 3600, found[1] / 3600, airD, airLD, airA, airLA, lstS(sd).c_str(), lstS(sa).c_str());
+                if (replayPath) if (FILE* rfp = std::fopen(replayPath, "w")) {
+                    std::fprintf(rfp, "{\"seed\":%d,\"winner\":%s,\"end\":%s,\"hours\":%.2f,\"cmd\":[%.2f,%.2f],\n\"ships\":{", i, jstr(win == 1 ? "attacker" : win == 0 ? "defender" : "draw").c_str(), jstr(endWhy).c_str(), w.time() / 3600, w.sides[0].cmdSkill, w.sides[1].cmdSkill);
+                    bool f = true; for (auto& s : w.ships) if (s.side == 0 || s.side == 1) { std::fprintf(rfp, "%s\"%d\":[%d,%s,%s,%s,%d]", f ? "" : ",", s.id, s.side, jstr(s.cls->abbrev).c_str(), jstr(s.cls->name).c_str(), jstr(s.callsign).c_str(), s.cls->station ? 1 : 0); f = false; }
+                    std::fprintf(rfp, "},\n\"frames\":[%s],\n\"log\":[%s]}\n", rf.str().c_str(), rl.str().c_str()); std::fclose(rfp); }
                 csvRow("mode,seed,plan,days,cmd_d,cmd_a,crew_d,crew_a,ew,convoy,winner,end,hours,def_lost_pct,att_lost_pct,guns,bays,shieldgen,silos,yard,outpost_hull_pct,garrison,convoys_sent,convoys_in,convoys_sunk,found_by_d_h,found_by_a_h,air_sorties_d,air_lost_d,air_sorties_a,air_lost_a,sunk_d,sunk_a,hunch_ok_d,hunch_bad_d,hunch_ok_a,hunch_bad_a,rep_wrong_d,rep_fixed_d,rep_wrong_a,rep_fixed_a,ships_d,ships_a,craft_d,craft_a,pts_d,pts_a", std::string(b) + "," + std::to_string(ai0.hunchesRight) + "," + std::to_string(ai0.hunchesWrong) + "," + std::to_string(ai1.hunchesRight) + "," + std::to_string(ai1.hunchesWrong) + "," + std::to_string(w.sides[0].reportsWrong) + "," + std::to_string(w.sides[0].reportsFixed) + "," + std::to_string(w.sides[1].reportsWrong) + "," + std::to_string(w.sides[1].reportsFixed) + "," + fleet[0] + "," + fleet[1] + "," + std::to_string(craft0[0]) + "," + std::to_string(craft0[1]) + "," + std::to_string(pts0[0]) + "," + std::to_string(pts0[1]));
             }
         }

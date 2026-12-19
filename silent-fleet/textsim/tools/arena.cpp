@@ -178,7 +178,7 @@ int main(int argc, char** argv) {
             // card 1 (Jared 2026-12-18): an experienced base commander asks HQ for the picket ships the screen needs; the AI
             // chain grants it before the attack (MIDWAY_HQ=deny to refuse). They start on the outer posts.
             if (const char* cd = std::getenv("MIDWAY_CMD_D")) {
-                AIController hq(0); std::string g = cd; size_t c = g.find(','); if (c != std::string::npos) g = g.substr(0, c);
+                AIController hq(0); std::string g = cd; size_t c = g.find_first_of(",/"); if (c != std::string::npos) g = g.substr(0, c);
                 double gv; char* end; double x = std::strtod(g.c_str(), &end); hq.cmdSkill = *end == 0 ? x : db.tuning.gradeSkill(g, gv) ? gv : 0.5;
                 for (auto& s : w.ships) if (s.cls->key == "outpost") hq.holdObjective = s.id;
                 auto req = hq.requests(w);
@@ -205,10 +205,10 @@ int main(int argc, char** argv) {
             w.start(); AIController ai0(0), ai1(1); ai0.setLevel(2); ai1.setLevel(2);
             if (!std::getenv("MIDWAY_NOOBJ")) for (auto& s : w.ships) if (s.cls->key == "outpost") { ai0.holdObjective = s.id; ai1.takeObjective = s.id; }
             ai1.plan = plan; ai0.homeGuard = std::getenv("MIDWAY_HOMEGUARD") != nullptr;
-            // commanders (history lessons): MIDWAY_CMD_D / MIDWAY_CMD_A = "<grade or skill>[,<temperament>[,<name>]]",
+            // commanders (history lessons): MIDWAY_CMD_D / MIDWAY_CMD_A = "<grade or skill>[,<temperament>[,<name>]]" ('/' works as ',')
             // e.g. veteran,cautious or veteran,cautious,Commodore Vey (the name is a label for reports and replays)
-            auto setCmd = [&](AIController& ai, const char* env, SideState& sd) { const char* v = std::getenv(env); if (!v) return; std::string s(v), g = s, t, nm; size_t c = s.find(',');
-                if (c != std::string::npos) { g = s.substr(0, c); t = s.substr(c + 1); size_t c2 = t.find(','); if (c2 != std::string::npos) { nm = t.substr(c2 + 1); t = t.substr(0, c2); } }
+            auto setCmd = [&](AIController& ai, const char* env, SideState& sd) { const char* v = std::getenv(env); if (!v) return; std::string s(v), g = s, t, nm; size_t c = s.find_first_of(",/");   // '/' too, so farm sweeps (comma lists) can vary it
+                if (c != std::string::npos) { g = s.substr(0, c); t = s.substr(c + 1); size_t c2 = t.find_first_of(",/"); if (c2 != std::string::npos) { nm = t.substr(c2 + 1); t = t.substr(0, c2); } }
                 double gv; char* end; double x = std::strtod(g.c_str(), &end); ai.cmdSkill = *end == 0 ? x : db.tuning.gradeSkill(g, gv) ? gv : 0.5; ai.temper = AIController::temperFromName(t);
                 sd.cmdTemper = t; sd.cmdName = nm; };
             setCmd(ai0, "MIDWAY_CMD_D", w.sides[0]); setCmd(ai1, "MIDWAY_CMD_A", w.sides[1]); w.sides[0].cmdSkill = ai0.cmdSkill; w.sides[1].cmdSkill = ai1.cmdSkill;

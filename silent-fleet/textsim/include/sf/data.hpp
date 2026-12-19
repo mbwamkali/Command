@@ -118,7 +118,8 @@ struct Tuning {
     // sometimes gets a wrong hunch instead (chance hunch_wrong * -x). Regular commanders get none. 0 = off.
     double hunch_skill = 0;        // master switch and strength of the roll
     double hunch_wrong = 0.2;      // below regular: chance per -x of a wrong hunch
-    double hunch_distract = 1;     // "too small, probably a distraction": hold the deck home while the visible enemy is small
+    double hunch_distract = 1;     // "too small, probably a distraction": 1 = hold the deck home while the visible enemy is small;
+                                   // 2 = sharpen: strike a carrier or battleship if one is on the plot, else send scouts after the main force
     double hunch_small_frac = 0.5; //   small = visible enemy points below this share of the expected enemy (our own starting points)
     double hunch_quiet = 1;        // "it's been too quiet": raise alert, double the fighter cover, scout the likely approach
     double hunch_quiet_s = 5400;   //   quiet = no enemy ship seen for this long

@@ -312,7 +312,7 @@ void AIController::hunches(World& w) {
     if (T.hunch_distract > 0 && holdObjective >= 0 && fresh) {
         const bool small = seenPts < T.hunch_small_frac * std::max(1, fleetPts_);
         bool felt = false;
-        if (small && x > 0 && hunchRoll(w, true)) { felt = true; ++hunchesRight; hunchLog.push_back({now, "Too small a force for a real attack. This is a distraction: hold the deck home."}); w.staffNote(side_, "@hunch_distract|#Too small a force for a real attack, sir. I think it's a distraction. Recommend we hold the deck home."); }
+        if (small && x > 0 && hunchRoll(w, true)) { felt = true; ++hunchesRight; hunchLog.push_back({now, "Too small a force for a real attack. This is a distraction: where is the main force?"}); w.staffNote(side_, T.hunch_distract >= 2 ? "@hunch_distract|#Too small a force for a real attack, sir. That's the decoy. Recommend we find their main force." : "@hunch_distract|#Too small a force for a real attack, sir. I think it's a distraction. Recommend we hold the deck home."); }
         else if (!small && x < 0 && hunchRoll(w, false)) { felt = true; ++hunchesWrong; hunchLog.push_back({now, "That's only a feint. Hold the deck home."}); w.staffNote(side_, "@hunch_distract|#Too small a force for a real attack, sir. I think it's a distraction. Recommend we hold the deck home."); }
         else if (x < 0 && small && distraction_) { distraction_ = false; }   // a green commander drops a wary mood at the next report
         if (felt) { distraction_ = true; distractionUntil_ = now + 3600; }
@@ -544,8 +544,25 @@ void AIController::runCarrier(World& w, Ship& s) {
     double reach = 350;
     int tgt = bestTarget(w, s, reach, true);
     const bool expert = experienced(w);
+    // hunch "too small, probably a distraction", sharpened (Jared 2026-12-19): "that's the decoy, so where's the main force?"
+    // Strike a carrier or battleship if one is on the plot; otherwise send scouts off the decoy's bearing to find it.
+    if (distraction_ && holdObjective >= 0 && w.db().tuning.hunch_distract >= 2) {
+        int cap = -1; double cd = reach;
+        for (auto& [id, c] : plot_) if (c.kind == ObjKind::Ship && !c.gone) if (const Ship* t = w.ship(id)) {
+            const ShipClass* k = cl(t, id); if (!(k->carrier || k->abbrev == "BB") || k->station) continue;
+            if (auto dt = doubted_.find(id); dt != doubted_.end() && dt->second > now) continue;
+            if (double d = dist(c.estPos, s.pos); d < cd) { cd = d; cap = id; }
+        }
+        if (cap >= 0) tgt = cap;
+        else if (!queued && scoutUp == 0 && aboard("scout") > 0 && now - lastHunchScoutT_ > 1800) {
+            lastHunchScoutT_ = now;
+            double axis = bearingDeg({0, 0}, sd.searchDir), off = 40;
+            if (tgt >= 0) if (const Contact* dc = w.contact(side_, tgt)) off = normDeg(bearingDeg(s.pos, dc->estPos) - axis) > 180 ? 40 : -40;   // the side away from the decoy
+            w.orderLaunch(s.id, "scout", std::min(2, aboard("scout")), Mission::Scout, -1, s.pos + headingVec(normDeg(axis + off)) * 300, -1); return;
+        }
+    }
     // hunch "too small, probably a distraction": the deck stays home for anything outside the hold radius
-    if (distraction_ && holdObjective >= 0 && tgt >= 0) if (const Contact* hc = w.contact(side_, tgt)) if (outsideHold(w, hc->estPos)) {
+    if (distraction_ && holdObjective >= 0 && tgt >= 0 && w.db().tuning.hunch_distract < 2) if (const Contact* hc = w.contact(side_, tgt)) if (outsideHold(w, hc->estPos)) {
         const Ship* ht = w.ship(tgt); if (!(ht && cl(ht, tgt)->bays >= 4 && cl(ht, tgt)->flank_kmh > 0)) tgt = -1;   // a fleet carrier is never the distraction
     }
     // strike leash (Jared 2026-12-19): an experienced commander's bombers only go at contacts close to home, unless it is a known carrier

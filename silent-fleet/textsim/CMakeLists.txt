@@ -40,4 +40,4 @@ add_executable(frame_dump examples/frame_dump.cpp)
 target_link_libraries(frame_dump PRIVATE sfreport)
 
 add_executable(arena tools/arena.cpp)
-target_link_libraries(arena PRIVATE sfcore)
+target_link_libraries(arena PRIVATE sfcore sfreport)

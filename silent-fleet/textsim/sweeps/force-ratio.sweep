@@ -1,0 +1,14 @@
+# Force ratio (Jared 2026-12-19): how big an attacking fleet each grade needs to take a regular station.
+# Attacking fleet x0.75 .. x2 (cost ratio ~1.0 to ~2.6 against the defence). Leadership +0.2 is the default now.
+# Defender regular; attacker green, regular, veteran (commander and crews). Plan 6, near convoys, jamming on and off.
+engine = build/arena
+args = siege 1 10 6
+seed_env = SIEGE_FIRST
+seeds = 0-31
+show = hours, def_lost_pct, att_lost_pct
+set MIDWAY_CONVOY = near
+set MIDWAY_CMD_D = regular
+set MIDWAY_CREW_D = regular
+vary MIDWAY_CMD_A+MIDWAY_CREW_A = green, regular, veteran
+vary MIDWAY_ATT_SCALE = 0.75, 1, 1.25, 1.5, 1.75, 2
+vary MIDWAY_EW = 1, 0

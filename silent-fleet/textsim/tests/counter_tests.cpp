@@ -1,6 +1,8 @@
 // Scripted battles that check the intended counters still hold after any tuning change.
 // Each case runs many seeds with AI on both sides and checks how often the expected side wins.
 #include "console.hpp"
+#include "json.hpp"
+#include "lines.hpp"
 #include "sf/ai.hpp"
 #include "sf/battle.hpp"
 #include "sf/world.hpp"
@@ -470,6 +472,158 @@ int main(int argc, char** argv) {
         for (int i = 0; i < N; ++i) { vet += run(0.7, 2400 + i); green += run(0.2, 2400 + i); }
         if (verbose) std::printf("  [vector] bombers reaching 20 km of the carrier: veteran %d, green %d (of %d)\n", vet, green, 8 * N);
         check("Radar-vectored fighters thin a raid before it arrives", vet < green ? N : 0, N, 1.0);
+    }
+    // ---- view and voice features (2026-12-19): none of these may change what happens in a battle
+    std::string fcScn; readTextFile(dir + "/scenarios/first_contact.scn", fcScn);
+    auto fcWorld = [&](const std::string& extraLines, ScenarioExtras& ex) { auto w = std::make_unique<World>(db); std::string e;
+        if (!loadScenarioText(fcScn + "\n" + extraLines + "\n", "first_contact.scn", *w, ex, e)) { std::printf("    scenario: %s\n", e.c_str()); return std::unique_ptr<World>(); } return w; };
+    auto fingerprint = [](const World& w) { double h = w.time(); for (auto& s : w.ships) h = h * 1.000001 + s.hull + s.shield + s.pos.x * 7 + s.pos.y * 13; for (auto& q : w.squads) h += q.count * 3 + q.pos.x; return h; };
+    { // 25. Commander tag: name and temperament from the scenario, the old form still works, and replays carry them.
+        ScenarioExtras ex, ex2;
+        auto w = fcWorld("commander 1 veteran cautious Commodore Ilse Varrow", ex);
+        auto w2 = fcWorld("commander 1 0.4", ex2);
+        bool ok = w && w2 && w->sides[1].cmdName == "Commodore Ilse Varrow" && w->sides[1].cmdTemper == "cautious" && ex.commander[1].name == "Commodore Ilse Varrow"
+               && ex2.commander[1].skill == 0.4 && ex2.commander[1].name.empty() && ex2.commander[1].temper.empty();
+        auto w3 = std::unique_ptr<World>(); { ScenarioExtras e3; w3 = fcWorld("commander 0 green Rook Abernathy", e3); ok = ok && w3 && e3.commander[0].temper.empty() && e3.commander[0].name == "Rook Abernathy"; }
+        std::string path = dir + "/../build/.cmdtag_test.rep", e, scn; uint64_t sd; std::vector<OrderRecord> ord; ReplayInfo info;
+        if (ok) { w->sides[1].cmdSkill = ex.commander[1].skill; /* the frontend hands the skill on, as main.cpp does */ Battle b(*w, 0); b.tick(); ok = b.saveReplay(path, "x.scn", e) && Battle::loadReplay(path, scn, sd, ord, e, nullptr, &info); std::remove(path.c_str()); }
+        bool found = false; for (auto& c : info.commanders) if (c.side == 1 && c.name == "Commodore Ilse Varrow" && c.temper == "cautious" && c.grade == "veteran") found = true;
+        if (verbose) std::printf("  [commander] parsed %d, replay header %d %s\n", ok, found, e.c_str());
+        check("Commander name and temperament reach the side and the replay", ok && found ? 1 : 0, 1, 1.0);
+    }
+    { // 26. Intent: a reason typed after // rides on the order, shows on the ships, and survives a replay.
+        ScenarioExtras ex; auto w = fcWorld("", ex); bool ok = bool(w); double h1 = 0, h2 = 0; std::string shown, replayed;
+        std::string path = dir + "/../build/.intent_test.rep", e;
+        if (ok) {
+            Console c(*w, ex.playerSide); for (auto& cmd : ex.startCommands) c.exec(cmd);
+            for (int i = 0; i < 60; ++i) c.tick();
+            std::string ans = c.exec("move bb1 6 2 // draw them toward the escorts");
+            const Ship* bb = find(*w, "bb1"); shown = bb ? bb->intent : "";
+            ok = ans.find("Noted") != std::string::npos && w->orderLog.back().intent == "draw them toward the escorts";
+            ok = ok && c.exec("status // no order here").find("nothing to note") != std::string::npos;
+            for (int i = 0; i < 1800 && !w->result().over; ++i) c.tick();
+            h1 = fingerprint(*w);
+            ok = ok && c.battle.saveReplay(path, "first_contact.scn", e);
+        }
+        if (ok) {   // replay: same battle, and the intent comes back
+            std::string scn; uint64_t sd; std::vector<OrderRecord> ord; double end = 0;
+            ok = Battle::loadReplay(path, scn, sd, ord, e, &end); std::remove(path.c_str());
+            ScenarioExtras ex2; auto r = fcWorld("", ex2); r->seed = sd; r->start();
+            Battle b(*r, ex2.playerSide); b.startReplay(ord); while (r->time() < end) b.tick();
+            h2 = fingerprint(*r); if (const Ship* bb = find(*r, "bb1")) replayed = bb->intent;
+            for (auto& o : r->orderLog) if (!o.intent.empty()) replayed = o.intent;
+        }
+        // and the same battle with no intent typed is the same battle
+        double h0 = 0;
+        { ScenarioExtras ex3; auto w3 = fcWorld("", ex3); Console c(*w3, ex3.playerSide); for (auto& cmd : ex3.startCommands) c.exec(cmd);
+          for (int i = 0; i < 60; ++i) c.tick(); c.exec("move bb1 6 2"); for (int i = 0; i < 1800 && !w3->result().over; ++i) c.tick(); h0 = fingerprint(*w3); }
+        if (verbose) std::printf("  [intent] ok %d shown '%s' replayed '%s' same %d %d %s\n", ok, shown.c_str(), replayed.c_str(), h1 == h2, h0 == h1, e.c_str());
+        check("Intent notes ride on orders and replays without changing the battle", ok && shown == "draw them toward the escorts" && replayed == shown && h1 == h2 && h0 == h1 ? 1 : 0, 1, 1.0);
+    }
+    { // 27. Pause on chosen events: the stop list fires on the named event, names round-trip, and the battle is unchanged.
+        bool names = true; for (auto& n : evNames()) { Ev k; names = names && evFromName(n, k) && n == evName(k); }
+        Ev k; names = names && evFromName("Ship-Lost", k) && k == Ev::ShipLost && !evFromName("no_such_event", k);
+        ScenarioExtras ex; auto w = fcWorld("stopon 0 contact_identified strike_inbound", ex);
+        ScenarioExtras exb; auto wb = fcWorld("", exb);
+        bool ok = w && wb && ex.stopOn[0].size() == 2;
+        std::string firstStop; int stops = 0;
+        if (ok) {
+            Battle b(*w, 0), bb(*wb, 0); std::string e; ok = b.setStopOnNames(0, ex.stopOn[0], e) && !b.setStopOnNames(1, {"bogus"}, e);
+            for (int i = 0; i < 3 * 3600 && !w->result().over; ++i) {
+                b.tick(); bb.tick();
+                if (b.stopped()) { ++stops; if (firstStop.empty()) firstStop = b.stopName(); ok = ok && b.stopSide() == 0; }
+            }
+            ok = ok && fingerprint(*w) == fingerprint(*wb);
+        }
+        { ScenarioExtras e2; std::string err; World w2(db); ok = ok && !loadScenarioText(fcScn + "\nstopon 0 nonsense\n", "x", w2, e2, err) && err.find("nonsense") != std::string::npos; }
+        if (verbose) std::printf("  [stopon] names %d ok %d stops %d first %s\n", names, ok, stops, firstStop.c_str());
+        check("Stop lists pause on chosen events without changing the battle", names && ok && stops > 0 && (firstStop == "strike_inbound" || firstStop == "contact_identified") ? 1 : 0, 1, 1.0);
+    }
+    { // 28. Chatter: key drops routine reports, terse drops the crew voice, and the battle is unchanged.
+        ScenarioExtras ex; auto w = fcWorld("chatter 0 terse", ex);
+        bool ok = w && ex.chatter[0] == "terse";
+        int full = 0, key = 0, terse = 0; bool terseFlat = true, keyOnlyImportant = true; std::string sample;
+        if (ok) {
+            Battle b(*w, 0); Reporter rf(*w, 0), rk(*w, 0), rt(*w, 0); rk.chatter = Chatter::Key; rt.chatter = Chatter::Terse;
+            for (int i = 0; i < 3 * 3600 && !w->result().over; ++i) for (auto& e : b.tick()) {
+                if (e.side != 0 && e.side != -1) continue;
+                std::string a = rf.format(e), bk = rk.format(e), c = rt.format(e);
+                full += !a.empty(); key += !bk.empty(); terse += !c.empty();
+                if (!bk.empty() && e.prio < 2 && e.kind != Ev::BattleOver) keyOnlyImportant = false;
+                if (!c.empty() && (c.find('!') != std::string::npos || c.find(" sir") != std::string::npos)) terseFlat = false;
+                if (sample.empty() && e.kind == Ev::ContactIdentified) sample = c;
+            }
+        }
+        Chatter ch; ok = ok && chatterFromName("KEY", ch) && ch == Chatter::Key && !chatterFromName("loud", ch);
+        if (verbose) std::printf("  [chatter] full %d key %d terse %d flat %d sample '%s'\n", full, key, terse, terseFlat, sample.c_str());
+        check("Chatter levels thin and flatten the feed", ok && full > key && key == terse && terse > 0 && keyOnlyImportant && terseFlat ? 1 : 0, 1, 1.0);
+    }
+    { // 29. Captain line banks: conditions, placeholders, no repeats, real reasons, and the World's dice untouched.
+        LineBank bank; std::string e;
+        bool ok = bank.load(dir + "/lines.cfg", e);
+        for (auto& m : LineBank::knownMoments()) ok = ok && bank.count(m) >= 6;
+        LineBank bad; bool rejects = !bad.loadText("[refuse]\nNo.\n", "t", e) && !bad.loadText("[aye]\nfoo :: Aye.\n", "t", e) && !bad.loadText("[aye]\n{nope}\n", "t", e) && !bad.loadText("[nowhere]\nx\n", "t", e);
+        LineBank small; ok = ok && small.loadText("[refuse]\nveteran :: Old hand: {reason}\ngreen :: New hand: {reason}\nfaction=reach :: Reach: {reason}\n", "t", e);
+        LineSpeaker vet{0.8, 0.8, "Hearth Directorate"}, grn{0.8, 0.2, "Reach Assembly"};
+        auto fv = small.fitting("refuse", vet), fg = small.fitting("refuse", grn);
+        bool conds = fv.size() == 1 && *fv[0] == "Old hand: {reason}" && fg.size() == 2;
+        bool fill = fillLine("{ship} sees {target} at {bearing}, {x}", {{"ship", "Lark"}, {"target", "K3"}, {"bearing", "045"}}) == "Lark sees K3 at 045, {x}";
+        // the reporter's choice: never the World's random numbers; no immediate repeat; refusals keep the real reason
+        ScenarioExtras ex; auto w = fcWorld("", ex); bool noRepeat = true, reasonKept = true, rngUntouched = true;
+        if (w) {
+            Reporter r(*w, 0); r.lines = &bank; const Ship* bb = find(*w, "bb1");
+            Rng before = w->rng(); std::string last;
+            for (int i = 0; i < 40; ++i) {
+                std::string l = r.crewLine("refuse", bb->id, {{"reason", "The tubes are empty."}}, "fallback");
+                if (l == last) noRepeat = false; last = l;
+                if (l.find("The tubes are empty.") == std::string::npos) reasonKept = false;
+            }
+            Rng after = w->rng(); rngUntouched = before.next() == after.next();
+            Reporter r0(*w, 0); reasonKept = reasonKept && r0.crewLine("refuse", bb->id, {{"reason", "x"}}, "built-in") == "built-in";
+        }
+        // and a battle told through the bank is the same battle
+        double hA = 0, hB = 0;
+        for (int pass = 0; pass < 2; ++pass) { ScenarioExtras e2; auto w2 = fcWorld("", e2); Console c(*w2, e2.playerSide); if (pass) c.reporter().lines = &bank;
+            for (auto& cmd : e2.startCommands) c.exec(cmd); c.verbosity = 3; for (int i = 0; i < 2 * 3600 && !w2->result().over; ++i) c.tick(); (pass ? hB : hA) = fingerprint(*w2); }
+        if (verbose) std::printf("  [lines] load %d rejects %d conds %d fill %d norepeat %d reason %d rng %d same %d %s\n", ok, rejects, conds, fill, noRepeat, reasonKept, rngUntouched, hA == hB, e.c_str());
+        check("Captain line banks fit the speaker and never touch the battle", ok && rejects && conds && fill && noRepeat && reasonKept && rngUntouched && hA == hB ? 1 : 0, 1, 1.0);
+    }
+    { // 30. JSON side view and orders: fog of war kept, legal orders listed, orders go through the crews' checks.
+        ScenarioExtras ex; auto w = fcWorld("", ex); bool ok = bool(w); std::string view, r1, r2, r3, r4, r5;
+        bool fog = true, parsed = false;
+        if (ok) {
+            Console c(*w, ex.playerSide); for (auto& cmd : ex.startCommands) c.exec(cmd);
+            for (int i = 0; i < 2 * 3600 && !w->result().over; ++i) c.tick();
+            view = sideViewJson(*w, ex.playerSide, Rank::Admiral, c.captains->flagship);
+            for (auto& s : w->ships) if (s.side != ex.playerSide && view.find("\"" + s.name + "\"") != std::string::npos) fog = false;   // enemy names never leak
+            std::string hn; for (auto& sh : w->ships) if (sh.side == ex.playerSide && sh.alive()) { hn = hullNumber(*w, sh.id); break; }
+            ok = !hn.empty() && view.find("\"hull_number\":\"" + hn + "\"") != std::string::npos && view.find("\"orders\":[{") != std::string::npos && view.find("\"contacts\":[") != std::string::npos;
+            r1 = orderFromJson(*w, ex.playerSide, "{\"verb\":\"move\",\"unit\":\"dd1\",\"x\":4,\"y\":-2,\"intent\":\"scout the flank\"}", Rank::Admiral, c.captains);
+            r2 = orderFromJson(*w, ex.playerSide, "{\"verb\":\"attack\",\"unit\":\"bb1\",\"target\":\"ZZ9\"}", Rank::Admiral, c.captains);
+            r3 = orderFromJson(*w, ex.playerSide, "{\"verb\":\"move\",\"unit\":\"nosuch\",\"x\":1,\"y\":1}", Rank::Admiral, c.captains);
+            r4 = orderFromJson(*w, ex.playerSide, "{\"verb\":\"move\", \"unit\": [1,2]}", Rank::Admiral, c.captains);
+            r5 = orderFromJson(*w, ex.playerSide, "{\"verb\":\"move\",\"unit\":\"dd1\",\"x\":1,\"y\":1}", Rank::Captain, c.captains);
+            const Ship* dd = find(*w, "dd1");
+            ok = ok && r1.rfind("{\"ok\":true", 0) == 0 && dd && dd->intent == "scout the flank" && w->orderLog.back().intent == "scout the flank"
+                    && r2.find("\"ok\":false") != std::string::npos && r2.find("No contact ZZ9") != std::string::npos
+                    && r3.find("no ship called 'nosuch'") != std::string::npos && r4.find("nested") != std::string::npos
+                    && r5.find("outside your command") != std::string::npos;
+            std::map<std::string, json::Value> m; std::string e;
+            parsed = json::parseFlat("{\"a\":\"x\\\"y\",\"b\":-2.5,\"c\":true,\"d\":null}", m, e) && m["a"].str == "x\"y" && m["b"].num == -2.5 && m["c"].b && m["d"].kind == json::Value::Null;
+            // a refusal comes back with the crew's own reason, exactly as assess() gave it
+            int t = -1; for (auto& [id, ct] : w->sides[ex.playerSide].contacts) if (ct.kind == ObjKind::Ship && !ct.gone) t = id;
+            const Ship* aa = find(*w, "aa1");
+            if (t >= 0 && aa) {
+                CrewAnswer a = w->assess(aa->id, OrderKind::Attack, t);
+                std::string r = orderFromJson(*w, ex.playerSide, "{\"verb\":\"attack\",\"unit\":\"aa1\",\"target\":\"" + w->contact(ex.playerSide, t)->desig + "\"}", Rank::Admiral, c.captains);
+                if (verbose) std::printf("    assess %d '%s' -> %s (ok so far %d)\n", int(a.verdict), a.reason.c_str(), r.c_str(), ok);
+                if (a.verdict == Verdict::Refused) ok = ok && r.find("\"ok\":false") != std::string::npos && r.find(json::quote(a.reason).substr(1, 20)) != std::string::npos;
+                else ok = ok && r.find("\"ok\":true") != std::string::npos;
+            }
+        }
+        if (verbose) std::printf("    r3 %s\n    r4 %s\n", r3.c_str(), r4.c_str());
+        if (verbose) std::printf("  [json] ok %d fog %d parse %d view %zu bytes\n    %s\n    %s\n    %s\n", ok, fog, parsed, view.size(), r1.c_str(), r2.c_str(), r5.c_str());
+        check("JSON side view keeps fog of war; JSON orders use the crews' checks", ok && fog && parsed ? 1 : 0, 1, 1.0);
     }
     std::printf(failures ? "\n%d check(s) failed\n" : "\nall checks passed\n", failures);
     return failures ? 1 : 0;

@@ -81,6 +81,7 @@ struct Ship {
     int convoyTo = -1; std::string cargoCraft; int cargoFighters = 0; bool delivered = false; Vec2 convoyHome;   // bay shield: lowering finishes at this time (launch and recovery wait for it)
     bool jumping = false; double jumpDoneT = 0;
     bool engagedReported = false; int lastEngagedTarget = -1;
+    std::string intent;   // the commander's note on why this ship has its current order (World::noteIntent); never read by the rules
     bool alive() const { return status == Status::Active; }
     double maxSpeed() const;
 };
@@ -149,6 +150,8 @@ struct SideState {
     bool retreating = false;
     double lastTorpWarnT = -1e9;
     double cmdSkill = 0.5;   // the side's commander (set with the AI's commander); decides repair triage
+    std::string cmdName;     // the commander's name, for reports and replays ("" = unnamed); flavour only
+    std::string cmdTemper;   // "aggressive", "balanced", "cautious" ("" = not set); the AI reads its own copy
 };
 
 enum class Ev {
@@ -159,6 +162,11 @@ enum class Ev {
     SquadronLanded, AirKills, Bingo, TargetNotFound, PingSent, EnemyPing, CloakOn, CloakOff, BatteryLow,
     JumpCharging, JumpedOut, JumpSignature, Reinforcement, AmmoLow, AmmoOut, OrderAck, BattleOver, Note, GroupReport, CrewReply, Override
 };
+
+// Event kinds by name ("new_contact", "ship_lost", "torpedo_inbound"...), for scenario files, stop lists and tools.
+const char* evName(Ev k);
+bool evFromName(const std::string& name, Ev& out);
+std::vector<std::string> evNames();
 
 struct Event {
     double t = 0;
@@ -207,6 +215,7 @@ struct Group {
     bool playerEdited = false;   // automatic organization leaves it alone
     int airDefence = -1, stealthHunt = -1, strike = -1; // duty holders (task groups)
     bool alive = true;
+    std::string intent;          // the commander's note on the current joint order (World::noteIntent); flavour only
 };
 
 enum class Verdict { Aye, Adapted, Refused };
@@ -219,6 +228,7 @@ struct OrderRecord {
     double t = 0; OrderKind kind = OrderKind::Stop;
     int unit = -1, target = -1, guard = -1, n = 0, m = 0, tag = 0;
     Vec2 p; double v = 0; std::string str;
+    std::string intent;   // why the order was given, in the commander's words (World::noteIntent); saved in replays
 };
 
 struct Reinforcement { double t; int side; std::string cls, callsign, name; Vec2 pos; double heading; double skill; bool done = false;
@@ -310,6 +320,12 @@ public:
 
     std::string apply(const OrderRecord& r);   // issue an order given as data (replay, network, UI)
     std::vector<OrderRecord> orderLog;          // every successful order, in issue order
+    // Commander's intent: a note on why an order was given ("draw their fighters north"). Call it right after the order:
+    // it attaches to the orders logged since `since` (an orderLog size taken before the order), or by default to the
+    // last order logged at the current time, and shows on the ship(s) or group as their current intent until their
+    // next order. Returns "" or why nothing was noted. Flavour only: the rules never read it.
+    std::string noteIntent(const std::string& text, size_t since = size_t(-1));
+    const Rng& rng() const { return rng_; }   // read-only: tests check that views never draw from the battle's dice
 
     // helpers for views
     struct SensorRanges { double radarSurface_km = 0, radarAir_km = 0, hearing_km = 0, ping_km = 0, gun_km = 0, gunMax_km = 0, aa_km = 0, pd_km = 0, torp_km = 0; };
@@ -368,6 +384,7 @@ private:
     const std::vector<std::pair<int, Contact*>>& contactList(int side);
 
     void emit(Event e) { e.t = t_; events_.push_back(std::move(e)); }
+    void logOrder(const OrderRecord& r);   // append to orderLog; a new order clears the old intent on its ship or group
     void ev(int side, int prio, Ev k, int actor, int subject = -1, int count = 0, double value = 0, std::string text = {}) {
         Event e; e.side = side; e.prio = prio; e.kind = k; e.actor = actor; e.subject = subject; e.count = count; e.value = value; e.text = std::move(text);
         emit(std::move(e));

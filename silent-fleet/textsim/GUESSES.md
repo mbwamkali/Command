@@ -269,3 +269,13 @@ All numbers below live in `data/tuning.cfg` (or `data/classes.cfg` where noted) 
   Result rows carry a job key and are flushed per job; `--append` resumes a sweep. Two thermal limits: `--temp-soft`
   (default hard - 4) sheds 1 slot / 10 s, `--temp-max` sheds 2; still >= hard on 1 slot for 60 s = THERMAL ERROR.
   Workers send health on a timer; health also logged to <out>.health.csv. Early time estimate after 8 jobs.
+- **Views and voices (coordinator brief, Jared approved 2026-12-19).** Six features that only change what is
+  shown or said, never the battle: commander name and temperament tags, intent notes on orders (`// why`),
+  per-side stop lists (`stopon`), chatter levels (full/key/terse), captain line banks (`data/lines.cfg`, picked
+  with the reporter's own dice), and a JSON side view plus JSON orders for the coming engine service.
+  Guesses: Key and Terse keep events of priority 2 and up (the "worth stopping for" line the console already
+  uses); a refusal or adaptation line always quotes the crew's real reason; the starter line bank is 6-9 lines per
+  moment in an original naval voice; a stop list pauses only where the clock may pause anyway (live, `until`), so
+  `run`, `step` and replays are never interrupted; `autopause off` turns stop lists off too. The JSON uses spans
+  for positions, like the console. Proof that outcomes didn't move: counter tests pass, golden seed hash
+  1e84502feea08402 unchanged, and the example sweep (32 runs) is byte-identical to main apart from the node column.

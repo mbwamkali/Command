@@ -15,7 +15,9 @@ namespace sf {
 class Console {
 public:
     Console(World& w, int playerSide);
-    std::string exec(const std::string& line);       // one command; returns text to print
+    // one command; returns text to print. Any command may end with " // why": the reason is noted on the order
+    // (World::noteIntent), shown in views and kept in replays.
+    std::string exec(const std::string& line);
     std::string tick();                              // one sim step incl. AI; returns feed lines
     std::string runFor(double seconds, int stopPrio); // stopPrio > 3 never stops early
     std::string formatEvent(const Event& e) const;
@@ -26,6 +28,8 @@ public:
     bool quit = false;
     bool liveRequest = false; double liveRate = 0; bool pauseRequest = false;
     bool lastTickHadStopEvent = false;
+    std::string stopReason;     // why the last tick stopped the clock ("" if it didn't), e.g. "ship_lost: Resolute lost"
+    Reporter& reporter() { return rep_; }   // chatter level, line banks
     int playerSide;
     Battle battle;                 // engine driver: crews, AI, replay
     AIController* captains = nullptr; // the player's crews
@@ -36,6 +40,7 @@ private:
     Reporter rep_;
     std::map<long, double> lastStop_;
     bool feedPasses(const Event& e) const;
+    std::string execOne(const std::string& line);
     std::string clock(double t) const;
     std::string speaker(int id) const;
     std::string subjectDesc(int obj) const;

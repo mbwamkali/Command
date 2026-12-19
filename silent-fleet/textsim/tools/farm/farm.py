@@ -55,9 +55,15 @@ def parse_seeds(text):
 
 
 def load_sweep(path):
-    """Sweep file lines: key = value; 'set VAR = value'; 'vary VAR = a, b, c'; 'vary A+B = a, b' sets A and B to the same value; 'vary A|B = a|b, c|d' varies them in pairs. Lines starting with # are comments."""
+    """Sweep file lines: key = value; 'show = col, col' (extra result columns in the live status: averaged when numeric,
+    else the most common value, per setting combination); 'set VAR = value'; 'vary VAR = a, b, c'; 'vary A+B = a, b' sets A and B to the same value; 'vary A|B = a|b, c|d' varies them in pairs. Lines starting with # are comments."""
     sw = {"engine": "build/arena", "data": "data", "args": "siege 1 10 6", "seed_env": "SIEGE_FIRST", "seeds": "0-15", "set": {}, "vary": {}}
+    sw["about"] = []; opening = True
     for raw in open(path):
+        if opening and raw.startswith("#"):
+            if len(sw["about"]) < 6: sw["about"].append(raw[1:].strip())   # the sweep's opening comments: what it tests
+        elif raw.strip():
+            opening = False
         line = raw.split("#", 1)[0].strip()
         if not line or "=" not in line:
             continue
@@ -362,7 +368,7 @@ class Master:
         self.t0 = time.time()
         self.finished = threading.Event()
         self.health = {}   # node -> latest stats
-        self.sweep, self.therm, self.events = "", None, []   # for the live status (write_status)
+        self.sweep, self.therm, self.events, self.about, self.show = "", None, [], [], []   # for the live status (write_status)
 
     def take(self):
         try:
@@ -397,21 +403,29 @@ class Master:
     def status(self):
         """The live status: progress, nodes, temperatures, results so far (siege rows), recent events."""
         el = time.time() - self.t0; rate = self.done / el if el > 0 else 0
-        res = {}
+        res, extra, engagement = {}, {}, None
         try:
             import csv
             for r in csv.DictReader(open(self.out)):
                 if "winner" not in r: break
+                if engagement is None and r.get("ships_d"):
+                    engagement = {"defender": r["ships_d"], "attacker": r["ships_a"], "craft_d": r.get("craft_d"), "craft_a": r.get("craft_a")}
                 k = r["data"].split("/")[-1] + "  " + "/".join(r.get(c, "") for c in ("cmd_d", "cmd_a", "ew") if r.get(c))
                 w, n = res.get(k, (0, 0)); res[k] = (w + (r["winner"] == "attacker"), n + 1)
+                for c in self.show:
+                    if c in r: extra.setdefault(k, {}).setdefault(c, []).append(r[c])
         except (OSError, KeyError):
             pass
+        def agg(vals):
+            try: return round(sum(float(v) for v in vals) / len(vals), 2)
+            except ValueError: return max(set(vals), key=vals.count)
         return {"sweep": self.sweep, "out": self.out, "done": self.done, "total": self.total, "failed": len(self.failed),
                 "elapsed_s": round(el), "eta_s": round((self.total - self.done) / rate) if rate > 0 else None,
                 "finished": self.finished.is_set(), "by_node": self.by_node, "health": self.health,
                 "thermal": {"slots": self.therm.active if self.therm else None, "peak_c": self.therm.peak if self.therm else None,
                             "halted": self.therm.halted if self.therm else None},
-                "results": {k: {"att_wins": w, "runs": n} for k, (w, n) in sorted(res.items())},
+                "about": self.about, "engagement": engagement, "show": self.show,
+                "results": {k: dict({"att_wins": w, "runs": n}, **{c: agg(v) for c, v in extra.get(k, {}).items()}) for k, (w, n) in sorted(res.items())},
                 "events": self.events, "updated": time.strftime("%Y-%m-%d %H:%M:%S")}
 
     def write_status(self, path):
@@ -534,6 +548,7 @@ def cmd_run(a):
     therm = Thermal(a.temp_max, slots, a.temp_soft)
     node = a.name or socket.gethostname()
     m.sweep, m.therm = os.path.basename(a.sweep), therm
+    m.about, m.show = sw.get("about", []), [c.strip() for c in sw.get("show", "").split(",") if c.strip()]
     global NOTE
     NOTE = m.note
     status_path = a.status or os.path.join(HERE, "arena-results", "farm-status.json")
@@ -615,15 +630,22 @@ def render_status(st, color=True):
     lines = [f"Silent Fleet farm  {st['sweep']}   updated {st['updated']}" + ("   FINISHED" if st["finished"] else ""),
              f"{bar(st['done'], st['total'])}  {st['done']}/{st['total']} sieges   elapsed {mmss(st['elapsed_s'])}   left ~{mmss(st['eta_s'])}"
              + (f"   FAILED {st['failed']}" if st["failed"] else "")]
+    if st.get("about"): lines[1:1] = ["  " + l for l in st["about"]]
+    eg = st.get("engagement")
+    if eg:
+        n = lambda f: sum(int(x.split(":")[1]) for x in f.split() if ":" in x)
+        lines.append(f"engagement: defender {n(eg['defender'])} ships, {eg.get('craft_d')} craft:  {eg['defender']}")
+        lines.append(f"            attacker {n(eg['attacker'])} ships, {eg.get('craft_a')} craft:  {eg['attacker']}")
     th = st.get("thermal") or {}
     if th.get("peak_c"): lines.append(f"thermal: peak {th['peak_c']:.0f} C here, {th.get('slots')} job slots" + (f", HALTED: {th['halted']}" if th.get("halted") else ""))
     lines.append("nodes:")
     for n in sorted(set(st["by_node"]) | set(st["health"])):
         lines.append(f"  {n}: {st['by_node'].get(n, 0)} done" + (f"   {fmt_health('', st['health'][n])[2:]}" if n in st["health"] else ""))
     if st["results"]:
-        lines.append("attacker wins so far:")
+        lines.append("attacker wins so far" + (f"  (+ {', '.join(st['show'])})" if st.get("show") else "") + ":")
         for k, v in st["results"].items():
-            lines.append(f"  {k:48s} {v['att_wins']:3d}/{v['runs']:<3d} {100 * v['att_wins'] / v['runs']:5.1f}%")
+            more = "  ".join(f"{c} {v[c]}" for c in (st.get("show") or []) if c in v)
+            lines.append(f"  {k:48s} {v['att_wins']:3d}/{v['runs']:<3d} {100 * v['att_wins'] / v['runs']:5.1f}%" + (f"   {more}" if more else ""))
     if st["events"]:
         lines.append("recent:"); lines += ["  " + e for e in st["events"]]
     return "\n".join(lines)

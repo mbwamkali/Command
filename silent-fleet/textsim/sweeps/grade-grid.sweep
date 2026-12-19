@@ -1,0 +1,11 @@
+# Grade grid: each side's commander and crews at the same grade (green / regular / veteran), attacker vs defender.
+# Jared 2026-12-19 target: a green side should almost never win a major assault on a veteran side of similar size.
+# Siege plan 6, near convoys, seeds 0-31; jamming on and off.
+engine = build/arena
+args = siege 1 10 6
+seed_env = SIEGE_FIRST
+seeds = 0-31
+set MIDWAY_CONVOY = near
+vary MIDWAY_CMD_D+MIDWAY_CREW_D = green, regular, veteran
+vary MIDWAY_CMD_A+MIDWAY_CREW_A = green, regular, veteran
+vary MIDWAY_EW = 1, off

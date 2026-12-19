@@ -244,7 +244,7 @@ std::string World::impl_orderLaunch(int id, const std::string& craft, int count,
     double cycles = std::ceil(double(slots) / (8.0 * bays));
     double startAt = std::max(t_, s->launchQ.empty() ? t_ : s->launchQ.back().readyAt);
     LaunchReq r; r.craft = craft; r.count = count; r.mission = int(m); r.target = target; r.point = point;
-    r.guard = guard < 0 && m == Mission::CAP ? s->id : guard; r.readyAt = startAt + cycles * 30; r.groupTag = groupTag;
+    r.guard = guard < 0 && m == Mission::CAP ? s->id : guard; r.readyAt = startAt + cycles * 30 * deckMul(s->side); r.groupTag = groupTag;
     s->launchQ.push_back(r);
     return "";
 }
@@ -402,7 +402,7 @@ std::vector<ViewObject> World::view(int side) const {
         ViewObject o; o.id = id; o.kind = c.kind; o.own = false; o.level = c.level; o.lost = c.lost; o.desig = c.desig;
         o.pos = c.estPos; o.prevPos = c.estPos - c.estVel * DT; o.heading = len(c.estVel) > 1e-9 ? bearingDeg({0, 0}, c.estVel) : 0; o.prevHeading = o.heading;
         o.errorKm = c.level == ContactLevel::Blip ? 3.0 : 0.0;
-        if (auto s = ship(id)) { o.side = s->side; if (c.best >= ContactLevel::Contact) o.sizeTier = int(s->cls->tier); if (c.best >= ContactLevel::Identified) o.classKey = s->cls->key; }
+        if (auto s = ship(id)) { const ShipClass* bc = c.cls ? c.cls : s->cls; o.side = s->side; if (c.best >= ContactLevel::Contact) o.sizeTier = int(bc->tier); if (c.best >= ContactLevel::Identified) o.classKey = bc->key; }   // what the crews reported
         else if (auto q = squad(id)) { o.side = q->side; if (c.best >= ContactLevel::Identified) { o.classKey = q->cls->key; o.count = q->count; } }
         else for (auto& t : torps) if (t.id == id) o.side = t.side;
         v.push_back(o);

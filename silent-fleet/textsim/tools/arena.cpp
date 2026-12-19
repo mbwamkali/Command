@@ -160,7 +160,7 @@ int main(int argc, char** argv) {
             {"shade_killer", 330, 30}, {"shade_killer", 340, 70}, {"shade_hunter", 320, 50}};
         if (const char* x = std::getenv("MIDWAY_EXTRA_CV")) for (int k = 0; k < std::atoi(x); ++k) {   // what-if: a bigger attacking carrier force (each CV + AA cruiser + 2 DD)
             double yy = 100 + 14 * k; A.push_back({"carrier", 452, yy}); A.push_back({"aa_cruiser", 444, yy + 4}); A.push_back({"destroyer", 440, yy - 4}); A.push_back({"destroyer", 464, yy + 6}); }
-        if (std::getenv("MIDWAY_EW")) {   // siege tools (Jared 2026-12-18): jammers with the carriers, radar-killers forward
+        if (const char* ew = std::getenv("MIDWAY_EW"); ew && std::string(ew) != "0" && std::string(ew) != "off" && *ew) {   // siege tools (Jared 2026-12-18): jammers with the carriers, radar-killers forward
             A.push_back({"ew_destroyer", 446, 62}); A.push_back({"ew_destroyer", 456, 52});
             A.push_back({"shade_artillery", 335, 15}); A.push_back({"shade_artillery", 335, 85}); }
         if (siege) { A.push_back({"ammo_ship", 800, 60}); A.push_back({"ammo_ship", 806, 66}); A.push_back({"destroyer", 798, 72}); A.push_back({"destroyer", 808, 54}); }
@@ -286,7 +286,7 @@ int main(int argc, char** argv) {
                     100 * (1 - w.sidePoints(0, true) / std::max(1.0, double(w.sides[0].startPoints))), 100 * (1 - w.sidePoints(1, true) / std::max(1.0, double(w.sides[1].startPoints))),
                     cs(Comp::Guns), cs(Comp::Bays), cs(Comp::ShieldGen), cs(Comp::Stores), cs(Comp::Yard), stn ? 100 * stn->hull / stn->cls->hull : 0, gar, sent, arrived, sunkC,
                     found[0] / 3600, found[1] / 3600, airD, airLD, airA, airLA, lstS(sd).c_str(), lstS(sa).c_str());
-                csvRow("mode,seed,plan,days,cmd_d,cmd_a,crew_d,crew_a,ew,convoy,winner,end,hours,def_lost_pct,att_lost_pct,guns,bays,shieldgen,silos,yard,outpost_hull_pct,garrison,convoys_sent,convoys_in,convoys_sunk,found_by_d_h,found_by_a_h,air_sorties_d,air_lost_d,air_sorties_a,air_lost_a,sunk_d,sunk_a", b);
+                csvRow("mode,seed,plan,days,cmd_d,cmd_a,crew_d,crew_a,ew,convoy,winner,end,hours,def_lost_pct,att_lost_pct,guns,bays,shieldgen,silos,yard,outpost_hull_pct,garrison,convoys_sent,convoys_in,convoys_sunk,found_by_d_h,found_by_a_h,air_sorties_d,air_lost_d,air_sorties_a,air_lost_a,sunk_d,sunk_a,hunch_ok_d,hunch_bad_d,hunch_ok_a,hunch_bad_a,rep_wrong_d,rep_fixed_d,rep_wrong_a,rep_fixed_a", std::string(b) + "," + std::to_string(ai0.hunchesRight) + "," + std::to_string(ai0.hunchesWrong) + "," + std::to_string(ai1.hunchesRight) + "," + std::to_string(ai1.hunchesWrong) + "," + std::to_string(w.sides[0].reportsWrong) + "," + std::to_string(w.sides[0].reportsFixed) + "," + std::to_string(w.sides[1].reportsWrong) + "," + std::to_string(w.sides[1].reportsFixed));
             }
         }
         auto lst = [](const std::map<std::string, int>& m, int n) { std::string r; for (auto& [k, v] : m) { char b[64]; std::snprintf(b, sizeof b, "%s %.1f  ", k.c_str(), double(v) / n); r += b; } return r.empty() ? std::string("none") : r; };

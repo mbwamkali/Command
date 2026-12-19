@@ -29,6 +29,8 @@ public:
     // random numbers (seeded from the battle seed and side), never the World's, and doesn't repeat the speaker's last
     // line for that moment when it has another.
     std::string crewLine(const std::string& moment, int speakerId, const std::map<std::string, std::string>& vars, const std::string& fallback) const;
+    // A staff note (World::staffNote, "@moment|k=v|#default"): the officer who speaks, and their words from the bank.
+    bool staffLine(const Event& e, std::string& who, std::string& msg) const;
     std::string describe(int obj) const;        // "K3 (battleship)", "A2 (8 bombers)", what this side knows
     std::string where(int fromObj, Vec2 p) const; // "bearing 045, 12 spans" from the flagship
     std::string speaker(int id) const;          // "Resolute (BB)", "vt3 lead", "Fleet ops"

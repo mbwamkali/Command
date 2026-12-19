@@ -287,3 +287,19 @@ All numbers below live in `data/tuning.cfg` (or `data/classes.cfg` where noted) 
   Guess at the cause, untested: even one far picket's sightings draw the veteran's strikes onto distant escorts and
   radar-killers. Pickets are rarely inside a jammer's own range, so jam recall seldom triggers. Results:
   arena-results/picket-fix-summary.txt.
+- **Commander edge levers (Jared 2026-12-19, farm-tested).** Jared: an experienced crew and commander should have a
+  serious advantage; a green side should almost never win a major assault on a veteran one of similar size. Four
+  tuning keys, all off by default, each scaled by commander grade (regular 0, veteran +1, green -1.5): `cmd_lift`
+  (leadership: crew skill lift), `cmd_jam_resist`, `cmd_deck`, and `strike_leash_km`/`strike_keep_frac`.
+  Leadership +0.2 meets both targets with jamming on (green attacking veteran 0/32, veteran attacking green 27/32)
+  and leaves regular vs regular unchanged; the others add nothing measurable and the leash backfires.
+  Results: arena-results/commander-edge-summary.txt.
+- **Commander hunches, crew report errors, gut roll (Jared 2026-12-19, farm-tested).** All tuning keys, off by default.
+  Contacts now carry the class the crews reported (`Contact::cls`); AI decisions and the text/JSON views read it.
+  `report_err` makes first reports name a lookalike class (more often from green crews), corrected by a close look or a
+  veteran crew. `hunch_skill` gives hidden rolls on the commander's own dice: "too small, a distraction" (hold the deck
+  home), "too quiet" (more cover, scouts down the approach), and a gut roll on each new report (a veteran may doubt a
+  wrong report or read it right; a green one may doubt a good one). Staff notes (XO, Intelligence) speak them from new
+  line-bank moments. In sieges: the distraction hunch hurts veterans, "too quiet" never fires, report errors barely
+  move results. Leadership lift is still what works. Results: arena-results/hunches-and-reports-summary.txt.
+  Not yet: a player's own side also acts on its hunches when its crews run on their own judgement.

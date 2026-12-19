@@ -138,6 +138,9 @@ struct Contact {
     double firstSeen = 0, lastSeen = -1e9;
     Vec2 estPos, estVel;
     bool lost = false, gone = false; // gone: confirmed destroyed/jumped/landed
+    // What this side believes the ship is, from its crews' reports (report_err): may be wrong until a close look or a
+    // better crew corrects it. With report errors off it is always the true class. AI decisions read this.
+    const ShipClass* cls = nullptr;
 };
 
 struct SideState {
@@ -149,6 +152,7 @@ struct SideState {
     int startPoints = 0;
     bool retreating = false;
     double lastTorpWarnT = -1e9;
+    int reportsWrong = 0, reportsFixed = 0;   // crew report errors on this side (report_err): wrong classes reported, and corrected
     double cmdSkill = 0.5;   // the side's commander (set with the AI's commander); decides repair triage
     std::string cmdName;     // the commander's name, for reports and replays ("" = unnamed); flavour only
     std::string cmdTemper;   // "aggressive", "balanced", "cautious" ("" = not set); the AI reads its own copy
@@ -296,6 +300,9 @@ public:
     std::string orderLand(int ship, int station);         // card 8: put this ship's marines aboard an enemy station whose guns are wrecked      // radar-guided interception: send a CAP squadron out to meet a raid (-1 = back to its ship)
     void launchArms(Ship& s, int targetObj, int n = 0);
     bool hearsRadar(const Ship& s, const Ship& emitter) const;
+    double cmdX(int side) const;                    // commander grade step from regular: green -1.5, regular 0, veteran +1
+    double crewSkill(int side, double skill) const; // crew skill with the commander's leadership lift (cmd_lift)
+    double deckMul(int side) const;                 // carrier deck timing multiplier (cmd_deck)
     double jamFactor(const Ship& sensor, const Ship* target) const;   // 1 = unjammed
     // command organization
     std::vector<Group> groups;
@@ -325,7 +332,10 @@ public:
     // last order logged at the current time, and shows on the ship(s) or group as their current intent until their
     // next order. Returns "" or why nothing was noted. Flavour only: the rules never read it.
     std::string noteIntent(const std::string& text, size_t since = size_t(-1));
-    const Rng& rng() const { return rng_; }   // read-only: tests check that views never draw from the battle's dice
+    const Rng& rng() const { return rng_; }
+    // The commander's staff speaks up (hunches, doubts). text = "@moment|key=value|...|#default words"; views render it
+    // from the line bank (or the default words). Flavour only.
+    void staffNote(int side, const std::string& text) { ev(side, 2, Ev::Note, -1, -1, 0, 0, text); }   // read-only: tests check that views never draw from the battle's dice
 
     // helpers for views
     struct SensorRanges { double radarSurface_km = 0, radarAir_km = 0, hearing_km = 0, ping_km = 0, gun_km = 0, gunMax_km = 0, aa_km = 0, pd_km = 0, torp_km = 0; };
@@ -353,6 +363,8 @@ private:
     std::string impl_orderJump(int ship);
     const ClassDB& db_;
     double t_ = 0; int nextId_ = 1; Rng rng_{1};
+    Rng reportRng_{1}; bool reportSeeded_ = false;   // crew report errors roll on their own dice
+    void believe(int side, const Ship& e, ContactLevel level, double crewSk, double nearKm);
     std::vector<Event> events_;
     BattleResult result_;
     int nextSquadNum_[8] = {0};

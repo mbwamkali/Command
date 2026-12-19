@@ -1,0 +1,29 @@
+Commander hunches, crew report errors, gut roll, officers' voices (Jared 2026-12-19). All tuning keys, off by default.
+Same cells as the commander-edge test: each side's commander and crews share a grade; siege plan 6, near convoys,
+jamming on, seeds 0-31. Attacker wins out of 32 (defender <- attacker).
+
+                          vet<-green  green<-vet  reg<-reg  vet<-reg  reg<-vet
+  today                        2          16          7        12        14
+  leadership +0.2              0          27          7         3        14
+  hunch: distraction           4          17          7        18        14   (holding the deck home hurts the veteran)
+  hunch: too quiet             2          16          7        12        14   (never fired: a siege is never quiet)
+  hunches both, small 35%      6          17          7        16        14
+  hunches both, small 50%      4          17          7        18        14
+  hunches both, small 70%      2          14          7        17        14
+  hunches both + lift +0.2     0          29          7         5        14
+  report errors 0.3            3          16          9        10        12
+  report errors + gut roll     3          16          9        10        12
+  report errors + lift +0.2    0          26          9         3        14
+  errors + gut + lift +0.2     0          24          9         2        15
+
+Counts over each 160-siege block: wrong class reports ~1,800 (defender) / ~1,150 (attacker), most corrected;
+hunches: distraction fired ~570 right / ~220 wrong (green); gut roll ~370 right / ~180 wrong.
+
+Reading:
+- The distraction hunch ("too small, hold the deck home") makes a veteran defender worse, like the strike leash: in this
+  siege the defender's long-range strikes keep the attacker off balance. As built it fired far too often.
+- "Too quiet" never fires in a siege: the enemy is always on someone's plot. It belongs to fleet hunts and campaigns.
+- Crew report errors are common but barely move siege results: decisions key on carriers and capital ships, which are
+  mostly identified close enough to be corrected. The gut roll adds nothing measurable on top.
+- Leadership +0.2 remains the lever that delivers the veteran edge; nothing here adds to it.
+- The officers' voices work (arena-results/officers-demo.txt).

@@ -1,0 +1,24 @@
+Officers' voices demo (Carrier Duel, player side veteran, report_err 0.4, hunch_skill 1; seeds 1-6, staff lines only)
+-- seed 1
+[00:19:50] Intelligence: The report on K2 doesn't add up, sir. Reported as shade hunter-killer? Recommend we confirm before we commit.
+[00:26:25] Intelligence: I don't trust that AA cruiser report on K4, sir. Wrong course, wrong speed. Let's get eyes on it.
+[06:55:50] XO: Nothing on the plot for hours, sir. That's when they come. Doubling the cover.
+-- seed 2
+[00:18:30] Intelligence: I don't trust that AA cruiser report on K1, sir. Wrong course, wrong speed. Let's get eyes on it.
+[00:19:50] Intelligence: That's no shade hunter-killer, sir. Look at the turn rate on K2: it's a carrier.
+[00:25:45] Intelligence: K3 isn't behaving like a destroyer, sir. I'd want a second look.
+[01:56:25] Intelligence: Got you. K5's a heavy cruiser, sir, not a shade hunter-killer.
+-- seed 3
+[00:19:50] Intelligence: K2 isn't behaving like a light Carrier, sir. I'd want a second look.
+[00:25:45] Intelligence: I don't trust that heavy cruiser report on K3, sir. Wrong course, wrong speed. Let's get eyes on it.
+[01:56:50] Intelligence: Plot says shade hunter-killer, sir. My gut says check K5 again before we spend a strike on it.
+[06:55:50] XO: Too quiet, sir. They're out there, setting up. Let's look for them before they find us.
+-- seed 4
+[00:18:30] Intelligence: I've chased enough battleships to know one, sir. K1 is a battleship, whatever the report says.
+[06:55:50] XO: Quiet like this means they're closing, sir. Recommend we stand to.
+-- seed 5
+[00:18:30] Intelligence: I don't trust that shade hunter-killer report on K1, sir. Wrong course, wrong speed. Let's get eyes on it.
+[01:56:25] Intelligence: K5 isn't behaving like a AA cruiser, sir. I'd want a second look.
+-- seed 6
+[00:25:45] Intelligence: K3 doesn't move like a destroyer escort, sir. I'd say it's a AA cruiser.
+[06:55:50] XO: Too quiet, sir. They're out there, setting up. Let's look for them before they find us.

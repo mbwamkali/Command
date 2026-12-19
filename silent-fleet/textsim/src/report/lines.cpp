@@ -10,11 +10,11 @@ namespace sf {
 namespace {
 std::string trim(const std::string& s) { size_t a = s.find_first_not_of(" \t\r"), b = s.find_last_not_of(" \t\r"); return a == std::string::npos ? std::string() : s.substr(a, b - a + 1); }
 std::string low(std::string s) { for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c))); return s; }
-const std::vector<std::string> kPlaceholders = {"reason", "target", "ship", "bearing", "range", "weapon", "count"};
+const std::vector<std::string> kPlaceholders = {"reason", "target", "ship", "bearing", "range", "weapon", "count", "class", "real", "a_class", "a_real"};
 }
 
 const std::vector<std::string>& LineBank::knownMoments() {
-    static const std::vector<std::string> m = {"refuse", "adapt", "aye", "contact", "identified", "ship_lost", "low_ammo", "torp_inbound", "under_attack"};
+    static const std::vector<std::string> m = {"refuse", "adapt", "aye", "contact", "identified", "ship_lost", "low_ammo", "torp_inbound", "under_attack", "hunch_distract", "hunch_quiet", "hunch_doubt", "hunch_read"};
     return m;
 }
 

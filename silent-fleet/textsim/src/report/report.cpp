@@ -38,12 +38,28 @@ bool chatterFromName(const std::string& n, Chatter& out) {
     return true;
 }
 
+bool Reporter::staffLine(const Event& e, std::string& who, std::string& msg) const {
+    if (e.text.empty() || e.text[0] != '@') return false;
+    std::string moment, fallback; std::map<std::string, std::string> vars;
+    size_t h = e.text.find("|#"); fallback = h == std::string::npos ? "" : e.text.substr(h + 2);
+    std::string head = e.text.substr(1, h == std::string::npos ? std::string::npos : h - 1);
+    size_t a = 0; bool first = true;
+    while (a <= head.size()) {
+        size_t b = head.find('|', a); std::string part = head.substr(a, b == std::string::npos ? std::string::npos : b - a);
+        if (first) moment = part; else if (auto q = part.find('='); q != std::string::npos) vars[part.substr(0, q)] = part.substr(q + 1);
+        first = false; if (b == std::string::npos) break; a = b + 1;
+    }
+    who = moment == "hunch_doubt" || moment == "hunch_read" ? "Intelligence" : "XO";
+    msg = crewLine(moment, -1, vars, fallback);
+    return true;
+}
+
 std::string Reporter::crewLine(const std::string& moment, int speakerId, const std::map<std::string, std::string>& vars, const std::string& fallback) const {
     if (!lines) return fallback;
     LineSpeaker who;
     if (const Ship* s = w_.ship(speakerId)) { who.morale = s->morale; who.skill = s->skill; if (s->side >= 0 && s->side < int(w_.sides.size())) who.faction = w_.sides[s->side].name; }
     else if (const Squadron* q = w_.squad(speakerId)) { who.skill = q->skill; if (q->side >= 0 && q->side < int(w_.sides.size())) who.faction = w_.sides[q->side].name; }
-    else if (side_ >= 0 && side_ < int(w_.sides.size())) who.faction = w_.sides[side_].name;
+    else if (side_ >= 0 && side_ < int(w_.sides.size())) { who.faction = w_.sides[side_].name; who.skill = w_.sides[side_].cmdSkill; }   // the staff speak at the commander's grade
     auto fit = lines->fitting(moment, who);
     if (fit.empty()) return fallback;
     auto key = std::make_pair(moment, speakerId);
@@ -88,8 +104,9 @@ std::string Reporter::describe(int obj) const {
     if (!c) return "an unseen enemy";
     if (c->kind == ObjKind::Ship) {
         const Ship* s = w_.ship(obj);
-        if (c->best >= ContactLevel::Identified && s) return c->desig + " (" + lower(s->cls->name) + ")";
-        if (c->best >= ContactLevel::Contact && s) return c->desig + " (" + sizeWord(s->cls->tier) + ")";
+        const ShipClass* bc = s ? (c->cls ? c->cls : s->cls) : nullptr;   // the class the crews reported
+        if (c->best >= ContactLevel::Identified && bc) return c->desig + " (" + lower(bc->name) + ")";
+        if (c->best >= ContactLevel::Contact && bc) return c->desig + " (" + sizeWord(bc->tier) + ")";
         return c->desig + " (faint blip)";
     }
     if (c->kind == ObjKind::Air) {
@@ -189,7 +206,7 @@ std::string Reporter::format(const Event& e) const {
     case Ev::AmmoOut: msg = fmt("Out of %s!", e.text.c_str()); break;
     case Ev::OrderAck: msg = e.text + "."; msg[0] = char(toupper(msg[0])); break;
     case Ev::BattleOver: who = "*** "; msg = "Battle over: " + e.text + ". ***"; break;
-    case Ev::Note: msg = e.text; break;
+    case Ev::Note: if (!staffLine(e, who, msg)) msg = e.text; break;
     case Ev::GroupReport: {
         msg = e.text; if (!msg.empty()) msg[0] = char(toupper(msg[0]));
         if (auto s = w_.ship(e.actor)) if (auto g = w_.group(s->unit)) if (msg.find(g->name) == std::string::npos) who = g->name + ", " + who;
@@ -247,7 +264,7 @@ std::string Reporter::terse(const Event& e) const {
     auto desig = [&](int obj) -> std::string { const Contact* c = w_.contact(side_, obj); return c ? c->desig : std::string("?"); };
     auto cls = [&](int obj) -> std::string {
         const Contact* c = w_.contact(side_, obj);
-        if (c && c->best >= ContactLevel::Identified) { if (auto s = w_.ship(obj)) return s->cls->abbrev; if (auto q = w_.squad(obj)) return q->cls->name; }
+        if (c && c->best >= ContactLevel::Identified) { if (auto s = w_.ship(obj)) return (c->cls ? c->cls : s->cls)->abbrev; if (auto q = w_.squad(obj)) return q->cls->name; }
         return "";
     };
     auto at = [&](Vec2 p) { Vec2 o = refPos(-1); return fmt("%03.0f, %s spans", bearingDeg(o, p), spans(dist(o, p)).c_str()); };
@@ -287,6 +304,7 @@ std::string Reporter::terse(const Event& e) const {
     case Ev::BattleOver: who = "***"; f = "battle over: " + e.text; break;
     case Ev::Override: f = std::string("override ") + (e.count ? "obeyed" : "ignored"); break;
     default: {
+        if (e.kind == Ev::Note && staffLine(e, who, f)) break;
         if (!e.text.empty()) f = e.text;
         else { f = evName(e.kind); for (char& c : f) if (c == '_') c = ' '; if (e.subject >= 0) f += " " + desig(e.subject); }
         break;

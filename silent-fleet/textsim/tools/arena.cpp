@@ -160,7 +160,7 @@ int main(int argc, char** argv) {
             {"shade_killer", 330, 30}, {"shade_killer", 340, 70}, {"shade_hunter", 320, 50}};
         if (const char* x = std::getenv("MIDWAY_EXTRA_CV")) for (int k = 0; k < std::atoi(x); ++k) {   // what-if: a bigger attacking carrier force (each CV + AA cruiser + 2 DD)
             double yy = 100 + 14 * k; A.push_back({"carrier", 452, yy}); A.push_back({"aa_cruiser", 444, yy + 4}); A.push_back({"destroyer", 440, yy - 4}); A.push_back({"destroyer", 464, yy + 6}); }
-        if (std::getenv("MIDWAY_EW")) {   // siege tools (Jared 2026-12-18): jammers with the carriers, radar-killers forward
+        if (const char* ew = std::getenv("MIDWAY_EW"); ew && std::string(ew) != "0" && std::string(ew) != "off" && *ew) {   // siege tools (Jared 2026-12-18): jammers with the carriers, radar-killers forward
             A.push_back({"ew_destroyer", 446, 62}); A.push_back({"ew_destroyer", 456, 52});
             A.push_back({"shade_artillery", 335, 15}); A.push_back({"shade_artillery", 335, 85}); }
         if (siege) { A.push_back({"ammo_ship", 800, 60}); A.push_back({"ammo_ship", 806, 66}); A.push_back({"destroyer", 798, 72}); A.push_back({"destroyer", 808, 54}); }

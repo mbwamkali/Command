@@ -41,7 +41,7 @@ def parse_seeds(text):
 
 
 def load_sweep(path):
-    """Sweep file lines: key = value; 'set VAR = value'; 'vary VAR = a, b, c'. Lines starting with # are comments."""
+    """Sweep file lines: key = value; 'set VAR = value'; 'vary VAR = a, b, c'; 'vary A+B = a, b' sets A and B to the same value. Lines starting with # are comments."""
     sw = {"engine": "build/arena", "data": "data", "args": "siege 1 10 6", "seed_env": "SIEGE_FIRST", "seeds": "0-15", "set": {}, "vary": {}}
     for raw in open(path):
         line = raw.split("#", 1)[0].strip()
@@ -69,7 +69,9 @@ def make_jobs(sw):
     jobs = []
     for combo in combos:
         for seed in parse_seeds(sw["seeds"]):
-            env = dict(sw["set"]); env.update(combo)
+            env = dict(sw["set"])
+            for k, v in combo.items():  # 'vary A+B = x, y' sets A and B together (e.g. a side's commander and crews)
+                for kk in k.split("+"): env[kk.strip()] = v
             data = env.pop("DATA", sw["data"])  # 'vary DATA = data, /tmp/e_x' sweeps tuning variants
             job = {"id": len(jobs), "seed": seed, "env": env, "data": data, "engine": sw["engine"], "args": sw["args"], "seed_env": sw["seed_env"]}
             job["key"] = job_key(job)

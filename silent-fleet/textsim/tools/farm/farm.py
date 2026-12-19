@@ -412,7 +412,7 @@ class Master:
                     engagement = {"defender": r["ships_d"], "attacker": r["ships_a"], "craft_d": r.get("craft_d"), "craft_a": r.get("craft_a")}
                     ck = class_key(r["data"]); used = {x.split(":")[0] for x in (r["ships_d"] + " " + r["ships_a"]).split() if ":" in x}
                     engagement["key"] = {a: ck[a] for a in sorted(used) if a in ck}
-                k = r["data"].split("/")[-1] + "  " + "/".join(r.get(c, "") for c in ("cmd_d", "cmd_a", "ew") if r.get(c))
+                k = r["data"].split("/")[-1] + "  " + "/".join(r.get(c, "") for c in ("cmd_d", "cmd_a", "ew") if r.get(c)) + (f"  pts {r['pts_d']}:{r['pts_a']}" if r.get("pts_a") else "")
                 w, n = res.get(k, (0, 0)); res[k] = (w + (r["winner"] == "attacker"), n + 1)
                 for c in self.show:
                     if c in r: extra.setdefault(k, {}).setdefault(c, []).append(r[c])
@@ -653,8 +653,8 @@ def render_status(st, color=True):
     eg = st.get("engagement")
     if eg:
         n = lambda f: sum(int(x.split(":")[1]) for x in f.split() if ":" in x)
-        lines.append(f"engagement: defender {n(eg['defender'])} ships, {eg.get('craft_d')} craft:  {eg['defender']}")
-        lines.append(f"            attacker {n(eg['attacker'])} ships, {eg.get('craft_a')} craft:  {eg['attacker']}")
+        lines.append(f"engagement (first battle): defender {n(eg['defender'])} ships, {eg.get('craft_d')} craft:  {eg['defender']}")
+        lines.append(f"                         attacker {n(eg['attacker'])} ships, {eg.get('craft_a')} craft:  {eg['attacker']}")
         if eg.get("key"):   # Jared 2026-12-19: a key for the type codes
             items = [f"{a} {v}" for a, v in eg["key"].items()]
             lines.append("key: " + ", ".join(items[:7])); lines += ["     " + ", ".join(items[i:i + 7]) for i in range(7, len(items), 7)]
@@ -729,7 +729,7 @@ def summarize(path):
     rows = list(csv.DictReader(open(path)))
     if not rows or "winner" not in rows[0]:
         return
-    keys = [k for k in ("data", "cmd_d", "cmd_a", "crew_d", "crew_a", "ew", "convoy", "plan", "days") if k in rows[0]]
+    keys = [k for k in ("data", "cmd_d", "cmd_a", "crew_d", "crew_a", "ew", "convoy", "plan", "days", "pts_a") if k in rows[0]]
     groups = {}
     for r in rows:
         groups.setdefault(tuple(r[k] for k in keys), []).append(r)

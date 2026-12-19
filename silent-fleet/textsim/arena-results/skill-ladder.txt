@@ -1,0 +1,27 @@
+Size ladder, 2026-12-19 (arena ladder 30). Rule ON:
+skill_hit 0.30 skill_guard 0.30 skill_crit 1.00. Win rate of the first-named grade (draws count half); 30 battles each, sides swapped half the time.
+                                                          veteran v green veteran v regular regular v regular
+Light craft (2 torpedo corvettes, gunboat)                     63% (d 0)       52% (d 1)       45% (d 1)
+Frigates (3 FF)                                                87% (d 0)       73% (d 0)       50% (d 0)
+Destroyers (3 DD, FF)                                          97% (d 0)       73% (d 0)       57% (d 0)
+Cruisers (2 CA, DD)                                            73% (d 0)       50% (d 0)       47% (d 0)
+Shades (killer, hunter)                                        67% (d 6)       47% (d18)       47% (d18)
+Battle line (BB, AA, 2 DD)                                    100% (d 0)       77% (d 0)       67% (d 0)
+Light carriers (CVL, 2 DD): scouts, fighters, bombers          50% (d30)       50% (d30)       50% (d30)
+Carriers (CV, AA, 2 DD)                                        68% (d11)       65% (d15)       57% (d14)
+Carrier group vs battle group (CV side skilled)               100% (d 0)      100% (d 0)      100% (d 0)
+Battle group vs carrier group (BB side skilled)                 0% (d 0)        0% (d 0)        0% (d 0)
+
+Rule OFF (skill_hit/guard/crit = 0):
+skill_hit 0.00 skill_guard 0.00 skill_crit 0.00. Win rate of the first-named grade (draws count half); 30 battles each, sides swapped half the time.
+                                                          veteran v green veteran v regular regular v regular
+Light craft (2 torpedo corvettes, gunboat)                     63% (d 0)       57% (d 0)       45% (d 1)
+Frigates (3 FF)                                                73% (d 0)       60% (d 0)       50% (d 0)
+Destroyers (3 DD, FF)                                          90% (d 0)       77% (d 0)       57% (d 0)
+Cruisers (2 CA, DD)                                            67% (d 0)       50% (d 0)       47% (d 0)
+Shades (killer, hunter)                                        67% (d 6)       47% (d18)       47% (d18)
+Battle line (BB, AA, 2 DD)                                     93% (d 0)       60% (d 0)       67% (d 0)
+Light carriers (CVL, 2 DD): scouts, fighters, bombers          50% (d30)       50% (d30)       50% (d30)
+Carriers (CV, AA, 2 DD)                                        67% (d10)       63% (d14)       57% (d14)
+Carrier group vs battle group (CV side skilled)               100% (d 0)      100% (d 0)      100% (d 0)
+Battle group vs carrier group (BB side skilled)                 0% (d 0)        0% (d 0)        0% (d 0)

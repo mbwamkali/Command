@@ -279,3 +279,11 @@ All numbers below live in `data/tuning.cfg` (or `data/classes.cfg` where noted) 
   `run`, `step` and replays are never interrupted; `autopause off` turns stop lists off too. The JSON uses spans
   for positions, like the console. Proof that outcomes didn't move: counter tests pass, golden seed hash
   1e84502feea08402 unchanged, and the example sweep (32 runs) is byte-identical to main apart from the node column.
+- **Veteran defender's picket screen (Jared 2026-12-19, farm-tested).** Measured on 96 siege seeds (EW on, regular
+  crews): a veteran defender commander lets the attacker win 50% against 20% for a regular one, and almost all of that
+  is the picket screen (screen off: 25%). Three fixes were tried as tuning knobs (`picket_jam_recall`,
+  `picket_cover_km`, `picket_pairs`, all off/unchanged by default): jammed pickets falling back, posts inside the
+  station's cover, and a single pair. None beat today's screen (one pair: 51%), so the defaults are unchanged.
+  Guess at the cause, untested: even one far picket's sightings draw the veteran's strikes onto distant escorts and
+  radar-killers. Pickets are rarely inside a jammer's own range, so jam recall seldom triggers. Results:
+  arena-results/picket-fix-summary.txt.

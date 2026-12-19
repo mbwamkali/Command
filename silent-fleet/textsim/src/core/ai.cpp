@@ -92,8 +92,9 @@ std::vector<std::string> AIController::requests(const World& w) const {
     if (holdObjective < 0 || !experienced(w)) return out;
     // the outer line is extra to whatever close screen the base already has (frigates well inside picket_km stay there)
     const Ship* st = w.ship(holdObjective); if (!st) return out;
-    int outer = 0; for (auto& o : w.ships) if (o.alive() && o.side == side_ && o.cls->key == "frigate" && dist(o.pos, st->pos) > 0.8 * w.db().tuning.picket_km) ++outer;
-    for (int k = outer; k < w.db().tuning.picket_pairs; ++k) { out.push_back("frigate"); out.push_back("destroyer"); }
+    const auto& T = w.db().tuning; const double postKm = T.picket_cover_km > 0 ? std::min(T.picket_km, T.picket_cover_km) : T.picket_km;
+    int outer = 0; for (auto& o : w.ships) if (o.alive() && o.side == side_ && o.cls->key == "frigate" && dist(o.pos, st->pos) > 0.8 * postKm) ++outer;
+    for (int k = outer; k < T.picket_pairs; ++k) { out.push_back("frigate"); out.push_back("destroyer"); }
     return out;
 }
 
@@ -112,7 +113,8 @@ void AIController::postPickets(World& w) {
         if (used.count(f.id)) continue;
         const Ship* mate = nullptr;
         for (auto& d : w.ships) if (d.alive() && d.side == side_ && d.id != f.id && !used.count(d.id) && picketClass(d) && d.cls->key != "frigate" && dist(d.pos, f.pos) < 30 && (!mate || dist(d.pos, f.pos) < dist(mate->pos, f.pos))) mate = &d;
-        Vec2 post = st->pos + headingVec(normDeg(axis + offs[pair])) * T.picket_km;
+        const double postKm = T.picket_cover_km > 0 ? std::min(T.picket_km, T.picket_cover_km) : T.picket_km;   // fix 2: stay under the station's cover
+        Vec2 post = st->pos + headingVec(normDeg(axis + offs[pair])) * postKm;
         pickets_[f.id] = post; used.insert(f.id);
         if (mate) { pickets_[mate->id] = post + headingVec(normDeg(axis + offs[pair] + 90)) * 6; used.insert(mate->id); }
         ++pair;
@@ -133,7 +135,9 @@ bool AIController::runPicket(World& w, Ship& s) {
     }
     if (heavy > 0 || (near >= 0 && now - s.lastHitT < 120)) picketFallBackT_[s.id] = now;
     const Ship* st = w.ship(holdObjective);
-    if (now - picketFallBackT_[s.id] < 1800 && st) {   // fall back on the station's umbrella, keep reporting
+    // fix 1: a jammed picket can't warn anyone, so it comes back under the station's cover until the jamming stops
+    const bool jammed = w.db().tuning.picket_jam_recall > 0 && w.jamFactor(s, nullptr) < 1;
+    if ((now - picketFallBackT_[s.id] < 1800 || jammed) && st) {   // fall back on the station's umbrella, keep reporting
         Vec2 dest = st->pos + (s.pos - st->pos) * (60 / std::max(60.0, dist(s.pos, st->pos)));
         if (s.order.kind != ShipOrder::Move || dist(s.order.dest, dest) > 10) w.orderMove(s.id, dest);
         if (s.speedSet != SpeedSet::Flank) w.orderSpeed(s.id, SpeedSet::Flank);

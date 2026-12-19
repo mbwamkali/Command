@@ -1,0 +1,13 @@
+# Farm sweep 1 (Jared 2026-12-19): what experience is worth on each side. Commander grade x crew grade for both
+# sides, EW off, near convoys, attacker plan 6, 16 seeds per combination.
+# (MIDWAY_EW is on whenever it is set, so EW off and on are two files.)
+engine = build/arena
+args = siege 1 10 6
+seed_env = SIEGE_FIRST
+seeds = 0-15
+
+set MIDWAY_CONVOY = near
+vary MIDWAY_CMD_D = green, regular, veteran
+vary MIDWAY_CMD_A = green, regular, veteran
+vary MIDWAY_CREW_D = green, veteran
+vary MIDWAY_CREW_A = green, veteran

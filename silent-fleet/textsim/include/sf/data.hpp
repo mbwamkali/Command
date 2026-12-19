@@ -102,7 +102,9 @@ struct Tuning {
     double local_km = 60;         // contacts this close to one of our ships are seen by its own crew: no delay, no doubt
     // cards 1, 2, 4, 9: experienced commanders' habits
     double picket_km = 250;       // an experienced base commander posts picket pairs this far out
-    int picket_pairs = 3;         // ... and asks HQ for enough ships to make this many pairs
+    double picket_pairs = 3;      // ... and asks HQ for enough ships to make this many pairs (up to 5)
+    double picket_cover_km = 0;   // > 0: picket posts no farther out than this (inside the station's air cover); 0 = picket_km
+    double picket_jam_recall = 0; // 1: a picket being jammed falls back to the station's cover until the jamming stops
     double vector_km = 160;       // experienced: CAP is vectored onto raids this far from the ship it guards (green: only within 30 km)
     double reserve_fighters = 16; // experienced: fighters kept home when a strike goes out
     double hunt_km = 400;

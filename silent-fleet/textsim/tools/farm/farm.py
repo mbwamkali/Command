@@ -1,0 +1,487 @@
+#!/usr/bin/env python3
+"""Silent Fleet test farm: run a sweep of arena sieges on this machine, or as a master over worker nodes.
+
+Standalone (runs every job here):
+    python3 tools/farm/farm.py run sweeps/example.sweep --out results.csv
+Master that also accepts workers on the home network (still runs jobs itself unless --no-local):
+    python3 tools/farm/farm.py run sweeps/example.sweep --out results.csv --listen 0.0.0.0:7070
+Worker (another machine, same git commit and data files):
+    python3 tools/farm/farm.py worker 192.168.1.20:7070 --temp-max 85
+
+Run from silent-fleet/textsim after building (build/arena). Python standard library only.
+
+Each job is one seed of one settings combination. Workers pull jobs one at a time per free slot, so a fast machine
+takes more work and a hot or slow one takes less. With --temp-max, a node steps down one job slot at a time while its
+CPU is at or above the limit and steps back up once cooled; still over the limit on one slot, it reports an error
+and takes no more jobs. The master refuses a worker whose engine sources or data files differ
+(fingerprint check), so results are identical whichever machine ran them. A worker that drops out has its jobs put
+back in the queue. Every result row is tagged with the node that ran it.
+"""
+import argparse, glob, hashlib, itertools, json, os, queue, socket, subprocess, sys, tempfile, threading, time
+
+HERE = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))  # silent-fleet/textsim
+
+
+# ---------- sweep files ----------
+def parse_seeds(text):
+    out = []
+    for part in text.replace(" ", "").split(","):
+        if "-" in part:
+            a, b = part.split("-"); out += list(range(int(a), int(b) + 1))
+        elif part:
+            out.append(int(part))
+    return out
+
+
+def load_sweep(path):
+    """Sweep file lines: key = value; 'set VAR = value'; 'vary VAR = a, b, c'. Lines starting with # are comments."""
+    sw = {"engine": "build/arena", "data": "data", "args": "siege 1 10 6", "seed_env": "SIEGE_FIRST", "seeds": "0-15", "set": {}, "vary": {}}
+    for raw in open(path):
+        line = raw.split("#", 1)[0].strip()
+        if not line or "=" not in line:
+            continue
+        k, v = (x.strip() for x in line.split("=", 1))
+        if k.startswith("set "):
+            sw["set"][k[4:].strip()] = v
+        elif k.startswith("vary "):
+            sw["vary"][k[5:].strip()] = [x.strip() for x in v.split(",") if x.strip()]
+        else:
+            sw[k] = v
+    return sw
+
+
+def make_jobs(sw):
+    keys = list(sw["vary"].keys())
+    combos = [dict(zip(keys, vals)) for vals in itertools.product(*[sw["vary"][k] for k in keys])] or [{}]
+    jobs = []
+    for combo in combos:
+        for seed in parse_seeds(sw["seeds"]):
+            env = dict(sw["set"]); env.update(combo)
+            data = env.pop("DATA", sw["data"])  # 'vary DATA = data, /tmp/e_x' sweeps tuning variants
+            jobs.append({"id": len(jobs), "seed": seed, "env": env, "data": data, "engine": sw["engine"], "args": sw["args"], "seed_env": sw["seed_env"]})
+    return jobs
+
+
+# ---------- fingerprint: same engine sources and data files = same results ----------
+def fingerprint(data_dirs):
+    h = hashlib.sha256()
+    files = []
+    for pat in ("src/**/*", "include/**/*", "tools/arena.cpp", "CMakeLists.txt"):
+        files += [f for f in glob.glob(os.path.join(HERE, pat), recursive=True) if os.path.isfile(f)]
+    for d in sorted(set(data_dirs)):
+        root = d if os.path.isabs(d) else os.path.join(HERE, d)
+        files += [f for f in glob.glob(os.path.join(root, "**", "*"), recursive=True) if os.path.isfile(f)]
+    for f in sorted(set(files)):
+        h.update(os.path.relpath(f, HERE).encode() if f.startswith(HERE) else f.encode())
+        h.update(open(f, "rb").read())
+    return h.hexdigest()[:16]
+
+
+# ---------- this machine: cores and temperature ----------
+def allowed_cpus(reserve_cores):
+    """Hardware threads not belonging to the first `reserve_cores` physical cores (both SMT siblings kept free)."""
+    try:
+        out = subprocess.run(["lscpu", "-p=CPU,CORE"], capture_output=True, text=True, check=True).stdout
+        pairs = [tuple(map(int, l.split(","))) for l in out.splitlines() if l and not l.startswith("#")]
+        cores = sorted({c for _, c in pairs})
+        reserved = set(cores[:reserve_cores])
+        cpus = [cpu for cpu, core in pairs if core not in reserved]
+        return cpus or [cpu for cpu, _ in pairs]
+    except Exception:
+        n = os.cpu_count() or 2
+        return list(range(min(n - 1, reserve_cores * 2), n))
+
+
+def cpu_temp():
+    """CPU temperature in C (AMD k10temp Tctl, else the hottest 'coretemp'/'zenpower' sensor), or None."""
+    best = None
+    for d in glob.glob("/sys/class/hwmon/hwmon*"):
+        try:
+            name = open(os.path.join(d, "name")).read().strip()
+        except OSError:
+            continue
+        if name not in ("k10temp", "coretemp", "zenpower"):
+            continue
+        for t in glob.glob(os.path.join(d, "temp*_input")):
+            try:
+                v = int(open(t).read()) / 1000.0
+                best = v if best is None else max(best, v)
+            except (OSError, ValueError):
+                pass
+    return best
+
+
+def health(therm=None):
+    """System stats for the progress report (Jared 2026-12-19): CPU and GPU temperature, GPU memory, load, free RAM,
+    CPU clock, and this node's job slots. Missing sensors are left out."""
+    h = {}
+    t = cpu_temp()
+    if t is not None:
+        h["cpu_c"] = round(t)
+    gpu = []
+    for d in glob.glob("/sys/class/hwmon/hwmon*"):
+        try:
+            if open(os.path.join(d, "name")).read().strip() != "amdgpu":
+                continue
+            gpu += [int(open(x).read()) / 1000 for x in glob.glob(os.path.join(d, "temp*_input"))]
+        except (OSError, ValueError):
+            pass
+    if gpu:
+        h["gpu_c"] = round(max(gpu))
+    for card in sorted(glob.glob("/sys/class/drm/card*/device/mem_info_vram_total")):
+        try:
+            tot = int(open(card).read()); used = int(open(card.replace("_total", "_used")).read())
+            if tot > 2 << 30:  # skip small integrated GPUs
+                h["vram_gb"] = f"{used / 2**30:.1f}/{tot / 2**30:.0f}"
+        except (OSError, ValueError):
+            pass
+    try:
+        h["load"] = round(os.getloadavg()[0], 1)
+        mi = dict(l.split(":", 1) for l in open("/proc/meminfo"))
+        h["ram_free_gb"] = f"{int(mi['MemAvailable'].split()[0]) / 2**20:.0f}/{int(mi['MemTotal'].split()[0]) / 2**20:.0f}"
+        mhz = [float(l.split(":")[1]) for l in open("/proc/cpuinfo") if l.startswith("cpu MHz")]
+        if mhz:
+            h["cpu_mhz"] = round(sum(mhz) / len(mhz))
+    except (OSError, ValueError, KeyError):
+        pass
+    if therm is not None:
+        h["slots"] = f"{therm.running}/{therm.active}" + ("" if therm.active == therm.slots else f" (of {therm.slots})")
+        if therm.halted:
+            h["THERMAL_ERROR"] = "yes"
+    return h
+
+
+def fmt_health(name, h):
+    order = [("cpu_c", "cpu {}C"), ("gpu_c", "gpu {}C"), ("vram_gb", "vram {} GB"), ("load", "load {}"), ("ram_free_gb", "ram free {} GB"),
+             ("cpu_mhz", "{} MHz"), ("slots", "jobs {}"), ("THERMAL_ERROR", "THERMAL ERROR")]
+    return f"{name}: " + ", ".join(f.format(h[k]) for k, f in order if k in h)
+
+
+class Thermal:
+    """Graduated throttle (Jared 2026-12-19). Every 5 s: at or above the limit, run one job fewer (at most one step per
+    30 s); cooled 5 C below the limit for 60 s, run one more. Still at or above the limit for 60 s at one job: report an
+    error and take no more jobs (jobs already running finish)."""
+    def __init__(self, limit, slots):
+        self.limit, self.slots, self.active = limit, slots, slots
+        self.lock, self.peak, self.running, self.halted = threading.Lock(), None, 0, None
+        self.cond = threading.Condition(self.lock)
+        if limit and slots:
+            threading.Thread(target=self._watch, daemon=True).start()
+
+    def _watch(self):
+        last_step, hot_since, cool_since = 0.0, None, None
+        while self.halted is None:
+            time.sleep(5)
+            t = cpu_temp()
+            if t is None:
+                continue
+            now = time.time()
+            with self.cond:
+                self.peak = t if self.peak is None else max(self.peak, t)
+                if t >= self.limit:
+                    cool_since = None; hot_since = hot_since or now
+                    if self.active > 1 and now - last_step >= 30:
+                        self.active -= 1; last_step = now
+                        print(f"\n  thermal: {t:.0f} C >= {self.limit:.0f} C, down to {self.active} job slot(s)", flush=True)
+                    elif self.active == 1 and now - hot_since >= 60 and now - last_step >= 60:
+                        self.halted = f"CPU still {t:.0f} C (limit {self.limit:.0f} C) on one job slot: taking no more jobs"
+                        print(f"\n  THERMAL ERROR: {self.halted}", flush=True)
+                elif t <= self.limit - 5:
+                    hot_since = None; cool_since = cool_since or now
+                    if self.active < self.slots and now - cool_since >= 60 and now - last_step >= 60:
+                        self.active += 1; last_step = now; cool_since = now
+                        print(f"\n  thermal: {t:.0f} C, back up to {self.active} job slot(s)", flush=True)
+                else:
+                    hot_since = cool_since = None
+                self.cond.notify_all()
+
+    def acquire(self):
+        """Wait for a free slot under the current limit. False once halted."""
+        with self.cond:
+            while self.halted is None and self.running >= self.active:
+                self.cond.wait(5)
+            if self.halted is not None:
+                return False
+            self.running += 1; return True
+
+    def release(self):
+        with self.cond:
+            self.running -= 1; self.cond.notify_all()
+
+
+def run_job(job, cpus):
+    env = dict(os.environ); env.update(job["env"]); env[job["seed_env"]] = str(job["seed"])
+    fd, path = tempfile.mkstemp(suffix=".csv"); os.close(fd); os.unlink(path)
+    env["SF_CSV"] = path
+    cmd = ["nice", "-n", "10"]
+    if cpus:
+        cmd += ["taskset", "-c", ",".join(map(str, cpus))]
+    cmd += [os.path.join(HERE, job["engine"]), job["data"] if os.path.isabs(job["data"]) else os.path.join(HERE, job["data"])] + job["args"].split()
+    t0 = time.time()
+    p = subprocess.run(cmd, env=env, cwd=HERE, capture_output=True, text=True)
+    rows = open(path).read().splitlines() if os.path.exists(path) else []
+    if os.path.exists(path):
+        os.unlink(path)
+    if p.returncode != 0 or len(rows) < 2:
+        raise RuntimeError(f"exit {p.returncode}: {(p.stdout + p.stderr)[-400:]}")
+    return {"header": rows[0], "rows": rows[1:], "secs": time.time() - t0}
+
+
+# ---------- master ----------
+class Master:
+    def __init__(self, jobs, out, fp):
+        self.q, self.out, self.fp = queue.Queue(), out, fp
+        self.data_dirs = sorted({j["data"] for j in jobs})
+        for j in jobs:
+            self.q.put(j)
+        self.total, self.done, self.failed = len(jobs), 0, []
+        self.lock, self.header, self.by_node, self.secs = threading.Lock(), None, {}, []
+        self.slots = 0
+        self.t0 = time.time()
+        self.finished = threading.Event()
+        self.health = {}   # node -> latest stats
+
+    def take(self):
+        try:
+            return self.q.get_nowait()
+        except queue.Empty:
+            return None
+
+    def give_back(self, job):
+        self.q.put(job)
+
+    def record(self, job, res, node):
+        with self.lock:
+            new = not os.path.exists(self.out) or os.path.getsize(self.out) == 0
+            with open(self.out, "a") as f:
+                if new:
+                    f.write("node,data," + res["header"] + "\n")
+                for r in res["rows"]:
+                    f.write(f"{node},{job['data']},{r}\n")
+            self.done += 1; self.by_node[node] = self.by_node.get(node, 0) + 1; self.secs.append(res["secs"])
+            self.progress()
+            if self.done + len(self.failed) >= self.total:
+                self.finished.set()
+
+    def fail(self, job, err, node):
+        with self.lock:
+            self.failed.append((job["id"], node, err)); print(f"\n  job {job['id']} (seed {job['seed']}) failed on {node}: {err}", flush=True)
+            if self.done + len(self.failed) >= self.total:
+                self.finished.set()
+
+    def progress(self):
+        el = time.time() - self.t0
+        rate = self.done / el if el > 0 else 0
+        eta = (self.total - self.done) / rate if rate > 0 else 0
+        nodes = ", ".join(f"{k} {v}" for k, v in sorted(self.by_node.items()))
+        print(f"\r  {self.done}/{self.total} done, {el/60:5.1f} min, ~{eta/60:5.1f} min left  [{nodes}]   ", end="", flush=True)
+
+    # one thread per remote worker connection
+    def serve(self, conn, addr):
+        f = conn.makefile("rw")
+        name, inflight = f"{addr[0]}", {}
+        try:
+            hello = json.loads(f.readline())
+            name = hello.get("name", name)
+            f.write(json.dumps({"data_dirs": self.data_dirs}) + "\n"); f.flush()   # the worker fingerprints the same files
+            hello.update(json.loads(f.readline()))
+            if hello.get("fingerprint") != self.fp:
+                f.write(json.dumps({"refuse": f"engine/data fingerprint {hello.get('fingerprint')} != master {self.fp}: pull the same commit and data"}) + "\n"); f.flush()
+                print(f"\n  refused worker {name}: fingerprint mismatch", flush=True); return
+            f.write(json.dumps({"ok": True, "jobs_total": self.total}) + "\n"); f.flush()
+            print(f"\n  worker {name} joined ({hello.get('slots')} slots)", flush=True)
+            for line in f:
+                msg = json.loads(line)
+                if "health" in msg:
+                    self.health[name] = msg["health"]
+                if "want" in msg:
+                    job = self.take()
+                    if job is None:
+                        f.write(json.dumps({"done" if self.finished.is_set() else "wait": True}) + "\n")
+                    else:
+                        inflight[job["id"]] = job; f.write(json.dumps({"job": job}) + "\n")
+                    f.flush()
+                elif "result" in msg:
+                    job = inflight.pop(msg["result"]); self.record(job, msg, name)
+                elif "fail" in msg:
+                    job = inflight.pop(msg["fail"]); self.fail(job, msg.get("error", "?"), name)
+        except (OSError, ValueError) as e:
+            pass
+        finally:
+            for job in inflight.values():  # dropped out: its unfinished jobs go back in the queue
+                self.give_back(job)
+            if inflight:
+                print(f"\n  worker {name} left; {len(inflight)} job(s) requeued", flush=True)
+            conn.close()
+
+
+def is_private(ip):
+    return ip.startswith(("10.", "192.168.", "127.")) or (ip.startswith("172.") and 16 <= int(ip.split(".")[1]) <= 31)
+
+
+def cmd_run(a):
+    sw = load_sweep(a.sweep)
+    jobs = make_jobs(sw)
+    fp = fingerprint([j["data"] for j in jobs])
+    if os.path.exists(a.out) and not a.append:
+        sys.exit(f"{a.out} exists: pass --append to add to it, or choose another --out")
+    m = Master(jobs, a.out, fp)
+    cpus = allowed_cpus(a.reserve_cores)
+    slots = 0 if a.no_local else (a.threads or len(cpus))
+    combos = max(1, len(jobs) // max(1, len(parse_seeds(sw["seeds"]))))
+    print(f"farm: {len(jobs)} jobs ({combos} setting combinations x {len(parse_seeds(sw['seeds']))} seeds), fingerprint {fp}")
+    print(f"  local: {slots} slots on threads {','.join(map(str, cpus))}" + (f", pausing at {a.temp_max:.0f} C" if a.temp_max else ""))
+    if a.listen:
+        host, port = a.listen.rsplit(":", 1)
+        srv = socket.socket(); srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); srv.bind((host, int(port))); srv.listen()
+        print(f"  listening for workers on {a.listen} (home network only)")
+
+        def accept():
+            while not m.finished.is_set():
+                try:
+                    conn, addr = srv.accept()
+                except OSError:
+                    return
+                if not is_private(addr[0]):
+                    conn.close(); continue
+                threading.Thread(target=m.serve, args=(conn, addr), daemon=True).start()
+        threading.Thread(target=accept, daemon=True).start()
+    therm = Thermal(a.temp_max, slots)
+    node = a.name or socket.gethostname()
+
+    if a.health:   # system stats every --health-every seconds (on by default; --no-health turns it off)
+        def reporter():
+            while not m.finished.wait(a.health_every):
+                if slots:
+                    m.health[node] = health(therm)
+                print("\n  health  " + "  |  ".join(fmt_health(k, v) for k, v in sorted(m.health.items())), flush=True)
+        threading.Thread(target=reporter, daemon=True).start()
+
+    def local():
+        while True:
+            if not therm.acquire():
+                return
+            job = m.take()
+            if job is None:
+                therm.release()
+                if m.finished.is_set() or not a.listen:
+                    return
+                time.sleep(2); continue
+            try:
+                m.record(job, run_job(job, cpus), node)
+            except Exception as e:
+                m.fail(job, str(e), node)
+            finally:
+                therm.release()
+    threads = [threading.Thread(target=local, daemon=True) for _ in range(slots)]
+    for t in threads:
+        t.start()
+    if not slots and not a.listen:
+        sys.exit("nothing to run jobs: --no-local needs --listen")
+    while not m.finished.wait(5):
+        if therm.halted and not a.listen and therm.running == 0:
+            print(f"\nfarm: stopped early, {therm.halted}; {m.done}/{m.total} done, results so far in {a.out}"); summarize(a.out); sys.exit(3)
+    print(f"\nfarm: finished {m.done}/{m.total} in {(time.time() - m.t0)/60:.1f} min; failed {len(m.failed)}; by node: {m.by_node}" +
+          (f"; peak CPU {therm.peak:.0f} C here" if therm.peak else ""))
+    summarize(a.out)
+
+
+def summarize(path):
+    """Win counts per setting combination (siege rows)."""
+    import csv
+    rows = list(csv.DictReader(open(path)))
+    if not rows or "winner" not in rows[0]:
+        return
+    keys = [k for k in ("data", "cmd_d", "cmd_a", "crew_d", "crew_a", "ew", "convoy", "plan", "days") if k in rows[0]]
+    groups = {}
+    for r in rows:
+        groups.setdefault(tuple(r[k] for k in keys), []).append(r)
+    print("  " + "  ".join(keys) + "  ->  attacker wins / runs")
+    for k, rs in sorted(groups.items()):
+        print("  " + "  ".join(k) + f"  ->  {sum(r['winner'] == 'attacker' for r in rs)}/{len(rs)}")
+
+
+# ---------- worker ----------
+def cmd_worker(a):
+    host, port = a.master.rsplit(":", 1)
+    cpus = allowed_cpus(a.reserve_cores)
+    slots = a.threads or len(cpus)
+    therm = Thermal(a.temp_max, slots)
+    name = a.name or socket.gethostname()
+    sock = socket.create_connection((host, int(port)))
+    f = sock.makefile("rw"); lock = threading.Lock()
+    f.write(json.dumps({"name": name, "slots": slots}) + "\n"); f.flush()
+    dirs = json.loads(f.readline())["data_dirs"]   # fingerprint the same engine sources and data files the master uses
+    f.write(json.dumps({"fingerprint": fingerprint(dirs)}) + "\n"); f.flush()
+    resp = json.loads(f.readline())
+    if "refuse" in resp:
+        sys.exit("master refused: " + resp["refuse"])
+    print(f"worker {name}: {slots} slots on threads {','.join(map(str, cpus))}" + (f", thermal limit {a.temp_max:.0f} C" if a.temp_max else ", no thermal limit"), flush=True)
+    done_flag = threading.Event()
+    replies = queue.Queue()
+
+    def reader():
+        for line in f:
+            replies.put(json.loads(line))
+        done_flag.set(); replies.put({"done": True})
+    threading.Thread(target=reader, daemon=True).start()
+    ask = threading.Lock()  # one request/reply at a time on the shared connection
+    count = [0]
+
+    def slot():
+        while not done_flag.is_set():
+            if not therm.acquire():
+                return
+            with ask:
+                with lock:
+                    f.write(json.dumps({"want": 1, **({"health": health(therm)} if a.health else {})}) + "\n"); f.flush()
+                msg = replies.get()
+            if msg.get("done"):
+                therm.release(); done_flag.set(); return
+            if msg.get("wait"):
+                therm.release(); time.sleep(3); continue
+            job = msg["job"]
+            try:
+                res = run_job(job, cpus)
+                out = {"result": job["id"], "header": res["header"], "rows": res["rows"], "secs": res["secs"]}
+            except Exception as e:
+                out = {"fail": job["id"], "error": str(e)}
+            with lock:
+                f.write(json.dumps(out) + "\n"); f.flush()
+            therm.release(); count[0] += 1
+    if a.health:
+        def reporter():
+            while not done_flag.wait(a.health_every):
+                print("  health  " + fmt_health(name, health(therm)), flush=True)
+        threading.Thread(target=reporter, daemon=True).start()
+    ts = [threading.Thread(target=slot, daemon=True) for _ in range(slots)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    if therm.halted:
+        print(f"worker {name}: THERMAL ERROR, {therm.halted}; ran {count[0]} jobs, the rest go back to the master", flush=True)
+        sock.close(); sys.exit(3)
+    print(f"worker {name}: ran {count[0]} jobs" + (f", peak CPU {therm.peak:.0f} C" if therm.peak else ""))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run", help="run a sweep here, optionally as master for workers")
+    r.add_argument("sweep"); r.add_argument("--out", required=True); r.add_argument("--append", action="store_true")
+    r.add_argument("--listen", help="host:port to accept workers, e.g. 0.0.0.0:7070"); r.add_argument("--no-local", action="store_true")
+    w = sub.add_parser("worker", help="join a master and run its jobs"); w.add_argument("master")
+    for p in (r, w):
+        p.add_argument("--threads", type=int, default=0, help="job slots (default: all threads left after the reserve)")
+        p.add_argument("--reserve-cores", type=int, default=2, help="physical cores kept free for the OS (default 2)")
+        p.add_argument("--temp-max", type=float, default=0, help="thermal limit in C: step down one job slot at a time above it; error and stop at one slot")
+        p.add_argument("--name", help="node name in the results (default: hostname)")
+        p.add_argument("--no-health", dest="health", action="store_false", help="turn off the system stats in progress reports")
+        p.add_argument("--health-every", type=float, default=60, help="seconds between system stats reports (default 60)")
+    a = ap.parse_args()
+    cmd_run(a) if a.cmd == "run" else cmd_worker(a)
+
+
+if __name__ == "__main__":
+    main()

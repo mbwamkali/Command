@@ -122,6 +122,12 @@ struct Tuning {
     double hunch_small_frac = 0.5; //   small = visible enemy points below this share of the expected enemy (our own starting points)
     double hunch_quiet = 1;        // "it's been too quiet": raise alert, double the fighter cover, scout the likely approach
     double hunch_quiet_s = 5400;   //   quiet = no enemy ship seen for this long
+    // Crew report errors (Jared 2026-12-19): a contact's class is reported as fact but may be wrong. Chance of a wrong
+    // class on a first report = report_err * 2 * (1 - reporting crew skill); half that when seen well (identified).
+    // Corrected when a crew sees it within report_fix_km at identified level, or a veteran crew identifies it. 0 = off.
+    double report_err = 0;
+    double report_fix_km = 30;
+    double hunch_doubt = 1;        // commander's gut roll on a new ship report (hunch_skill): a veteran may suspect a wrong report
     double reserve_fighters = 16; // experienced: fighters kept home when a strike goes out
     double hunt_km = 400;
     double hunt_ship_km = 80;     // experienced attacker: its destroyers go after enemy pickets this close

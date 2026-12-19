@@ -117,7 +117,10 @@ private:
     void hunches(World& w);
     bool hunchRoll(World& w, bool right);
     Rng hunchRng_{1}; bool hunchSeeded_ = false;
-    std::set<int> hunchSeen_;               // enemy ship contacts already weighed
+    std::set<int> hunchSeen_, doubtSeen_;
+    std::map<int, double> doubted_;                 // gut roll: reports the commander won't act on until confirmed
+    std::map<int, const ShipClass*> guessCls_;      // gut roll: what the commander reads the contact to be instead
+    const ShipClass* cl(const Ship* t, int id) const { auto it = plot_.find(id); return it != plot_.end() && it->second.cls ? it->second.cls : t->cls; }   // the believed class               // enemy ship contacts already weighed
     bool distraction_ = false; double distractionUntil_ = -1;
     bool alert_ = false; bool quietRolled_ = false; double lastEnemyT_ = 0;
     double lastHunchScoutT_ = -1e9; int fleetPts_ = -1;   // our own fleet at the start (stations not counted): the size of force we expect

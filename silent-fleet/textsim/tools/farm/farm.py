@@ -13,6 +13,11 @@ for idle / no llama-server / cool / right commit, then joined; skipped with a re
     python3 tools/farm/farm.py run sweeps/example.sweep --out results.csv --listen 0.0.0.0:7070 --advertise 192.168.1.20 --nodes nodes.cfg
 Resume after a crash or reboot (skips jobs already in the file):
     python3 tools/farm/farm.py run sweeps/example.sweep --out results.csv --append
+Watch a run (Jared 2026-12-19): the master keeps arena-results/farm-status.json current (and serves a status page on the
+home network with --status-port, default 7071: http://<master>:7071). From any terminal on the master:
+    python3 tools/farm/farm.py watch          # live progress bar, per-node jobs and temperatures, results so far
+    python3 tools/farm/farm.py watch --follow # ... and keep watching the next sweep in a queue
+    watch -n2 cat arena-results/farm-status.txt   # the same as plain text (also on the status page, and /json)
 
 Run from silent-fleet/textsim after building (build/arena). Python standard library only.
 
@@ -27,6 +32,15 @@ math libraries). A worker that drops out has its jobs put back in the queue. Eve
 import argparse, glob, hashlib, itertools, json, os, queue, socket, subprocess, sys, tempfile, threading, time
 
 HERE = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))  # silent-fleet/textsim
+
+
+NOTE = None   # set by the master: messages also go to the live status
+
+
+def say(msg):
+    print("\n  " + msg, flush=True)
+    if NOTE:
+        NOTE(msg)
 
 
 # ---------- sweep files ----------
@@ -205,10 +219,10 @@ class Thermal:
                     if self.active > 1 and now - last_step >= 10:
                         drop = 2 if t >= self.limit else 1
                         self.active = max(1, self.active - drop); last_step = now
-                        print(f"\n  thermal: {t:.0f} C (soft {self.soft:.0f}, hard {self.limit:.0f}), down to {self.active} job slot(s)", flush=True)
+                        say(f"thermal: {t:.0f} C (soft {self.soft:.0f}, hard {self.limit:.0f}), down to {self.active} job slot(s)")
                     elif self.active == 1 and hot_since and now - hot_since >= 60:
                         self.halted = f"CPU still {t:.0f} C (limit {self.limit:.0f} C) on one job slot: taking no more jobs"
-                        print(f"\n  THERMAL ERROR: {self.halted}", flush=True)
+                        say(f"THERMAL ERROR: {self.halted}")
                 elif t <= self.soft - 5:
                     hot_since = None; cool_since = cool_since or now
                     if self.active < self.slots and now - cool_since >= 60 and now - last_step >= 60:
@@ -306,18 +320,20 @@ def start_node(n, master_addr, commit, log):
         f"cd {where}",
         f"git fetch -q origin && git checkout -q --detach {commit}",
         "cmake -S . -B build -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build build -j >/dev/null",
-        f"{farm} check --commit {commit} --max-load {n['max_load']}" + (f" --temp-max {n['temp_max']}" if n["temp_max"] else ""),
+        # its own build raises the load: wait up to 3 min for it to settle before giving up (Jared 2026-12-19)
+        f"(for i in $(seq 18); do {farm} check --commit {commit} --max-load {n['max_load']}" + (f" --temp-max {n['temp_max']}" if n["temp_max"] else "")
+        + " >/dev/null && exit 0; sleep 10; done; " + f"{farm} check --commit {commit} --max-load {n['max_load']}" + (f" --temp-max {n['temp_max']}" if n["temp_max"] else "") + ")",
         f"exec {farm} worker {master_addr} --name {q(n['name'])} --reserve-cores {n['reserve']}" + (f" --threads {n['threads']}" if n["threads"] else "")
         + (f" --temp-max {n['temp_max']}" if n["temp_max"] else "") + (f" --temp-soft {n['temp_soft']}" if n["temp_soft"] else "")])
-    print(f"  starting node {n['name']} ({n['ssh']})", flush=True)
+    say(f"starting node {n['name']} ({n['ssh']})")
     p = subprocess.Popen(["ssh", "-tt", "-o", "BatchMode=yes", n["ssh"], script], stdout=log, stderr=subprocess.STDOUT)
 
     def watch():
         rc = p.wait()
         if rc == 4:
-            print(f"\n  node {n['name']} skipped: failed its pre-check (see {log.name})", flush=True)
+            say(f"node {n['name']} skipped: failed its pre-check (see {log.name})")
         elif rc not in (0, 255):
-            print(f"\n  node {n['name']} stopped with exit {rc} (see {log.name})", flush=True)
+            say(f"node {n['name']} stopped with exit {rc} (see {log.name})")
     threading.Thread(target=watch, daemon=True).start()
     return p
 
@@ -346,6 +362,7 @@ class Master:
         self.t0 = time.time()
         self.finished = threading.Event()
         self.health = {}   # node -> latest stats
+        self.sweep, self.therm, self.events = "", None, []   # for the live status (write_status)
 
     def take(self):
         try:
@@ -374,8 +391,40 @@ class Master:
             if self.done + len(self.failed) >= self.total:
                 self.finished.set()
 
+    def note(self, text):
+        self.events = (self.events + [time.strftime("%H:%M:%S") + "  " + text])[-8:]
+
+    def status(self):
+        """The live status: progress, nodes, temperatures, results so far (siege rows), recent events."""
+        el = time.time() - self.t0; rate = self.done / el if el > 0 else 0
+        res = {}
+        try:
+            import csv
+            for r in csv.DictReader(open(self.out)):
+                if "winner" not in r: break
+                k = r["data"].split("/")[-1] + "  " + "/".join(r.get(c, "") for c in ("cmd_d", "cmd_a", "ew") if r.get(c))
+                w, n = res.get(k, (0, 0)); res[k] = (w + (r["winner"] == "attacker"), n + 1)
+        except (OSError, KeyError):
+            pass
+        return {"sweep": self.sweep, "out": self.out, "done": self.done, "total": self.total, "failed": len(self.failed),
+                "elapsed_s": round(el), "eta_s": round((self.total - self.done) / rate) if rate > 0 else None,
+                "finished": self.finished.is_set(), "by_node": self.by_node, "health": self.health,
+                "thermal": {"slots": self.therm.active if self.therm else None, "peak_c": self.therm.peak if self.therm else None,
+                            "halted": self.therm.halted if self.therm else None},
+                "results": {k: {"att_wins": w, "runs": n} for k, (w, n) in sorted(res.items())},
+                "events": self.events, "updated": time.strftime("%Y-%m-%d %H:%M:%S")}
+
+    def write_status(self, path):
+        st = self.status(); tmp = path + ".tmp"
+        with open(tmp, "w") as f: json.dump(st, f, indent=1)
+        os.replace(tmp, path)   # readers never see a half-written file
+        txt = os.path.splitext(path)[0] + ".txt"   # the same, as text: watch -n2 cat arena-results/farm-status.txt
+        with open(txt + ".tmp", "w") as f: f.write(render_status(st) + "\n")
+        os.replace(txt + ".tmp", txt)
+
     def fail(self, job, err, node):
         with self.lock:
+            self.note(f"job {job['id']} failed on {node}: {err}")
             self.failed.append((job["id"], node, err)); print(f"\n  job {job['id']} (seed {job['seed']}) failed on {node}: {err}", flush=True)
             if self.done + len(self.failed) >= self.total:
                 self.finished.set()
@@ -398,14 +447,14 @@ class Master:
             hello.update(json.loads(f.readline()))
             if hello.get("fingerprint") != self.fp:
                 f.write(json.dumps({"refuse": f"engine/data fingerprint {hello.get('fingerprint')} != master {self.fp}: pull the same commit and data"}) + "\n"); f.flush()
-                print(f"\n  refused worker {name}: fingerprint mismatch", flush=True); return
+                say(f"refused worker {name}: fingerprint mismatch"); return
             f.write(json.dumps({"golden": True}) + "\n"); f.flush()   # one known battle, compared byte for byte
             g = json.loads(f.readline()).get("golden")
             if g != self.golden:
                 f.write(json.dumps({"refuse": f"golden seed differs ({g} != master {self.golden}): this machine computes battles differently"}) + "\n"); f.flush()
-                print(f"\n  refused worker {name}: golden seed mismatch ({g} vs {self.golden})", flush=True); return
+                say(f"refused worker {name}: golden seed mismatch ({g} vs {self.golden})"); return
             f.write(json.dumps({"ok": True, "jobs_total": self.total}) + "\n"); f.flush()
-            print(f"\n  worker {name} joined ({hello.get('slots')} slots)", flush=True)
+            say(f"worker {name} joined ({hello.get('slots')} slots)")
             for line in f:
                 msg = json.loads(line)
                 if "health" in msg:
@@ -427,7 +476,7 @@ class Master:
             for job in inflight.values():  # dropped out: its unfinished jobs go back in the queue
                 self.give_back(job)
             if inflight:
-                print(f"\n  worker {name} left; {len(inflight)} job(s) requeued", flush=True)
+                say(f"worker {name} left; {len(inflight)} job(s) requeued")
             conn.close()
 
 
@@ -484,11 +533,27 @@ def cmd_run(a):
             procs.append(start_node(n, f"{a.advertise}:{a.listen.rsplit(':', 1)[1]}", commit, log))
     therm = Thermal(a.temp_max, slots, a.temp_soft)
     node = a.name or socket.gethostname()
+    m.sweep, m.therm = os.path.basename(a.sweep), therm
+    global NOTE
+    NOTE = m.note
+    status_path = a.status or os.path.join(HERE, "arena-results", "farm-status.json")
+    os.makedirs(os.path.dirname(status_path), exist_ok=True)
+
+    def status_loop():   # the live status file, every 2 s, and once more at the end
+        while not m.finished.wait(2):
+            try: m.write_status(status_path)
+            except OSError: pass
+    threading.Thread(target=status_loop, daemon=True).start()
+    if a.status_port:
+        start_status_page(m, a.status_port)
+        print(f"  status page: http://{a.advertise or socket.gethostname()}:{a.status_port}  (home network only)   watch here: python3 tools/farm/farm.py watch")
 
     if a.health:   # system stats every --health-every seconds (on by default; --no-health turns it off)
         def reporter():
             hlog = a.health_log or (os.path.splitext(a.out)[0] + ".health.csv")
             cols = ["cpu_c", "gpu_c", "vram_gb", "load", "ram_free_gb", "cpu_mhz", "slots", "THERMAL_ERROR"]
+            if slots:
+                m.health[node] = health(therm)   # a first reading right away, for the live status
             while not m.finished.wait(a.health_every):
                 if slots:
                     m.health[node] = health(therm)
@@ -525,12 +590,93 @@ def cmd_run(a):
     while not m.finished.wait(5):
         if therm.halted and not a.listen and therm.running == 0:
             print(f"\nfarm: stopped early, {therm.halted}; {m.done}/{m.total} done, results so far in {a.out}"); summarize(a.out); sys.exit(3)
+    m.note(f"finished: {m.done}/{m.total}, failed {len(m.failed)}")
+    try: m.write_status(status_path)
+    except OSError: pass
     for p in procs:   # nodes stop with the master
         if p.poll() is None:
             p.terminate()
     print(f"\nfarm: finished {m.done}/{m.total} in {(time.time() - m.t0)/60:.1f} min; failed {len(m.failed)}; by node: {m.by_node}" +
           (f"; peak CPU {therm.peak:.0f} C here" if therm.peak else ""))
     summarize(a.out)
+
+
+# ---------- watching a run ----------
+def bar(done, total, width=40):
+    f = done / total if total else 0
+    return "[" + "#" * int(f * width) + "-" * (width - int(f * width)) + f"] {100 * f:5.1f}%"
+
+
+def mmss(s):
+    return "--:--" if s is None else f"{int(s) // 3600}:{int(s) % 3600 // 60:02d}:{int(s) % 60:02d}"
+
+
+def render_status(st, color=True):
+    lines = [f"Silent Fleet farm  {st['sweep']}   updated {st['updated']}" + ("   FINISHED" if st["finished"] else ""),
+             f"{bar(st['done'], st['total'])}  {st['done']}/{st['total']} sieges   elapsed {mmss(st['elapsed_s'])}   left ~{mmss(st['eta_s'])}"
+             + (f"   FAILED {st['failed']}" if st["failed"] else "")]
+    th = st.get("thermal") or {}
+    if th.get("peak_c"): lines.append(f"thermal: peak {th['peak_c']:.0f} C here, {th.get('slots')} job slots" + (f", HALTED: {th['halted']}" if th.get("halted") else ""))
+    lines.append("nodes:")
+    for n in sorted(set(st["by_node"]) | set(st["health"])):
+        lines.append(f"  {n}: {st['by_node'].get(n, 0)} done" + (f"   {fmt_health('', st['health'][n])[2:]}" if n in st["health"] else ""))
+    if st["results"]:
+        lines.append("attacker wins so far:")
+        for k, v in st["results"].items():
+            lines.append(f"  {k:48s} {v['att_wins']:3d}/{v['runs']:<3d} {100 * v['att_wins'] / v['runs']:5.1f}%")
+    if st["events"]:
+        lines.append("recent:"); lines += ["  " + e for e in st["events"]]
+    return "\n".join(lines)
+
+
+def cmd_watch(a):
+    path = a.status or os.path.join(HERE, "arena-results", "farm-status.json")
+    last = None
+    while True:
+        try:
+            st = json.load(open(path))
+        except (OSError, ValueError):
+            print(f"\rwaiting for {path} ...", end="", flush=True); time.sleep(2); continue
+        if st["updated"] != last:
+            last = st["updated"]
+            if a.once:
+                print(render_status(st)); return
+            print("\033[2J\033[H" + render_status(st), flush=True)   # redraw in place
+        if st["finished"] and not a.follow:
+            return
+        time.sleep(a.every)
+
+
+def start_status_page(m, port):
+    """A small page on the home network: progress, nodes, temperatures, results so far. Refreshes every 5 s."""
+    import html
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            if not is_private(self.client_address[0]):
+                self.send_error(403); return
+            st = m.status()
+            if self.path.startswith("/json"):
+                body, ctype = json.dumps(st, indent=1).encode(), "application/json"
+            else:
+                pct = 100 * st["done"] / st["total"] if st["total"] else 0
+                body = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+                        "<meta http-equiv=refresh content=5><title>Farm " + html.escape(st["sweep"]) + f" {pct:.0f}%</title>"
+                        "<body style='font:14px ui-monospace,monospace;background:#111;color:#ddd;padding:12px'>"
+                        f"<div style='background:#333;height:18px;border-radius:4px'><div style='background:#4a9;height:18px;width:{pct:.1f}%;border-radius:4px'></div></div>"
+                        "<pre>" + html.escape(render_status(st)) + "</pre>").encode()
+                ctype = "text/html; charset=utf-8"
+            self.send_response(200); self.send_header("Content-Type", ctype); self.send_header("Content-Length", str(len(body))); self.end_headers()
+            self.wfile.write(body)
+    try:
+        srv = ThreadingHTTPServer(("0.0.0.0", port), H)
+    except OSError as e:
+        print(f"  status page not started: {e}"); return
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
 
 
 def summarize(path):
@@ -637,6 +783,11 @@ def main():
     r.add_argument("--nodes", help="nodes.cfg: machines the master starts as workers over SSH")
     r.add_argument("--health-log", help="CSV of health reports (default: <out>.health.csv)")
     r.add_argument("--advertise", help="this machine's LAN address, given to nodes started with --nodes")
+    r.add_argument("--status", help="live status file (default arena-results/farm-status.json)")
+    r.add_argument("--status-port", type=int, default=7071, help="status page port on the home network (0 = off; default 7071)")
+    wa = sub.add_parser("watch", help="watch a running sweep: progress bar, nodes, temperatures, results so far")
+    wa.add_argument("--status", help="status file (default arena-results/farm-status.json)"); wa.add_argument("--every", type=float, default=2)
+    wa.add_argument("--once", action="store_true", help="print once and exit"); wa.add_argument("--follow", action="store_true", help="keep watching after the run finishes (for the next one)")
     c = sub.add_parser("check", help="is this node fit to take jobs? (idle, no llama-server, cool, right commit)")
     c.add_argument("--temp-max", type=float, default=0); c.add_argument("--max-load", type=float, default=1.5); c.add_argument("--commit", default="")
     w = sub.add_parser("worker", help="join a master and run its jobs"); w.add_argument("master")
@@ -649,7 +800,7 @@ def main():
         p.add_argument("--no-health", dest="health", action="store_false", help="turn off the system stats in progress reports")
         p.add_argument("--health-every", type=float, default=60, help="seconds between system stats reports (default 60)")
     a = ap.parse_args()
-    {"run": cmd_run, "worker": cmd_worker, "check": cmd_check}[a.cmd](a)
+    {"run": cmd_run, "worker": cmd_worker, "check": cmd_check, "watch": cmd_watch}[a.cmd](a)
 
 
 if __name__ == "__main__":

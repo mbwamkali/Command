@@ -240,3 +240,6 @@ All numbers below live in `data/tuning.cfg` (or `data/classes.cfg` where noted) 
   hunt. New knobs: `hunt_ship_km` 80, `doubt_expert` 0 (test switch). Same 16 sieges: veteran attacker 7 of 16, green
   10 of 16. Gap narrowed but a veteran still does no better than green; next guess is that caution (bait spotting,
   waiting for confirmation) costs the attacker the early raid that wins most sieges.
+  Follow-up 2026-12-19: switching off picket hunting (7 of 16) or bay-window strikes (8 of 16) changed nothing. Over 32
+  sieges the veteran attacker wins 44% and green 58%, a gap about the size of chance. Experience now neither helps nor
+  clearly hurts the attacker; making it help needs a new veteran skill (e.g. timing the raid to a defender's overreach).

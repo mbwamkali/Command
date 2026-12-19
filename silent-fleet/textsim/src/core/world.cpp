@@ -64,10 +64,28 @@ void World::start() {
     }
 }
 
-Ship* World::ship(int id) { for (auto& s : ships) if (s.id == id) return &s; return nullptr; }
-const Ship* World::ship(int id) const { for (auto& s : ships) if (s.id == id) return &s; return nullptr; }
-Squadron* World::squad(int id) { for (auto& q : squads) if (q.id == id) return &q; return nullptr; }
-const Squadron* World::squad(int id) const { for (auto& q : squads) if (q.id == id) return &q; return nullptr; }
+Ship* World::ship(int id) { int i = shipIdx_.find(ships, id); return i < 0 ? nullptr : &ships[size_t(i)]; }
+const Ship* World::ship(int id) const { int i = shipIdx_.find(ships, id); return i < 0 ? nullptr : &ships[size_t(i)]; }
+Squadron* World::squad(int id) { int i = squadIdx_.find(squads, id); return i < 0 ? nullptr : &squads[size_t(i)]; }
+const Squadron* World::squad(int id) const { int i = squadIdx_.find(squads, id); return i < 0 ? nullptr : &squads[size_t(i)]; }
+const std::vector<std::pair<int, Contact*>>& World::contactList(int side) {
+    if (flat_.size() < sides.size()) flat_.resize(sides.size());
+    auto& m = sides[size_t(side)].contacts; auto& f = flat_[size_t(side)];
+    if (f.of != &m || f.n != m.size() || f.ver != contactsVer_) {
+        f.v.clear(); f.v.reserve(m.size());
+        for (auto& [id, c] : m) f.v.emplace_back(id, &c);
+        f.of = &m; f.n = m.size(); f.ver = contactsVer_;
+    }
+    return f.v;
+}
+std::vector<int> World::liveSquads() const {
+    if (squads.size() < liveSqSeen_) { liveSq_.clear(); liveSqSeen_ = 0; }
+    size_t k = 0;   // drop the ones that landed or were lost (a squadron never becomes active again)
+    for (int i : liveSq_) if (squads[size_t(i)].alive()) liveSq_[k++] = i;
+    liveSq_.resize(k);
+    for (; liveSqSeen_ < squads.size(); ++liveSqSeen_) if (squads[liveSqSeen_].alive()) liveSq_.push_back(int(liveSqSeen_));
+    return liveSq_;
+}
 Ship* World::shipByCallsign(const std::string& cs) { for (auto& s : ships) if (s.callsign == cs) return &s; return nullptr; }
 Squadron* World::squadByCallsign(const std::string& cs) { for (auto& q : squads) if (q.callsign == cs) return &q; return nullptr; }
 

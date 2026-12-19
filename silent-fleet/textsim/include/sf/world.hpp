@@ -250,6 +250,9 @@ public:
     std::vector<Ship> ships; std::vector<Squadron> squads; std::vector<Torpedo> torps; std::vector<Salvo> salvos;
     Ship* ship(int id); const Ship* ship(int id) const;
     Squadron* squad(int id); const Squadron* squad(int id) const;
+    // positions in `squads` of squadrons still flying, in vector order. Finished squadrons stay in `squads`
+    // (reports and contacts refer to them) and never fly again, so hot loops can walk this short list instead.
+    std::vector<int> liveSquads() const;
     Ship* shipByCallsign(const std::string& cs);
     Squadron* squadByCallsign(const std::string& cs);
     bool objPos(int id, Vec2& p) const;
@@ -337,6 +340,32 @@ private:
     std::vector<Event> events_;
     BattleResult result_;
     int nextSquadNum_[8] = {0};
+
+    // id -> position lookups for ships, squadrons and groups. Those vectors only ever grow (ids are
+    // unique), so the index catches up lazily; a stale or mismatched entry falls back to a full scan,
+    // so a lookup always answers exactly what the old linear search did.
+    struct IdIndex {
+        std::vector<int> at; size_t seen = 0;
+        template <class V> int find(const V& v, int id) {
+            if (v.size() < seen) { at.clear(); seen = 0; }
+            for (; seen < v.size(); ++seen) {
+                int k = v[seen].id; if (k < 0) continue;
+                if (size_t(k) >= at.size()) at.resize(size_t(k) + 1, -1);
+                if (at[size_t(k)] < 0) at[size_t(k)] = int(seen);   // first match wins, as in a linear scan
+            }
+            if (id >= 0 && size_t(id) < at.size()) { int i = at[size_t(id)]; if (i >= 0 && size_t(i) < v.size() && v[size_t(i)].id == id) return i; }
+            for (size_t i = 0; i < v.size(); ++i) if (v[i].id == id) return int(i);   // safety net (never taken in normal play)
+            return -1;
+        }
+    };
+    mutable IdIndex shipIdx_, squadIdx_, groupIdx_;
+    mutable std::vector<int> liveSq_; mutable size_t liveSqSeen_ = 0;
+    // A side's contact table as a flat list in the map's own (id) order. Walking a std::map costs a library
+    // call per entry; the hot loops (gun targets, torpedo dodging, screening) walk it every ship every step.
+    // Rebuilt whenever an entry is added or removed (map nodes don't move, so the pointers stay good).
+    struct FlatContacts { std::vector<std::pair<int, Contact*>> v; const void* of = nullptr; size_t n = size_t(-1); uint64_t ver = ~0ull; };
+    std::vector<FlatContacts> flat_; uint64_t contactsVer_ = 0;
+    const std::vector<std::pair<int, Contact*>>& contactList(int side);
 
     void emit(Event e) { e.t = t_; events_.push_back(std::move(e)); }
     void ev(int side, int prio, Ev k, int actor, int subject = -1, int count = 0, double value = 0, std::string text = {}) {

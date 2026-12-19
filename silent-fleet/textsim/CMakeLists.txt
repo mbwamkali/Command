@@ -7,6 +7,9 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-misleading-indentation)
+  # sqrt/log never set errno here, so the compiler can use the CPU's sqrt instruction directly.
+  # Results are bit-identical (IEEE sqrt is exact); unlike -ffast-math this changes no arithmetic.
+  add_compile_options(-fno-math-errno)
 endif()
 find_package(Threads REQUIRED)
 

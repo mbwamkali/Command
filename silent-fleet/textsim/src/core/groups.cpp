@@ -41,8 +41,8 @@ int World::newGroup(int side, GroupLevel lv, int parent, const std::string& numb
     return g.id;
 }
 
-Group* World::group(int id) { for (auto& g : groups) if (g.id == id) return &g; return nullptr; }
-const Group* World::group(int id) const { for (auto& g : groups) if (g.id == id) return &g; return nullptr; }
+Group* World::group(int id) { int i = groupIdx_.find(groups, id); return i < 0 ? nullptr : &groups[size_t(i)]; }
+const Group* World::group(int id) const { int i = groupIdx_.find(groups, id); return i < 0 ? nullptr : &groups[size_t(i)]; }
 Group* World::groupByName(int side, const std::string& n) {
     std::string l = lowerName(n);
     for (auto& g : groups) if (g.alive && g.side == side && (lowerName(g.name) == l || g.number == n || "tu" + g.number == l || "tg" + g.number == l)) return &g;

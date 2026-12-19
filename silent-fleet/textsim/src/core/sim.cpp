@@ -39,7 +39,7 @@ void World::step() {
     doJumps();
     maintainGroups();
     // clean up spent torpedoes and their contacts
-    for (auto& t : torps) if (!t.alive) for (auto& sd : sides) sd.contacts.erase(t.id);
+    for (auto& t : torps) if (!t.alive) for (auto& sd : sides) if (sd.contacts.erase(t.id)) ++contactsVer_;
     torps.erase(std::remove_if(torps.begin(), torps.end(), [](const Torpedo& t) { return !t.alive; }), torps.end());
     checkVictory();
 }
@@ -109,7 +109,7 @@ void World::doShipMovement() {
             double ang = l->heading + 180 + spread;
             if (o.param <= 6) {
                 Vec2 c{0, 0}; int n = 0;
-                for (auto& [cid, k] : sides[s.side].contacts) {
+                for (auto& [cid, kp] : contactList(s.side)) { const Contact& k = *kp;
                     if (k.gone || k.kind == ObjKind::Torp || t_ - k.lastSeen > 600 || dist(k.estPos, l->pos) > 250) continue;
                     c += k.estPos; ++n;
                 }
@@ -149,7 +149,7 @@ void World::doShipMovement() {
         }
         case ShipOrder::Retreat: {
             Vec2 c{0, 0}; int n = 0;
-            for (auto& [id, k] : sides[s.side].contacts) if (k.kind == ObjKind::Ship && !k.gone) { c += k.estPos; ++n; }
+            for (auto& [id, kp] : contactList(s.side)) { const Contact& k = *kp; if (k.kind == ObjKind::Ship && !k.gone) { c += k.estPos; ++n; } }
             if (n > 0) {
                 c = c * (1.0 / n); s.wantHeading = bearingDeg(c, s.pos); s.steering = true;
                 // a cloaked ship slips away off the enemy's line of advance instead of straight ahead of it
@@ -174,7 +174,7 @@ void World::doShipMovement() {
         bool combing = false, guessing = false; double gd = 1e18; Vec2 heardAt;
         if (db_.tuning.torp_react_km > 0 && s.speedSet != SpeedSet::Stop && !s.jumping) {
             double bd = db_.tuning.torp_react_km; Vec2 from;
-            for (auto& [id, k] : sides[s.side].contacts) {
+            for (auto& [id, kp] : contactList(s.side)) { const Contact& k = *kp;
                 if (k.kind != ObjKind::Torp || k.gone) continue;
                 // heard the launch but lost the track: the crew can only guess, so it weaves
                 // heard the launch but lost the track: turn away from where it was heard and run (the old "turn away" doctrine)
@@ -515,9 +515,11 @@ int World::pickGunTarget(Ship& s) {
     if (s.fire == FireMode::Return && t_ - s.lastHitT > 120 && t_ - s.underFireReportT > 120) return -1;
     if (s.gunTarget >= 0 && ok(s.gunTarget, g.range_km, ContactLevel::Contact)) return s.gunTarget;
     int best = -1; double bd = 1e18;
-    for (auto& [id, c] : sides[s.side].contacts) {
-        if (!ok(id, g.range_km, ContactLevel::Contact)) continue;
+    for (auto& [id, cp] : contactList(s.side)) { const Contact& c = *cp;
+        // same test as ok(id, g.range_km, Contact), on the entry we already hold (no second map lookup)
+        if (c.gone || c.kind != ObjKind::Ship || c.level < ContactLevel::Contact || t_ - c.lastSeen > 5) continue;
         double d = dist(s.pos, c.estPos);
+        if (!(d <= g.range_km)) continue;
         if (d < bd) { bd = d; best = id; }
     }
     return best;
@@ -764,7 +766,7 @@ void World::doAA() {
         if (s.cls->aa_rating > 0) {
             // gunnery officers pick torpedo-laden bombers first, then the nearest threat
             Squadron* best = nullptr; double bd = 1e18;
-            for (auto& q : squads) if (q.alive() && q.side != s.side) {
+            for (int qi : liveSquads()) { auto& q = squads[size_t(qi)]; if (!q.alive() || q.side == s.side) continue;
                 double d = dist(q.pos, s.pos); if (d > r) continue;
                 double score = d - (q.torpsEach > 0 ? 100 : 0);
                 if (score < bd) { bd = score; best = &q; } }

@@ -272,6 +272,33 @@ int main(int argc, char** argv) {
         std::printf("  Outpost at the end: hull %.0f%%, shield %.0f%%; wrecked in how many runs: bays %d, guns %d, shield gen %d, silos %d (of %d)\n", 100 * g.stnHull / seeds, 100 * g.stnShield / seeds, g.bays, g.guns, g.sgen, g.stores, seeds);
         std::printf("  enemy carriers found first by: defender %d, attacker %d (mean time D %.1fh, A %.1fh)\n", g.dFirst, g.aFirst, g.firstDn ? g.firstD / g.firstDn / 3600 : -1, g.firstAn ? g.firstA / g.firstAn / 3600 : -1);
         std::printf("  aircraft sorties / lost per run: defender %.0f / %.0f, attacker %.0f / %.0f\n", g.airD / seeds, g.airLD / seeds, g.airA / seeds, g.airLA / seeds);
+    } else if (mode == "ladder") {
+        // Jared 2026-12-19: does experience pay at every size, from small craft to carrier groups? Mirror fights, one
+        // grade against another, so the only difference is skill. Small craft fight from the carriers in the air groups.
+        int seeds = argc > 3 ? std::atoi(argv[3]) : 30;
+        std::vector<Unit> corv = {{"corvette_torpedo", 0, 0}, {"corvette_torpedo", 0, 4}, {"gunboat", 3, 2}};
+        std::vector<Unit> frig = {{"frigate", 0, 0}, {"frigate", 0, 5}, {"frigate", 0, -5}};
+        std::vector<Unit> dd = {{"destroyer", 0, 0}, {"destroyer", 0, 5}, {"destroyer", 0, -5}, {"frigate", 5, 0}};
+        std::vector<Unit> ca = {{"heavy_cruiser", 0, 0}, {"heavy_cruiser", 0, 6}, {"destroyer", 5, 3}};
+        std::vector<Unit> bb = {{"battleship", 0, 0}, {"aa_cruiser", 3, 3}, {"destroyer", 6, -4}, {"destroyer", 6, 4}};
+        std::vector<Unit> cvl = {{"light_carrier", 0, 0}, {"destroyer", 5, -4}, {"destroyer", 5, 4}};
+        std::vector<Unit> cv = {{"carrier", 0, 0}, {"aa_cruiser", 3, 3}, {"destroyer", 5, -4}, {"destroyer", 5, 4}};
+        std::vector<Unit> sh = {{"shade_killer", 0, 0}, {"shade_hunter", 0, 20}};
+        std::vector<Matchup> lad = {
+            {"Light craft (2 torpedo corvettes, gunboat)", corv, corv, 60, true}, {"Frigates (3 FF)", frig, frig, 70, true},
+            {"Destroyers (3 DD, FF)", dd, dd, 90, true}, {"Cruisers (2 CA, DD)", ca, ca, 110, true},
+            {"Shades (killer, hunter)", sh, sh, 90, true}, {"Battle line (BB, AA, 2 DD)", bb, bb, 130, true},
+            {"Light carriers (CVL, 2 DD): scouts, fighters, bombers", cvl, cvl, 260, true},
+            {"Carriers (CV, AA, 2 DD)", cv, cv, 300, true}, {"Carrier group vs battle group (CV side skilled)", cv, bb, 260, false},
+            {"Battle group vs carrier group (BB side skilled)", bb, cv, 260, false}};
+        double sk[3]; db.tuning.gradeSkill("veteran", sk[0]); db.tuning.gradeSkill("regular", sk[1]); db.tuning.gradeSkill("green", sk[2]);
+        std::printf("skill_hit %.2f skill_guard %.2f skill_crit %.2f. Win rate of the first-named grade (draws count half); %d battles each, sides swapped half the time.\n",
+            db.tuning.skill_hit, db.tuning.skill_guard, db.tuning.skill_crit, seeds);
+        std::printf("%-56s %16s %16s %16s\n", "", "veteran v green", "veteran v regular", "regular v regular");
+        for (auto& m : lad) { std::printf("%-56s", m.name);
+            double pr[3][2] = {{sk[0], sk[2]}, {sk[0], sk[1]}, {sk[1], sk[1]}};
+            for (auto& p : pr) { Tally t; for (int i = 0; i < seeds; ++i) t.add(play(db, m, 9000 + i, p[0], p[1], 2, 2, i % 2)); std::printf(" %8.0f%% (d%2d)", 100 * t.winA(), t.draw); }
+            std::printf("\n"); std::fflush(stdout); }
     } else if (mode == "grades") {
         int seeds = argc > 3 ? std::atoi(argv[3]) : 30;
         struct G { std::string name; double s; }; std::vector<G> gs; for (auto& [n, v] : db.tuning.grades) gs.push_back({n, v});   // grades from tuning.cfg

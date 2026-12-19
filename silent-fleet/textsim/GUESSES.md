@@ -251,3 +251,7 @@ All numbers below live in `data/tuning.cfg` (or `data/classes.cfg` where noted) 
   duels: veteran vs green 79% -> 85%, veteran vs regular 62% -> 66%. Arena MIDWAY_CREW_D/A sets crew grade in sieges.
   Sieges (plan 6 + jammers, near convoys, defender veteran commander + crews): veteran attacker fleet 5 of 16, green
   attacker fleet 0 of 16. Experience now pays for the attacker, and the defender keeps its edge.
+  Size ladder (arena `ladder`, results arena-results/skill-ladder.txt): veteran beats green 87-100% for frigates,
+  destroyers and battle lines, 73% cruisers, 63-68% light craft, Shades and carriers. Light-carrier mirrors are all
+  draws (the CVL carries no bombers), carrier mirrors are ~1/3 draws, and carrier group vs battle group is 100% for the
+  carrier side whatever the grades (was ~77% on 2026-12-17): flagged for Jared.

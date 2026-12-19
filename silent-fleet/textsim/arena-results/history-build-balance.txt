@@ -345,3 +345,6 @@ Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by pu
   after fighter-only picket hunting: veteran 3/16
   after reserve for defenders only: veteran 7/16 (s0 2/4, s4 1/4, s8 1/4, s12 3/4)
   green on the same code: 10/16 (s0 3/4, s4 2/4, s8 2/4, s12 3/4)
+  veteran with picket hunting off: 7/16; with bay-window strikes off: 8/16 (neither habit is the cause)
+  seeds 16-31: veteran 7/16, green 8/15 (one run unfinished)
+  overall: veteran attacker 14/32 (44%), green 18/31 (58%); the gap is about one standard error, so it may be chance

@@ -1,0 +1,13 @@
+# Standing farm status page on the home network (port 7071). Install on the master:
+#   cp tools/farm/farm-page.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now farm-page
+[Unit]
+Description=Silent Fleet farm status page (home network, port 7071)
+
+[Service]
+WorkingDirectory=%h/projects/sf-sim-runs/silent-fleet/textsim
+ExecStart=/usr/bin/python3 tools/farm/farm.py page --port 7071
+Restart=on-failure
+Nice=10
+
+[Install]
+WantedBy=default.target

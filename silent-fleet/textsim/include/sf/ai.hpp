@@ -18,6 +18,9 @@ public:
     // captain and crew act on their own judgement again. The flagship is only where the
     // player happens to be aboard: the reference point for bearings in reports.
     int flagship = -1;
+    // Experience matters (Jared 2026-12-20): counts for the arena
+    int waves = 0;    // bomber strike waves launched
+    int pushes = 0;   // regroup: renewed pushes (battle line and aircraft together)
     void manualOrder(int shipId, double now) { manualUntil_[shipId] = now + 600; }
     void clearManual(int shipId) { manualUntil_.erase(shipId); torpRunDone_.erase(shipId); }
     bool enabled = true;
@@ -58,6 +61,11 @@ private:
     std::map<int, Contact> plot_; bool plotBuilt_ = false;
     void rebuildPlot(World& w);
     double nextT_ = 0;
+    // regroup (tuning regroup): 0 normal, 1 pulling back and rearming, 2 pushing in
+    int rgPhase_ = 0, rgTries_ = 0; double rgT_ = 0, rgHold_ = 0, lastWaveT_ = -1e9; int rgBombers0_ = -1; Vec2 rgRally_;
+    void regroupCheck(World& w);
+    bool regroupShip(World& w, Ship& s);
+    bool doctrineHunt(World& w, Ship& s);
     std::map<int, double> nextThink_;   // per ship: better crews react sooner
     int groupTag_ = 1;
     std::map<int, double> manualUntil_;

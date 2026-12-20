@@ -1,0 +1,13 @@
+# Example order script for first_contact.scn:  ./silentfleet data/scenarios/first_contact.scn --script data/scenarios/first_contact_demo.txt
+speed bb1 cruise
+head bb1 90
+screen aa1 bb1 0.3
+evade bb1
+until 60
+contacts
+status
+until 60
+map
+contacts
+until 60
+status

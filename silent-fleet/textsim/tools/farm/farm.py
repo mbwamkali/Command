@@ -826,6 +826,7 @@ def cmd_page(a):
                 last += "\n".join(l.replace("attacker wins so far", "attacker wins") for l in render_status(st, color=False).split("\n")[1:] if not l.startswith(("[", "thermal", "nodes", "  frodo", "  mb-", "  mbw", "recent", "  0", "  1", "  2")))
             return "idle", ("<div style='font-size:22px;color:#8fd;margin:8px 0 14px'>No test running</div>"
                             "<div style='opacity:.7;margin-bottom:12px'>The machines are idle. This page comes alive on its own when the next run starts.</div>"
+                            "<button onclick='sw()' style='font:inherit;background:#234;color:#8fd;border:1px solid #4a9;border-radius:4px;padding:6px 12px;cursor:pointer;margin-bottom:14px'>&#9654; Star Wars in ASCII</button>"
                             "<pre style='opacity:.8'>" + html.escape(last) + "</pre>"), "Farm: idle"
         top = render_status(st)
         body = top
@@ -848,8 +849,35 @@ def cmd_page(a):
 
     shell = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Farm</title>"
              "<body style='font:14px ui-monospace,monospace;background:#111;color:#ddd;padding:12px;margin:0'><div id=v>loading...</div>"
-             "<script>async function t(){try{const r=await fetch('/frame');const j=await r.json();document.getElementById('v').innerHTML=j.html;document.title=j.title;"
+             "<div id=m style='display:none'><button onclick='stop()' style='font:inherit;background:#422;color:#fbb;border:1px solid #a55;border-radius:4px;padding:6px 12px;cursor:pointer'>&#9632; Stop</button>"
+             " <span style='opacity:.6'>ASCII Star Wars by Simon Jansen, streamed live from towel.blinkenlights.nl</span><pre id=sw style='font-size:15px;line-height:1.15'></pre></div>"
+             "<script>let es=null;const V=document.getElementById('v'),M=document.getElementById('m'),P=document.getElementById('sw');"
+             "function sw(){stop();P.textContent='connecting...';V.style.display='none';M.style.display='';es=new EventSource('/starwars');"
+             "es.onmessage=e=>{P.textContent=JSON.parse(e.data)};es.addEventListener('end',()=>stop());es.onerror=()=>stop()}"
+             "function stop(){if(es){es.close();es=null}M.style.display='none';V.style.display=''}"
+             "async function t(){try{const r=await fetch('/frame');const j=await r.json();if(j.state=='run'&&es)stop();if(V.innerHTML!=j.html)V.innerHTML=j.html;if(!es)document.title=j.title;"
              "setTimeout(t,j.state=='run'?1000:5000)}catch(e){setTimeout(t,5000)}}t()</script>")
+
+    def starwars(wfile):
+        """Relay the ASCII Star Wars telnet stream (towel.blinkenlights.nl) to the browser, one frame per event."""
+        import socket, re
+        sk = socket.create_connection(("towel.blinkenlights.nl", 23), timeout=10); sk.settimeout(30)
+        buf = b""
+        try:
+            while True:
+                d = sk.recv(4096)
+                if not d:
+                    break
+                buf += re.sub(rb"\xff[\xfb-\xfe].|\xff[\xf0-\xfa]", b"", d)   # drop telnet option talk
+                parts = buf.split(b"\x1b[H")
+                buf = parts.pop()
+                for f in parts:
+                    f = f.replace(b"\x1b[J", b"").replace(b"\r", b"")
+                    if f.strip():
+                        wfile.write(b"data: " + json.dumps(f.decode("latin-1")).encode() + b"\n\n"); wfile.flush()
+            wfile.write(b"event: end\ndata: \"\"\n\n"); wfile.flush()
+        finally:
+            sk.close()
 
     class H(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -858,6 +886,13 @@ def cmd_page(a):
         def do_GET(self):
             if not is_private(self.client_address[0]):
                 self.send_error(403); return
+            if self.path.startswith("/starwars"):
+                self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Cache-Control", "no-store"); self.end_headers()
+                try:
+                    starwars(self.wfile)
+                except OSError:
+                    pass   # the viewer pressed Stop or left, or the far server is down
+                return
             if self.path.startswith("/frame"):
                 state, h, title = frame(); body, ctype = json.dumps({"state": state, "html": h, "title": title}).encode(), "application/json"
             elif self.path.startswith("/json"):

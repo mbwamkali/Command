@@ -1,14 +1,15 @@
 # Weapons balance, small A/B (Jared 2026-12-20): today's rules (data) vs the tentative ones (data-tentative).
 # Tentative: T torpedo scale + capital torpedo armour, jinking, shield regrowth only when slow and silent,
 # shield shells (DE 8 T, AA cruiser 6 T), small shells wreck parts, overpenetration, magazine hits, fighters peck parts.
+# Round 2 (Jared 2026-12-20, firmer): 64 seeds, and both sides' crews green / regular / veteran together (commanders stay regular). 384 sieges.
 engine = build/arena
 args = siege 1 10 6
 seed_env = SIEGE_FIRST
-seeds = 0-15
+seeds = 1-64
+show = def_lost_pct, att_lost_pct, waves_a, pushes_a
 set MIDWAY_EW = 1
 set MIDWAY_CONVOY = near
-set MIDWAY_CREW_D = regular
-set MIDWAY_CREW_A = regular
 set MIDWAY_CMD_D = regular
 set MIDWAY_CMD_A = regular
+vary MIDWAY_CREW_D+MIDWAY_CREW_A = green, regular, veteran
 vary DATA = data, data-tentative

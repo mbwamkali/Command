@@ -158,11 +158,23 @@ bool AIController::runPicket(World& w, Ship& s) {
 // so they meet the bombers far out. A green commander's fighters only fight what reaches the ship they guard.
 void AIController::vectorFighters(World& w) {
     double now = w.time(); double reach = w.db().tuning.vector_km;
+    const double vv = w.db().tuning.vet_vector; const bool sharp = vv > 0 && experienced(w);
+    if (sharp) reach *= 1 + vv;   // vet_vector: a veteran fighter director reaches further out
     std::map<int, int> claimed;   // raid -> fighters already sent
     for (auto& q : w.squads) if (q.alive() && q.side == side_ && q.mission == Mission::CAP && q.vectorTo >= 0) claimed[q.vectorTo] += q.count;
-    for (auto& [id, c] : plot_) {
+    // vet_vector: a veteran takes the bombers first and lets an escort-only raid come on to the guns
+    std::vector<int> order; bool bombersIn = false;
+    for (int pass = 0; pass < 2; ++pass) for (auto& [id, c] : plot_) {
         if (c.kind != ObjKind::Air || c.gone || now - c.lastSeen > 60) continue;
+        const Squadron* r = w.squad(id); if (!r) continue;
+        bool bomb = r->mission == Mission::Strike && isBomberKey(r->cls->key);
+        if (!sharp) { if (pass == 0) order.push_back(id); continue; }
+        if ((pass == 0) == bomb) { order.push_back(id); bombersIn |= bomb; }
+    }
+    for (int id : order) {
+        const Contact& c = plot_.at(id);
         const Squadron* r = w.squad(id); if (!r || r->mission == Mission::Return || r->mission == Mission::Scout) continue;
+        if (sharp && bombersIn && r->mission == Mission::Escort) continue;
         if (claimed[id] >= std::max(8, r->count)) continue;
         Squadron* best = nullptr; double bd = 1e18;
         for (auto& q : w.squads) {
@@ -464,6 +476,8 @@ void AIController::update(World& w) {
     for (auto& [id, c] : plot_) if (c.kind == ObjKind::Ship && !c.gone) if (auto t = w.ship(id)) seenEnemy += cl(t, id)->cost;
     if (fleetTurn && has(HuntRaids)) trackRaids(w);
     if (fleetTurn && experienced(w)) { if (!picketsSet_) postPickets(w); vectorFighters(w); }
+    else if (fleetTurn && w.db().tuning.vet_vector > 0 && holdObjective >= 0 && cmdSkill >= 0.45) vectorFighters(w);   // vet_vector: a regular directs fighters too
+    if (fleetTurn && w.db().tuning.regroup > 0 && takeObjective >= 0) regroupCheck(w);
     if (fleetTurn && w.db().tuning.hunch_skill > 0) hunches(w);
     if (fleetTurn && !sd.retreating && sd.startPoints > 0 && mine < sd.startPoints * (temper == Aggressive ? 0.25 : temper == Cautious ? 0.5 : 0.35) && seenEnemy > mine) {
         sd.retreating = true;
@@ -482,6 +496,8 @@ void AIController::update(World& w) {
         if (s.convoyTo >= 0) { runConvoy(w, s); continue; }
         if (pickets_.count(s.id) && runPicket(w, s)) continue;
         if (s.marinesLeft > 0 && takeObjective >= 0 && runMarines(w, s)) continue;
+        if (rgPhase_ && regroupShip(w, s)) continue;
+        if (doctrineHunt(w, s)) continue;
         // card 9: an experienced attacker's destroyers go after enemy pickets they come near
         bool screening = false;   // destroyers screening our carriers stay with them: hunting leaves the carriers open
         for (auto& o : w.ships) if (o.alive() && o.side == side_ && o.cls->bays > 0 && o.cls->flank_kmh > 0 && !decoy.count(o.id) && dist(o.pos, s.pos) < 40) screening = true;
@@ -594,10 +610,13 @@ void AIController::runCarrier(World& w, Ship& s) {
         deckReady = aloft == 0 && (b * 2 >= initialBombers_[s.id] || b >= 6);
     }
     if (holdStrikes(w, s) && !windowStrike) deckReady = false;
+    if (rgPhase_ == 1) { tgt = -1; tc = nullptr; }   // regroup: no strikes while pulling back and rearming
+    if (rgPhase_ == 2 && takeObjective >= 0) { tgt = takeObjective; tc = w.contact(side_, tgt); deckReady = aboard("bomber") + aboard("heavy_bomber") > 0; }   // the push: everything at the station
     if (windowStrike && strikeUp == 0 && aboard("bomber") + aboard("heavy_bomber") >= 4) deckReady = true;
     if (deckReady && tgt >= 0 && tc && !tc->lost && strikeUp == 0 && !queued && now - lastStrikeT_[s.id] > 300) {
         int tag = 1000 * (side_ + 1) + groupTag_++;
         int bombers = aboard("bomber") + aboard("heavy_bomber");
+        if (bombers > 0 && now - lastWaveT_ > 1800) { ++waves; lastWaveT_ = now; }
         // card 4: an experienced defender doesn't throw the whole deck at what may be bait (no enemy carriers found yet,
         // target not a carrier and not threatening the station): half the bombers go, the rest wait
         const Ship* tship = w.ship(tgt);
@@ -635,6 +654,7 @@ void AIController::runCarrier(World& w, Ship& s) {
         if (dist(p, s.pos) > 350) p = s.pos + (p - s.pos) * (350 / dist(p, s.pos));
         w.orderLaunch(s.id, "scout", std::min(2, aboard("scout")), Mission::Scout, -1, p, -1);
     }
+    if (rgPhase_ == 1) return;   // regroup: the carrier is on its way to the rally point
     carrierKeepClear(w, s);
 }
 
@@ -1199,4 +1219,75 @@ void AIController::runArmShip(World& w, Ship& s) {
     Vec2 spot = goal + (s.pos - goal) * (tc->range_km * 0.85 / std::max(1.0, d));
     if (s.order.kind != ShipOrder::Move || dist(s.order.dest, spot) > 10) w.orderMove(s.id, spot);
 }
+// ---------------------------------------------------------------- experience matters (Jared 2026-12-20)
+// A. Second strikes. An attacker whose blow has stalled (no hit on the station for regroup_quiet_h, nothing in the
+// air) regroups. A veteran pulls back to a rally point on a new axis, rearms, then sends the battle line and every
+// aircraft in together; it does this up to regroup_tries_vet times. A regular reforms on the same axis, rearms and
+// pushes once more. A green commander gives up and withdraws.
+void AIController::regroupCheck(World& w) {
+    const auto& T = w.db().tuning; double now = w.time();
+    const Ship* st = enemyStation(w); if (!st) { rgPhase_ = 0; return; }
+    if (rgPhase_ == 1) {
+        if (now < rgT_ + rgHold_) return;
+        rgPhase_ = 2; rgT_ = now; ++pushes;
+        Event e; e.side = side_; e.prio = 2; e.kind = Ev::Note; e.text = "All ships: we go in again. Battle line on the station, every aircraft with them."; w.pushEvent(e);
+        return;
+    }
+    if (st->lastHitT < 0) return;   // no blow struck yet: nothing has stalled
+    for (auto& q : w.squads) if (q.alive() && q.side == side_ && (q.mission == Mission::Strike || q.mission == Mission::Escort)) return;
+    double grace = (T.regroup_quiet_h + (rgPhase_ == 2 ? 4 : 0)) * 3600;   // a push gets time to get there
+    if (now - std::max(st->lastHitT, rgT_) < grace) return;
+    const bool vet = experienced(w), green = cmdSkill < 0.45;
+    auto& sd = w.sides[side_];
+    if (green) {
+        if (!sd.retreating) { sd.retreating = true; Event e; e.side = side_; e.prio = 2; e.kind = Ev::Note; e.text = "The attack has failed. All ships, withdraw."; w.pushEvent(e); }
+        return;
+    }
+    if (rgTries_ >= int(vet ? T.regroup_tries_vet : T.regroup_tries_reg)) { rgPhase_ = 0; return; }
+    ++rgTries_; rgPhase_ = 1; rgT_ = now; rgHold_ = (vet ? T.regroup_h_vet : T.regroup_h_reg) * 3600;
+    Vec2 c{0, 0}; int n = 0;
+    for (auto& x : w.ships) if (x.alive() && x.side == side_ && !x.cls->station && x.cls->flank_kmh > 0 && x.convoyTo < 0) { c = c + x.pos; ++n; }
+    if (n) c = c * (1.0 / n); else c = st->pos + sd.searchDir * -150;
+    double brg = bearingDeg(st->pos, c);
+    if (vet) brg = normDeg(brg + (rgTries_ % 2 ? 1 : -1) * T.regroup_axis_deg);
+    rgRally_ = st->pos + headingVec(brg) * 150;
+    Event e; e.side = side_; e.prio = 2; e.kind = Ev::Note;
+    e.text = vet ? "The blow didn't finish it. Pull back, rearm, and we come in again from a new bearing." : "Pull back and rearm. We go again.";
+    w.pushEvent(e);
+}
+
+bool AIController::regroupShip(World& w, Ship& s) {
+    if (s.cls->station || s.cls->flank_kmh <= 0 || s.convoyTo >= 0 || s.cls->can_cloak) return false;
+    const Ship* st = enemyStation(w); if (!st) return false;
+    if (rgPhase_ == 1) {
+        if (goRearm(w, s)) return true;
+        Vec2 spot = rgRally_ + headingVec(double((s.id * 47) % 360)) * double(4 + s.id % 9);
+        if (dist(s.pos, spot) > 6 && (s.order.kind != ShipOrder::Move || dist(s.order.dest, spot) > 6)) w.orderMove(s.id, spot);
+        return s.cls->bays == 0;   // carriers still keep their patrols up (runCarrier, no strikes)
+    }
+    if (s.cls->bays > 0 || s.cls->supply > 0 || (!s.cls->gun.present() && s.cls->torp_count == 0)) return false;
+    if (goRearm(w, s)) return true;
+    w.ship(st->id)->aimPart = int(nextPart(*st, {Comp::Guns, Comp::Stores, Comp::Bays, Comp::ShieldGen}));
+    attackIfNew(w, s, takeObjective);
+    if (s.speedSet != SpeedSet::Flank && dist(s.pos, st->pos) > 60) w.orderSpeed(s.id, SpeedSet::Flank);
+    return true;
+}
+
+// B. Veteran doctrine: an experienced defender's destroyers go after radar-killer and jammer ships near the station first.
+bool AIController::doctrineHunt(World& w, Ship& s) {
+    const auto& T = w.db().tuning;
+    if (T.vet_doctrine <= 0 || holdObjective < 0 || !experienced(w)) return false;
+    if (s.cls->tier != Tier::Destroyer || s.cls->bays > 0 || isAAEscort(s) || !s.cls->gun.present()) return false;
+    const Ship* home = w.ship(holdObjective); if (!home || !home->alive()) return false;
+    double now = w.time(); int prey = -1; double pd = 1e18;
+    for (auto& [id, c] : plot_) if (c.kind == ObjKind::Ship && !c.gone && now - c.lastSeen < 300) if (const Ship* t = w.ship(id)) {
+        const ShipClass* k = cl(t, id); if (k->arm_count == 0 && k->jam_km <= 0) continue;
+        if (dist(c.estPos, home->pos) > T.vet_doctrine_km) continue;
+        double d = dist(c.estPos, s.pos); if (d < pd) { pd = d; prey = id; }
+    }
+    if (prey < 0) return false;
+    attackIfNew(w, s, prey); if (s.speedSet != SpeedSet::Flank) w.orderSpeed(s.id, SpeedSet::Flank);
+    return true;
+}
+
 }

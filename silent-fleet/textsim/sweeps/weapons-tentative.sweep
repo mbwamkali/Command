@@ -1,4 +1,4 @@
-# Weapons balance, small A/B (Jared 2026-12-20): today's rules (data) vs the tentative ones (data-tentative).
+# Weapons balance A/B (Jared 2026-12-20): old rules (data-classic) vs weapons v2 (data, the default since 2026-12-20).
 # Tentative: T torpedo scale + capital torpedo armour, jinking, shield regrowth only when slow and silent,
 # shield shells (DE 8 T, AA cruiser 6 T), small shells wreck parts, overpenetration, magazine hits, fighters peck parts.
 # Round 2 (Jared 2026-12-20, firmer): 64 seeds, and both sides' crews green / regular / veteran together (commanders stay regular). 384 sieges.
@@ -12,4 +12,4 @@ set MIDWAY_CONVOY = near
 set MIDWAY_CMD_D = regular
 set MIDWAY_CMD_A = regular
 vary MIDWAY_CREW_D+MIDWAY_CREW_A = green, regular, veteran
-vary DATA = data, data-tentative
+vary DATA = data-classic, data

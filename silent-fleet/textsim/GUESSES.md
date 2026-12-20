@@ -304,7 +304,8 @@ All numbers below live in `data/tuning.cfg` (or `data/classes.cfg` where noted) 
   move results. Leadership lift is still what works. Results: arena-results/hunches-and-reports-summary.txt.
   Not yet: a player's own side also acts on its hunches when its crews run on their own judgement.
 
-## Tentative weapons rules (2026-12-20, Jared marked them tentative for a small test)
+## Weapons rules v2 (2026-12-20; tentative for a test, then Jared made them the default the same day)
+- Now in data/ (the default). data-classic/ holds the old rules (wv2 = 0) for A/B runs. Test "full carrier strike breaks BB + 2 AA" now needs 40% (Jared: about 50/50).
 - All behind `wv2` in tuning.cfg; only `data-tentative/` turns it on. With `data/` results are byte-identical to before (ladder + siege checked).
 - Source: Claude Doc "Weapons comparison and balance scale" https://claude.ai/artifact/WpPfk1qjUDacn9hmVqxfsW
 - Torpedoes: air 175 (0.5 T), long 350 (1 T), heavy 440 (1.25 T). Capital ships soak torpedoes with `torp_armor` (BB 0.65, CV 0.67, CA 0.63, CVL/AA 0.57, Shade 0.33), giving about BB 20 T, CV 12, CA 9, AA 7, DD 2.

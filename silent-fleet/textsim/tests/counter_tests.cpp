@@ -101,7 +101,7 @@ int main(int argc, char** argv) {
             runBattle(*w, 6); diag(*w, "case");
             if (crippled(find(*w, "bb"))) ++pass;
         }
-        check("Full carrier strike breaks a battleship with two AA cruisers", pass, N, 0.6);
+        check("Full carrier strike breaks a battleship with two AA cruisers", pass, N, 0.4);   // Jared: this fight should be about 50/50 (weapons v2, 2026-12-20)
     }
     { // 3. A carrier caught inside battleship gun range dies.
         int pass = 0;

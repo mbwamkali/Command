@@ -983,6 +983,10 @@ t()
             else:
                 body, ctype = shell.encode(), "text/html; charset=utf-8"
             self.send_response(200); self.send_header("Content-Type", ctype); self.send_header("Cache-Control", "no-store")
+            if len(body) > 2000 and "gzip" in self.headers.get("Accept-Encoding", ""):
+                # Jared's phone got stuck on "loading...": big replies to other machines stalled after ~13 KB (desktop NIC), gzip keeps /frame ~3 KB
+                import gzip
+                body = gzip.compress(body, 6); self.send_header("Content-Encoding", "gzip")
             self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
     srv = ThreadingHTTPServer(("0.0.0.0", a.port), H)
     print(f"farm page on http://0.0.0.0:{a.port} (home network only)", flush=True)

@@ -774,8 +774,105 @@ def start_status_page(m, port):
     try:
         srv = ThreadingHTTPServer(("0.0.0.0", port), H)
     except OSError as e:
-        print(f"  status page not started: {e}"); return
+        print(f"  status page: port {port} busy (the standing page, farm.py page, shows this run)" if e.errno == 98 else f"  status page not started: {e}"); return
     threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+
+def ansi_html(text):
+    """Terminal colours (the few the watch uses) to HTML spans."""
+    import html, re
+    css = {"1": "font-weight:bold", "2": "opacity:.55", "91": "color:#ff6b6b", "93": "color:#ffd166", "96": "color:#4fd1ff", "38;5;208": "color:#ff7a45"}
+    out, open_ = [], 0
+    for part in re.split(r"(\x1b\[[0-9;]*m)", text):
+        m = re.fullmatch(r"\x1b\[([0-9;]*)m", part)
+        if not m: out.append(html.escape(part)); continue
+        if m.group(1) in ("", "0"): out.append("</span>" * open_); open_ = 0
+        elif m.group(1) in css: out.append(f"<span style='{css[m.group(1)]}'>"); open_ += 1
+    return "".join(out) + "</span>" * open_
+
+
+def cmd_page(a):
+    """A standing page on the home network (Jared 2026-12-20): while a run is going it shows what `watch` shows,
+    progress and a battle from the run playing as ASCII art; between runs a quiet pane: no test running, and the
+    last run's results. Read-only. Runs as a user service on the master (tools/farm/farm-page.service)."""
+    import html
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    path = os.path.join(HERE, "arena-results", "farm-status.json")
+    live = os.path.join(HERE, "arena-results", "replays", "live.json")
+    sys.path.insert(0, os.path.join(HERE, "tools", "replay"))
+    try:
+        from ascii_replay import Battle
+    except ImportError:
+        Battle = None
+    cache = {"bat": None, "m": 0, "t0": 0, "label": ""}
+    lock = threading.Lock()
+
+    def running(st):
+        try:
+            return not st["finished"] and time.time() - os.path.getmtime(path) < 60
+        except OSError:
+            return False
+
+    def frame():
+        try:
+            st = json.load(open(path))
+        except (OSError, ValueError):
+            st = None
+        if not st or not running(st):
+            last = ""
+            if st:
+                last = (f"last run: {st['sweep']}, " + ("finished" if st["finished"] else "stopped") + f" {st.get('updated', '')}"
+                        + f", {st['done']}/{st['total']} sieges in {st['elapsed_s'] // 60} min, {st['failed']} failed\n\n")
+                last += "\n".join(l.replace("attacker wins so far", "attacker wins") for l in render_status(st, color=False).split("\n")[1:] if not l.startswith(("[", "thermal", "nodes", "  frodo", "  mb-", "  mbw", "recent", "  0", "  1", "  2")))
+            return "idle", ("<div style='font-size:22px;color:#8fd;margin:8px 0 14px'>No test running</div>"
+                            "<div style='opacity:.7;margin-bottom:12px'>The machines are idle. This page comes alive on its own when the next run starts.</div>"
+                            "<pre style='opacity:.8'>" + html.escape(last) + "</pre>"), "Farm: idle"
+        top = render_status(st)
+        body = top
+        with lock:
+            if Battle and os.path.exists(live):
+                try:
+                    mt = os.path.getmtime(live)
+                    if mt != cache["m"]:
+                        d = json.load(open(live)); cache.update(bat=Battle(d), m=mt, t0=time.time(), label=d.get("label", ""))
+                except (OSError, ValueError):
+                    pass
+            b = cache["bat"]
+            if b:
+                n = len(b.frames) + 10
+                i = min(int(time.time() - cache["t0"]) % n, len(b.frames) - 1)
+                body = top + "\n\n\x1b[2mnow showing a battle from this run: " + cache["label"] + "\x1b[0m\n" + "\n".join(b.lines(i, 110, 26, nlog=5))
+        pct = 100 * st["done"] / st["total"] if st["total"] else 0
+        bar = f"<div style='background:#333;height:18px;border-radius:4px'><div style='background:#4a9;height:18px;width:{pct:.1f}%;border-radius:4px'></div></div>"
+        return "run", bar + "<pre>" + ansi_html(body) + "</pre>", f"Farm {pct:.0f}% {st['sweep']}"
+
+    shell = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Farm</title>"
+             "<body style='font:14px ui-monospace,monospace;background:#111;color:#ddd;padding:12px;margin:0'><div id=v>loading...</div>"
+             "<script>async function t(){try{const r=await fetch('/frame');const j=await r.json();document.getElementById('v').innerHTML=j.html;document.title=j.title;"
+             "setTimeout(t,j.state=='run'?1000:5000)}catch(e){setTimeout(t,5000)}}t()</script>")
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            if not is_private(self.client_address[0]):
+                self.send_error(403); return
+            if self.path.startswith("/frame"):
+                state, h, title = frame(); body, ctype = json.dumps({"state": state, "html": h, "title": title}).encode(), "application/json"
+            elif self.path.startswith("/json"):
+                try:
+                    body = open(path, "rb").read()
+                except OSError:
+                    body = b"{}"
+                ctype = "application/json"
+            else:
+                body, ctype = shell.encode(), "text/html; charset=utf-8"
+            self.send_response(200); self.send_header("Content-Type", ctype); self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    srv = ThreadingHTTPServer(("0.0.0.0", a.port), H)
+    print(f"farm page on http://0.0.0.0:{a.port} (home network only)", flush=True)
+    srv.serve_forever()
 
 
 def summarize(path):
@@ -887,6 +984,8 @@ def main():
     wa = sub.add_parser("watch", help="watch a running sweep: progress bar, nodes, temperatures, results so far")
     wa.add_argument("--status", help="status file (default arena-results/farm-status.json)"); wa.add_argument("--every", type=float, default=2)
     wa.add_argument("--once", action="store_true", help="print once and exit"); wa.add_argument("--no-battle", dest="battle", action="store_false", help="progress only, no live battle"); wa.add_argument("--follow", action="store_true", help="keep watching after the run finishes (for the next one)")
+    pg = sub.add_parser("page", help="standing status page: the live watch view during a run, a quiet 'no test running' pane between runs")
+    pg.add_argument("--port", type=int, default=7071)
     c = sub.add_parser("check", help="is this node fit to take jobs? (idle, no llama-server, cool, right commit)")
     c.add_argument("--temp-max", type=float, default=0); c.add_argument("--max-load", type=float, default=1.5); c.add_argument("--commit", default="")
     w = sub.add_parser("worker", help="join a master and run its jobs"); w.add_argument("master")
@@ -899,7 +998,7 @@ def main():
         p.add_argument("--no-health", dest="health", action="store_false", help="turn off the system stats in progress reports")
         p.add_argument("--health-every", type=float, default=60, help="seconds between system stats reports (default 60)")
     a = ap.parse_args()
-    {"run": cmd_run, "worker": cmd_worker, "check": cmd_check, "watch": cmd_watch}[a.cmd](a)
+    {"run": cmd_run, "worker": cmd_worker, "check": cmd_check, "watch": cmd_watch, "page": cmd_page}[a.cmd](a)
 
 
 if __name__ == "__main__":

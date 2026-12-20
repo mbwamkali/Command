@@ -540,6 +540,15 @@ void World::fireSalvo(Ship& s, int targetObj, const Contact& c) {
     }
     sv.type = pick == AmmoPick::HE ? DmgType::HE : DmgType::AP;
     double sigma = gunAimError(s, c, r);
+    if (db_.tuning.wv2 > 0) {   // tentative: the target jinks sideways during the shell's flight; the whole salvo shares the miss
+        const Ship* ts = ship(targetObj);
+        if (ts && ts->cls->jink_g > 0 && ts->speed > db_.tuning.regen_stop_kmh) {
+            double a = ts->cls->jink_g * 9.81e-3, tf = dist(s.pos, aim) / g.shell_kms, J = db_.tuning.jink_skill;
+            double sj = a * tf * tf / 4 * (1 + J * (crewSkill(ts->side, ts->skill) - 0.5)) * (1 - J * (crewSkill(s.side, s.skill) - 0.5));
+            Vec2 los = aim - s.pos; double L = std::sqrt(los.x * los.x + los.y * los.y);
+            if (L > 1e-6) { Vec2 perp(-los.y / L, los.x / L); aim = aim + perp * (rng_.normal() * sj); }
+        }
+    }
     for (int k = 0; k < g.shells; ++k) sv.points.push_back(aim + Vec2(rng_.normal() * sigma, rng_.normal() * sigma));
     salvos.push_back(sv);
     s.salvosLeft--; s.lastFiredT = t_;
@@ -614,6 +623,38 @@ void World::applyDamage(Ship& s, double raw, DmgType type, int srcSide, int srcO
             }
         }
     }
+    const auto& TW = db_.tuning;
+    if (TW.wv2 > 0 && !s.cls->station) {
+        // tentative weapons rules (Jared 2026-12-20): weapons comparison doc, gun rules 3, 5, 8 and the shield shell
+        auto wreck = [&](std::initializer_list<Comp> l) {
+            std::vector<Comp> o(l); Comp c = o[size_t(rng_.below(int(o.size())))];
+            auto& st = s.comp[size_t(c)]; if (st == CompState::Destroyed) return;
+            st = st == CompState::Ok ? CompState::Damaged : CompState::Destroyed; s.compHitT[size_t(c)] = t_;
+            ev(s.side, 2, Ev::Component, s.id, -1, int(c), st == CompState::Destroyed ? 1 : 0);
+            if (c == Comp::ShieldGen && st == CompState::Destroyed) s.shield = 0;
+        };
+        if (type == DmgType::AP && s.cls->tier > Tier::Cruiser) raw *= TW.overpen;   // big AP goes straight through thin hulls
+        if (s.shellLeft > 0 && rng_.chance(s.cls->shell_cover)) {
+            if (type != DmgType::Torp && raw < TW.shell_threshold) return;          // bounced off the shell
+            double f = type == DmgType::Torp ? 1.0 : type == DmgType::AP ? 0.6 : type == DmgType::HE ? 0.3 : 0.1;
+            double eff = raw * f;
+            if (eff <= s.shellLeft) { s.shellLeft -= eff; raw = 0; } else { raw = (eff - s.shellLeft) / f; s.shellLeft = 0; }
+            double full = s.cls->shell_t * TW.t_raw;
+            if (s.cls->shell_kind == "block" && !s.emittersLost && s.shellLeft < full * 0.5) { s.emittersLost = true; s.shield *= 0.5; }
+            if (s.shellLeft <= 0) ev(s.side, 2, Ev::Note, s.id, -1, 0, 0, "The shell is gone. Nothing left between us and them.");
+            if (raw <= 0) return;
+        }
+        if (type == DmgType::Torp) raw *= 1 - s.cls->torp_armor;
+        bool up = s.shield > 0 && s.comp[size_t(Comp::ShieldGen)] != CompState::Destroyed;
+        if (up && (type == DmgType::AP || type == DmgType::HE) && raw < s.cls->shield_threshold) {   // small shells blind, they don't sink
+            if (rng_.chance(TW.small_part_chance)) wreck({Comp::Sensors, Comp::Guns});
+            return;
+        }
+        if (!up && type == DmgType::Beam && fromAir && s.cls->tier <= Tier::Cruiser) {          // fighters peck at exposed parts
+            if (rng_.chance(TW.peck_chance)) wreck({Comp::Guns, Comp::Sensors, Comp::Engines});
+            raw *= TW.peck_hull;
+        }
+    }
     double hullDmg = 0;
     bool shieldUp = s.shield > 0 && s.comp[size_t(Comp::ShieldGen)] != CompState::Destroyed;
     if (shieldUp) {
@@ -650,6 +691,10 @@ void World::applyDamage(Ship& s, double raw, DmgType type, int srcSide, int srcO
     if (s.cls->station && s.hull <= 0) s.hull = s.cls->hull * 0.02;   // too big to sink: a station is put out of commission part by part
     double after = s.hull / s.cls->hull;
     if (s.hull <= 0) { destroyShip(s, srcSide); return; }
+    if (TW.wv2 > 0 && !s.cls->station && !shieldUp && (type == DmgType::AP || type == DmgType::Torp) && raw >= TW.magazine_min_raw && rng_.chance(TW.magazine_chance)) {
+        ev(s.side, 3, Ev::Note, s.id, -1, 0, 0, "Magazine hit. She's gone.");
+        destroyShip(s, srcSide); return;
+    }
     if ((before > 0.5 && after <= 0.5) || (before > 0.25 && after <= 0.25))
         ev(s.side, 2, Ev::ShipHeavyDamage, s.id, -1, 0, after);
     if (s.cls->station) {
@@ -773,6 +818,10 @@ void World::doAA() {
                 if (score < bd) { bd = score; best = &q; } }
             if (best) {
                 double aaMul = !s.cls->station ? 1.0 : s.comp[size_t(Comp::Guns)] == CompState::Destroyed ? 0.0 : s.comp[size_t(Comp::Guns)] == CompState::Damaged ? 0.5 : 1.0;
+                if (db_.tuning.wv2 > 0 && !s.cls->station) {   // tentative: wrecked AA mounts and a chewed-up gun shell cost AA
+                    aaMul = s.comp[size_t(Comp::Guns)] == CompState::Destroyed ? 0.2 : s.comp[size_t(Comp::Guns)] == CompState::Damaged ? 0.5 : 1.0;
+                    if (s.cls->shell_kind == "aa" && s.cls->shell_t > 0) aaMul *= std::max(0.25, s.shellLeft / (s.cls->shell_t * db_.tuning.t_raw));
+                }
                 best->dmgPool += aaMul * s.cls->aa_rating * DT * best->cls->aa_vuln * rng_.range(0.5, 1.5) * db_.tuning.sk(db_.tuning.aa_dealt, crewSkill(s.side, s.skill)) * db_.tuning.sk(db_.tuning.aa_taken, crewSkill(best->side, best->skill));
                 int kills = 0;
                 while (best->dmgPool >= best->cls->hp && kills < best->count) { best->dmgPool -= best->cls->hp; ++kills; }
@@ -799,7 +848,12 @@ void World::doShieldsAndRepair() {
         auto sg = s.comp[size_t(Comp::ShieldGen)];
         if (sg != CompState::Destroyed && s.shield < s.cls->shield && t_ - s.lastHitT > 20) {
             bool wasDown = s.shield <= 0;
-            s.shield = std::min(s.cls->shield, s.shield + s.cls->shield_regen * DT * (sg == CompState::Damaged ? 0.5 : 1));
+            double power = 1;
+            if (db_.tuning.wv2 > 0) {   // tentative (Jared 2026-12-19): regrowth borrows main power; stop moving and firing to recharge
+                const auto& T2 = db_.tuning; bool quietGuns = t_ - s.lastFiredT > T2.regen_fire_quiet_s;
+                power = !quietGuns ? 0 : s.speed <= T2.regen_stop_kmh ? 1 : s.speed <= s.cls->quiet_kmh + 0.5 ? T2.regen_quiet_frac : 0;
+            }
+            s.shield = std::min(s.cls->shield, s.shield + power * s.cls->shield_regen * DT * (sg == CompState::Damaged ? 0.5 : 1));
             if (wasDown && s.shield > 0) ev(s.side, 1, Ev::ShieldsRestored, s.id);
         }
         if (s.cls->station) continue;   // stations are rebuilt by their repair yard (doSupply)

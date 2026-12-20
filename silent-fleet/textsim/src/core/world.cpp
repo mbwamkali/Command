@@ -42,7 +42,7 @@ int World::addShip(int side, const std::string& cls, const std::string& callsign
     if (shipByCallsign(callsign)) { err = "duplicate callsign " + callsign; return -1; }
     Ship s; s.id = nextId_++; s.side = side; s.cls = c; s.callsign = callsign; s.name = name;
     s.pos = pos; s.prevPos = pos; s.heading = heading; s.prevHeading = heading; s.wantHeading = heading; s.skill = skill;
-    s.shield = c->shield; s.hull = c->hull; s.salvosLeft = c->gun.salvos; s.torpsLeft = c->torp_count; s.armsLeft = c->arm_count; s.marinesLeft = c->marines;
+    s.shield = c->shield; s.hull = c->hull; s.shellLeft = c->shell_t * db_.tuning.t_raw; s.salvosLeft = c->gun.salvos; s.torpsLeft = c->torp_count; s.armsLeft = c->arm_count; s.marinesLeft = c->marines;
     for (auto& h : s.heldBy) h = side;
     if (c->station && c->garrison > 0) for (Comp p : {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores, Comp::Yard}) s.garrison[size_t(p)] = c->garrison / 5.0;
     s.battery_s = c->cloak_battery_min * 60; s.airTorps = c->air_torps; s.supplyLeft = c->supply;

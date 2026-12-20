@@ -55,6 +55,7 @@ struct Ship {
     double dodgeHeading = 0, dodgeUntil = -1;   // crew's turn to throw off a heard torpedo spread
     FireMode fire = FireMode::Free; AmmoPick ammo = AmmoPick::Auto;
     double shield = 0, hull = 0, lastHitT = -1e9;
+    double shellLeft = 0; bool emittersLost = false;   // tentative: physical shield shell (raw torpedo-equivalent points left)
     std::array<CompState, size_t(Comp::Count)> comp{};
     std::array<double, size_t(Comp::Count)> compDmg{};   // stations: damage taken by each part
     double supplyLeft = 0, lastRebuildT = 0; bool rearming = false;

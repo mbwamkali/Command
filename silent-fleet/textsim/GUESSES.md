@@ -317,3 +317,24 @@ All numbers below live in `data/tuning.cfg` (or `data/classes.cfg` where noted) 
 - Measured (8 one-on-one duels each): BB vs BB hit rate 86% -> 15% (9.5% at 30-35 km, 34% at 15-20 km), duel ~27 min; BB vs DD 23% -> 2.5%.
 - counter_tests with data-tentative: all pass except "full carrier strike breaks BB + 2 AA cruisers" 7/12 (needs 60%), close to Jared's 50/50.
 - Not built: secondary battery, carrier bays as a share, spare-shell refits, AI stopping to recharge, escort interposing.
+
+## Weapons follow-ups (2026-12-20; Jared said go; each is a tuning switch, all OFF in data/)
+With every switch off, results are byte-identical to the rules before them. `sweeps/data-variants/wf-*` switch them on
+one at a time (`wf-all` = all five); `sweeps/weapons-followups.sweep` is the farm A/B.
+- `secondary = 1`: secondary battery (class keys `sec_*`). Battleship and carrier: 8 destroyer-class guns, 30 dmg, every
+  12 s, to 18 km. Heavy cruiser: 4 small cannons, 20 dmg, every 10 s, to 12 km. None on AA cruisers, destroyers or
+  smaller. Fires HE on its own at the nearest destroyer or smaller, never at a cruiser or bigger; shares fire control
+  with the main battery (out when guns are wrecked, slow when damaged). Adds a little AA (`sec_aa`: BB/CV 0.1, CA 0.05).
+  Guess: with it on, the "full carrier strike breaks a battleship with two AA cruisers" check fell to 4/12 (needs 5/12);
+  at `sec_aa = 0` it was 6/12. 12 seeds, so this is near the line rather than a clear break.
+- `bay_share = 1`: a part hit on a carrier's bays wrecks one bay on the face that was hit (port or starboard, judged
+  from where the attacker was); each face holds half the bays. Launch rate uses the bays left. Damage control brings
+  bays back one at a time. A Shade salvo from one side leaves a fleet carrier (4 bays) with 2.
+- `recharge_ai = 1` (needs wv2): with shields under 30% and no known enemy ship within 45 km or aircraft/torpedo within
+  30 km, the captain stops so the shields can regrow; gets under way at 90% or as soon as something closes.
+- `interpose = 1`: a shield-wall escort (shell kind "block") within 12 km of a carrier steers onto the track of a
+  torpedo closing on it, ~2 km out from the carrier. While it does, its shell faces the hit (cover 100%) and it catches
+  torpedoes 0.3 km further out. The siege fleets have no destroyer escorts, so the sweep adds two per side (MIDWAY_DE).
+- `shell_refit = 1`: spare shell modules (`shell_spare_t`: AA cruiser and destroyer escort 1 T, ammunition ship 3 T;
+  Titan 16 T when it exists). Drones fit 0.5 T an hour, only with no enemy within 100 km: own spares first, then an
+  ammunition ship alongside, then a station with a working yard (unlimited).

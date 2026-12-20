@@ -131,23 +131,55 @@ def allowed_cpus(reserve_cores):
         return list(range(min(n - 1, reserve_cores * 2), n))
 
 
-def cpu_temp():
-    """CPU temperature in C (AMD k10temp Tctl, else the hottest 'coretemp'/'zenpower' sensor), or None."""
-    best = None
-    for d in glob.glob("/sys/class/hwmon/hwmon*"):
+def _hwmon():
+    """(name, {label: C}, device path) for every hwmon sensor chip; unlabelled inputs are tempN."""
+    out = []
+    for d in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
         try:
             name = open(os.path.join(d, "name")).read().strip()
         except OSError:
             continue
-        if name not in ("k10temp", "coretemp", "zenpower"):
-            continue
+        temps = {}
         for t in glob.glob(os.path.join(d, "temp*_input")):
             try:
-                v = int(open(t).read()) / 1000.0
-                best = v if best is None else max(best, v)
+                lab = open(t[:-6] + "_label").read().strip() if os.path.exists(t[:-6] + "_label") else os.path.basename(t)[:-6]
+                temps[lab] = int(open(t).read()) / 1000.0
             except (OSError, ValueError):
                 pass
-    return best
+        out.append((name, temps, os.path.realpath(os.path.join(d, "device"))))
+    return out
+
+
+def cpu_temp():
+    """CPU temperature in C, the same sensor htop and the system monitor show (Jared 2026-12-20): AMD k10temp Tctl
+    (else the hottest Tccd), Intel coretemp 'Package id 0' (else hottest core), zenpower Tdie. Matched by name, not index."""
+    for name, temps, _ in _hwmon():
+        if name == "k10temp" and temps:
+            ccd = [v for k, v in temps.items() if k.startswith("Tccd")]
+            return temps.get("Tctl", max(ccd) if ccd else max(temps.values()))
+        if name == "coretemp" and temps:
+            return next((v for k, v in temps.items() if k.startswith("Package")), max(temps.values()))
+        if name == "zenpower" and temps:
+            return temps.get("Tdie", max(temps.values()))
+    return None
+
+
+def gpu_temps():
+    """(edge, junction) of the discrete AMD GPU, the card with the most video memory: edge is what system monitors
+    show as 'GPU temperature'; junction is the hottest spot on the chip, usually 15-25 C above edge."""
+    best, best_vram = None, -1
+    for name, temps, dev in _hwmon():
+        if name != "amdgpu" or not temps:
+            continue
+        try:
+            vram = int(open(os.path.join(dev, "mem_info_vram_total")).read())
+        except (OSError, ValueError):
+            vram = 0
+        if vram > best_vram:
+            best, best_vram = temps, vram
+    if not best:
+        return None, None
+    return best.get("edge", max(best.values())), best.get("junction")
 
 
 def health(therm=None):
@@ -157,16 +189,11 @@ def health(therm=None):
     t = cpu_temp()
     if t is not None:
         h["cpu_c"] = round(t)
-    gpu = []
-    for d in glob.glob("/sys/class/hwmon/hwmon*"):
-        try:
-            if open(os.path.join(d, "name")).read().strip() != "amdgpu":
-                continue
-            gpu += [int(open(x).read()) / 1000 for x in glob.glob(os.path.join(d, "temp*_input"))]
-        except (OSError, ValueError):
-            pass
-    if gpu:
-        h["gpu_c"] = round(max(gpu))
+    edge, jct = gpu_temps()
+    if edge is not None:
+        h["gpu_c"] = round(edge)
+    if jct is not None:
+        h["gpu_hot_c"] = round(jct)
     for card in sorted(glob.glob("/sys/class/drm/card*/device/mem_info_vram_total")):
         try:
             tot = int(open(card).read()); used = int(open(card.replace("_total", "_used")).read())
@@ -191,9 +218,13 @@ def health(therm=None):
 
 
 def fmt_health(name, h):
-    order = [("cpu_c", "cpu {}C"), ("gpu_c", "gpu {}C"), ("vram_gb", "vram {} GB"), ("load", "load {}"), ("ram_free_gb", "ram free {} GB"),
+    order = [("cpu_c", "cpu {}C"), ("gpu_c", "gpu {}C"), ("gpu_hot_c", "(hotspot {}C)"), ("vram_gb", "vram {} GB"), ("load", "load {}"), ("ram_free_gb", "ram free {} GB"),
              ("cpu_mhz", "{} MHz"), ("slots", "jobs {}"), ("THERMAL_ERROR", "THERMAL ERROR")]
-    return f"{name}: " + ", ".join(f.format(h[k]) for k, f in order if k in h)
+    parts = [f.format(h[k]) for k, f in order if k in h]
+    parts = [p for p in parts if not p.startswith("(hotspot")]
+    if "gpu_hot_c" in h and "gpu_c" in h:   # "gpu 66C (hotspot 84C)": edge, as system monitors show it, then the chip's hottest spot
+        parts = [p + f" (hotspot {h['gpu_hot_c']}C)" if p.startswith("gpu ") else p for p in parts]
+    return f"{name}: " + ", ".join(parts)
 
 
 class Thermal:
@@ -201,13 +232,24 @@ class Thermal:
     at or above the soft limit (default hard - 4), run one job fewer (at most every 10 s); at or above the hard limit,
     two fewer. Down to one job and still at or above the hard limit for 60 s: report an error and take no more jobs
     (running jobs finish). Back up one job after 60 s at or below soft - 5. Every step is logged with its temperature."""
-    def __init__(self, limit, slots, soft=0):
+    def __init__(self, limit, slots, soft=0, name=""):
         self.limit, self.slots, self.active = limit, slots, slots
+        self.name, self.notify = name or socket.gethostname(), None   # notify: a worker forwards its steps to the master
         self.soft = soft or (limit - 4 if limit else 0)
         self.lock, self.peak, self.running, self.halted = threading.Lock(), None, 0, None
         self.cond = threading.Condition(self.lock)
         if limit and slots:
             threading.Thread(target=self._watch, daemon=True).start()
+
+    def _say(self, msg):
+        """Every throttle step names its node (Jared 2026-12-20), e.g. "[mb-linux] 86C -> slots 10 -> 8"."""
+        msg = f"[{self.name}] {msg}"
+        say(msg)
+        if self.notify:
+            try:
+                self.notify(msg)
+            except OSError:
+                pass
 
     def _watch(self):
         last_step, hot_since, cool_since = 0.0, None, None
@@ -224,16 +266,16 @@ class Thermal:
                     hot_since = (hot_since or now) if t >= self.limit else None
                     if self.active > 1 and now - last_step >= 10:
                         drop = 2 if t >= self.limit else 1
-                        self.active = max(1, self.active - drop); last_step = now
-                        say(f"thermal: {t:.0f} C (soft {self.soft:.0f}, hard {self.limit:.0f}), down to {self.active} job slot(s)")
+                        old = self.active; self.active = max(1, self.active - drop); last_step = now
+                        self._say(f"{t:.0f}C -> slots {old} -> {self.active} (thermal step down; soft {self.soft:.0f}, hard {self.limit:.0f})")
                     elif self.active == 1 and hot_since and now - hot_since >= 60:
                         self.halted = f"CPU still {t:.0f} C (limit {self.limit:.0f} C) on one job slot: taking no more jobs"
-                        say(f"THERMAL ERROR: {self.halted}")
+                        self._say(f"THERMAL ERROR: {self.halted}")
                 elif t <= self.soft - 5:
                     hot_since = None; cool_since = cool_since or now
                     if self.active < self.slots and now - cool_since >= 60 and now - last_step >= 60:
-                        self.active += 1; last_step = now; cool_since = now
-                        print(f"\n  thermal: {t:.0f} C, back up to {self.active} job slot(s)", flush=True)
+                        old = self.active; self.active += 1; last_step = now; cool_since = now
+                        self._say(f"{t:.0f}C -> slots {old} -> {self.active} (cooled, step back up)")
                 else:
                     hot_since = cool_since = None
                 self.cond.notify_all()
@@ -480,6 +522,8 @@ class Master:
                 msg = json.loads(line)
                 if "health" in msg:
                     self.health[name] = msg["health"]
+                if "note" in msg:   # a worker's thermal step, already named "[node] ..."
+                    say(str(msg["note"])[:200])
                 if "want" in msg:
                     job = self.take()
                     if job is None:
@@ -552,8 +596,8 @@ def cmd_run(a):
         for n in load_nodes(a.nodes):
             log = open(os.path.join(tempfile.gettempdir(), f"farm-node-{n['name']}.log"), "w")
             procs.append(start_node(n, f"{a.advertise}:{a.listen.rsplit(':', 1)[1]}", commit, log))
-    therm = Thermal(a.temp_max, slots, a.temp_soft)
     node = a.name or socket.gethostname()
+    therm = Thermal(a.temp_max, slots, a.temp_soft, node)
     m.sweep, m.therm = os.path.basename(a.sweep), therm
     m.about, m.show = sw.get("about", []), [c.strip() for c in sw.get("show", "").split(",") if c.strip()]
     global NOTE
@@ -965,8 +1009,8 @@ def cmd_worker(a):
     host, port = a.master.rsplit(":", 1)
     cpus = allowed_cpus(a.reserve_cores)
     slots = a.threads or len(cpus)
-    therm = Thermal(a.temp_max, slots, a.temp_soft)
     name = a.name or socket.gethostname()
+    therm = Thermal(a.temp_max, slots, a.temp_soft, name)
     for attempt in range(30):   # the master may still be starting (it plays the golden seed first)
         try:
             sock = socket.create_connection((host, int(port))); break
@@ -988,6 +1032,11 @@ def cmd_worker(a):
     print(f"worker {name}: {slots} slots on threads {','.join(map(str, cpus))}" + (f", thermal limit {a.temp_max:.0f} C" if a.temp_max else ", no thermal limit"), flush=True)
     done_flag = threading.Event()
     replies = queue.Queue()
+
+    def note(msg):
+        with lock:
+            f.write(json.dumps({"note": msg}) + "\n"); f.flush()
+    therm.notify = note
 
     def reader():
         for line in f:

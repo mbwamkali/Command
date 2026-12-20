@@ -158,7 +158,7 @@ bool AIController::runPicket(World& w, Ship& s) {
 // so they meet the bombers far out. A green commander's fighters only fight what reaches the ship they guard.
 void AIController::vectorFighters(World& w) {
     double now = w.time(); double reach = w.db().tuning.vector_km;
-    const double vv = w.db().tuning.vet_vector; const bool sharp = vv > 0 && experienced(w);
+    const double vv = w.db().tuning.vet_vector; const bool sharp = vv > 0 && experienced(w) && holdObjective >= 0;   // defenders only: an attacker's patrols leave its carriers bare (round 2)
     if (sharp) reach *= 1 + vv;   // vet_vector: a veteran fighter director reaches further out
     std::map<int, int> claimed;   // raid -> fighters already sent
     for (auto& q : w.squads) if (q.alive() && q.side == side_ && q.mission == Mission::CAP && q.vectorTo >= 0) claimed[q.vectorTo] += q.count;
@@ -477,6 +477,7 @@ void AIController::update(World& w) {
     if (fleetTurn && has(HuntRaids)) trackRaids(w);
     if (fleetTurn && experienced(w)) { if (!picketsSet_) postPickets(w); vectorFighters(w); }
     if (fleetTurn && w.db().tuning.regroup > 0 && takeObjective >= 0) regroupCheck(w);
+    if (fleetTurn && w.db().tuning.vet_cover > 0 && holdObjective >= 0 && experienced(w)) coverStation(w);
     if (fleetTurn && w.db().tuning.hunch_skill > 0) hunches(w);
     if (fleetTurn && !sd.retreating && sd.startPoints > 0 && mine < sd.startPoints * (temper == Aggressive ? 0.25 : temper == Cautious ? 0.5 : 0.35) && seenEnemy > mine) {
         sd.retreating = true;
@@ -1280,6 +1281,30 @@ bool AIController::regroupShip(World& w, Ship& s) {
     attackIfNew(w, s, takeObjective);
     if (s.speedSet != SpeedSet::Flank && dist(s.pos, st->pos) > 60) w.orderSpeed(s.id, SpeedSet::Flank);
     return true;
+}
+
+// F1 (first-blow autopsy 2026-12-20): every lost siege fell to a second wave that met no fighters over a station whose
+// guns and bays were already wrecked. An experienced defender keeps vet_cover fighters patrolling over it until repaired.
+void AIController::coverStation(World& w) {
+    double now = w.time(); if (now < coverT_) return;
+    const Ship* st = w.ship(holdObjective); if (!st || !st->alive()) return;
+    if (st->comp[size_t(Comp::Guns)] != CompState::Destroyed && st->comp[size_t(Comp::Bays)] != CompState::Destroyed) return;
+    int up = 0;
+    for (auto& q : w.squads) if (q.alive() && q.side == side_ && q.mission == Mission::CAP && q.guard == st->id && !isBomberKey(q.cls->key)) up += q.count;
+    int need = int(w.db().tuning.vet_cover) - up; if (need <= 0) return;
+    Ship* cv = nullptr; double bd = 1e18;
+    for (auto& x : w.ships) if (x.alive() && x.side == side_ && x.cls->bays > 0 && x.cls->flank_kmh > 0 && x.launchQ.empty() && x.comp[size_t(Comp::Bays)] != CompState::Destroyed) {
+        int f = 0; for (const char* k : {"multirole", "interceptor", "superiority"}) if (auto it = x.hangar.find(k); it != x.hangar.end()) f += it->second;
+        if (f == 0) continue;
+        double d = dist(x.pos, st->pos); if (d < bd) { bd = d; cv = &x; }
+    }
+    if (!cv) return;
+    for (const char* k : {"interceptor", "multirole", "superiority"}) {
+        auto it = cv->hangar.find(k); if (it == cv->hangar.end() || it->second <= 0 || need <= 0) continue;
+        int n = std::min(need, it->second); w.orderLaunch(cv->id, k, n, Mission::CAP, -1, {}, st->id); need -= n;
+    }
+    coverT_ = now + 300;
+    Event e; e.side = side_; e.prio = 2; e.kind = Ev::Note; e.text = "The station's guns are down. Fighters over the station, now."; w.pushEvent(e);
 }
 
 // B. Veteran doctrine: an experienced defender's destroyers go after radar-killer and jammer ships near the station first.

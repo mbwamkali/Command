@@ -9,4 +9,4 @@ set MIDWAY_EW = 1
 set MIDWAY_CONVOY = near
 vary MIDWAY_CMD_A+MIDWAY_CREW_A = green, regular, veteran
 vary MIDWAY_CMD_D+MIDWAY_CREW_D = green, regular, veteran
-vary DATA = data, data-tentative
+vary DATA = data-classic, data   # renamed 2026-12-20 (PR 22): old rules = data-classic, new weapons = data

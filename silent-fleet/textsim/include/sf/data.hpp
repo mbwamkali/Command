@@ -138,6 +138,10 @@ struct Tuning {
     double vet_dc = 0;             // B: repairs, station rebuilds and shield regrowth x (1 + vet_dc x commander grade step), 0.4..2.5
     double vet_vector = 0;         // B: experienced fighter direction reaches vector_km x (1 + vet_vector) and takes bombers first;
                                    //    a regular commander vectors too, at the base reach
+    double vet_cover = 0;          // F1: an experienced defender keeps this many fighters on patrol over its station while the
+                                   //    station's guns or bays are wrecked (first-blow autopsy, 2026-12-20)
+    double vet_patch_h = 0;        // F2: an experienced defender's yard gets wrecked station guns back to damaged (half strength)
+                                   //    in this many hours instead of rebuild_base_h x tech
     double vet_doctrine = 0;       // B: an experienced defender's destroyers hunt radar-killer and jammer ships near the station first
     double vet_doctrine_km = 150;
     double hunch_skill = 0;        // master switch and strength of the roll

@@ -935,7 +935,8 @@ void World::stationRepairs(Ship& x) {
     for (int k = 0; k < crews && k < int(jobs.size()); ++k) {
         int c = jobs[size_t(k)];
         x.rebuildProgress[size_t(c)] += hours * dcMul(x.side);
-        if (x.rebuildProgress[size_t(c)] < T.rebuild_base_h * T.techOf(c)) continue;
+        const bool patch = T.vet_patch_h > 0 && expert && c == int(Comp::Guns) && x.comp[size_t(c)] == CompState::Destroyed;   // F2: veteran field patch
+        if (x.rebuildProgress[size_t(c)] < (patch ? T.vet_patch_h : T.rebuild_base_h * T.techOf(c))) continue;
         x.rebuildProgress[size_t(c)] = 0;
         if (x.comp[size_t(c)] == CompState::Destroyed) { x.comp[size_t(c)] = CompState::Damaged; x.compDmg[size_t(c)] = x.cls->station_comp_hp * 0.5; }
         else { x.comp[size_t(c)] = CompState::Ok; x.compDmg[size_t(c)] = 0; }

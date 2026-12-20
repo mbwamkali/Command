@@ -66,6 +66,7 @@ private:
     void regroupCheck(World& w);
     bool regroupShip(World& w, Ship& s);
     bool doctrineHunt(World& w, Ship& s);
+    void coverStation(World& w); double coverT_ = -1e9;
     std::map<int, double> nextThink_;   // per ship: better crews react sooner
     int groupTag_ = 1;
     std::map<int, double> manualUntil_;

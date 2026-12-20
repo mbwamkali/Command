@@ -1,0 +1,22 @@
+# First contact: a battleship group meets a carrier group beyond visual range.
+name First Contact at Halden Drift
+brief Your battle group is sweeping the Halden Drift. Intelligence puts an enemy carrier
+brief somewhere to the east, maybe 20 to 30 spans out. Find it before its bombers find you.
+brief Your battleship Resolute is the flagship. AA cruiser Vigil and destroyer Lark escort her.
+seed 7
+limit 360
+side 0 player Hearth Directorate
+side 1 ai Reach Assembly
+search 0 1 0
+search 1 -1 0
+ship 0 battleship bb1 0 0 90 0.6 Resolute
+ship 0 aa_cruiser aa1 -0.3 0.3 90 0.5 Vigil
+ship 0 destroyer dd1 0.5 -0.4 90 0.5 Lark
+ship 0 heavy_cruiser ca1 -0.4 -0.5 90 0.5 Marrow
+ship 1 carrier cv1 26 3 270 0.5 Far Lantern
+ship 1 destroyer_escort de1 26.3 3.4 270 0.5 Tallow
+ship 1 aa_cruiser aa1x 25.7 2.6 270 0.5 Kestrel Line
+ship 1 shade_killer sk1 15 -2 270 0.5 Quiet Mercy
+start follow aa1 bb1 0.3
+start follow dd1 bb1 0.6
+start follow ca1 bb1 0.5

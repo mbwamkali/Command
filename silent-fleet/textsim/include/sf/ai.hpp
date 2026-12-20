@@ -62,7 +62,7 @@ private:
     void rebuildPlot(World& w);
     double nextT_ = 0;
     // regroup (tuning regroup): 0 normal, 1 pulling back and rearming, 2 pushing in
-    int rgPhase_ = 0, rgTries_ = 0; double rgT_ = 0, rgHold_ = 0, lastWaveT_ = -1e9; Vec2 rgRally_;
+    int rgPhase_ = 0, rgTries_ = 0; double rgT_ = 0, rgHold_ = 0, lastWaveT_ = -1e9; int rgBombers0_ = -1; Vec2 rgRally_;
     void regroupCheck(World& w);
     bool regroupShip(World& w, Ship& s);
     bool doctrineHunt(World& w, Ship& s);

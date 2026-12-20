@@ -1,5 +1,5 @@
 # Experience matters (Jared 2026-12-20): the assumptions grid again with the new experience switches.
-# A = second strikes (regroup), B = veteran defence (vet_dc, vet_vector, vet_doctrine), AB = both. Baseline: the assumptions grid, today's rules.
+# Round 2: B in parts (dc = damage control, vec = veteran fighter direction, doc = radar-killer hunt), A2 = regroup only when the bombers are spent or 8 h quiet, A2B = A2 + all of B.
 engine = build/arena
 args = siege 1 10 6
 seed_env = SIEGE_FIRST
@@ -9,4 +9,4 @@ set MIDWAY_EW = 1
 set MIDWAY_CONVOY = near
 vary MIDWAY_CMD_A+MIDWAY_CREW_A = green, regular, veteran
 vary MIDWAY_CMD_D+MIDWAY_CREW_D = green, regular, veteran
-vary DATA = data-exp-A, data-exp-B, data-exp-AB
+vary DATA = data-exp-dc, data-exp-vec, data-exp-doc, data-exp-A2, data-exp-A2B

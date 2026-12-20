@@ -1,0 +1,22 @@
+# You hold the carrier this time.
+name Carrier Duel in the Sellis Gap
+brief Two carrier groups hunt each other across the Sellis Gap. Scout, strike first, keep your CAP up.
+brief Your flagship is the carrier Wayfarer, escorted by AA cruiser Lantern and two destroyers.
+seed 11
+limit 480
+side 0 player Reach Assembly
+side 1 ai Hearth Directorate
+search 0 0 1
+search 1 0 -1
+ship 0 carrier cv1 0 0 0 0.6 Wayfarer
+ship 0 aa_cruiser aa1 0.3 0.3 0 0.5 Lantern
+ship 0 destroyer dd1 -0.5 0.4 0 0.5 Brisk
+ship 0 destroyer dd2 0.5 -0.4 0 0.5 Wren
+ship 1 carrier cv1x 2 32 180 0.5 Iron Psalm
+ship 1 battleship bb1x 3 30 180 0.5 Obdurate
+ship 1 aa_cruiser aa1x 2.4 31.6 180 0.5 Warden
+ship 1 destroyer dd1x 1.5 30.5 180 0.5 Sharp
+reinforce 1 90 heavy_cruiser ca2x 10 15 270 0.5 Tamsin
+start follow aa1 cv1 0.3
+start follow dd1 cv1 0.6
+start follow dd2 cv1 0.6

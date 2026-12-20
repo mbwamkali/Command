@@ -162,7 +162,7 @@ void AIController::vectorFighters(World& w) {
     if (sharp) reach *= 1 + vv;   // vet_vector: a veteran fighter director reaches further out
     std::map<int, int> claimed;   // raid -> fighters already sent
     for (auto& q : w.squads) if (q.alive() && q.side == side_ && q.mission == Mission::CAP && q.vectorTo >= 0) claimed[q.vectorTo] += q.count;
-    // vet_vector: a veteran takes the bombers first and lets an escort-only raid come on to the guns
+    // vet_vector (veterans only; regulars sending patrols out stripped the station of cover, tested 2026-12-20): bombers first and lets an escort-only raid come on to the guns
     std::vector<int> order; bool bombersIn = false;
     for (int pass = 0; pass < 2; ++pass) for (auto& [id, c] : plot_) {
         if (c.kind != ObjKind::Air || c.gone || now - c.lastSeen > 60) continue;
@@ -476,7 +476,6 @@ void AIController::update(World& w) {
     for (auto& [id, c] : plot_) if (c.kind == ObjKind::Ship && !c.gone) if (auto t = w.ship(id)) seenEnemy += cl(t, id)->cost;
     if (fleetTurn && has(HuntRaids)) trackRaids(w);
     if (fleetTurn && experienced(w)) { if (!picketsSet_) postPickets(w); vectorFighters(w); }
-    else if (fleetTurn && w.db().tuning.vet_vector > 0 && holdObjective >= 0 && cmdSkill >= 0.45) vectorFighters(w);   // vet_vector: a regular directs fighters too
     if (fleetTurn && w.db().tuning.regroup > 0 && takeObjective >= 0) regroupCheck(w);
     if (fleetTurn && w.db().tuning.hunch_skill > 0) hunches(w);
     if (fleetTurn && !sd.retreating && sd.startPoints > 0 && mine < sd.startPoints * (temper == Aggressive ? 0.25 : temper == Cautious ? 0.5 : 0.35) && seenEnemy > mine) {
@@ -1221,11 +1220,15 @@ void AIController::runArmShip(World& w, Ship& s) {
 }
 // ---------------------------------------------------------------- experience matters (Jared 2026-12-20)
 // A. Second strikes. An attacker whose blow has stalled (no hit on the station for regroup_quiet_h, nothing in the
-// air) regroups. A veteran pulls back to a rally point on a new axis, rearms, then sends the battle line and every
+// air) regroups. Stalled (round 2): bombers spent (below regroup_spent_frac of the start) and an hour quiet, or regroup_quiet_h quiet. A veteran pulls back to a rally point on a new axis, rearms, then sends the battle line and every
 // aircraft in together; it does this up to regroup_tries_vet times. A regular reforms on the same axis, rearms and
 // pushes once more. A green commander gives up and withdraws.
 void AIController::regroupCheck(World& w) {
     const auto& T = w.db().tuning; double now = w.time();
+    if (rgBombers0_ < 0) {
+        rgBombers0_ = 0;
+        for (auto& x : w.ships) if (x.alive() && x.side == side_ && x.cls->bays > 0) for (const char* k : {"bomber", "heavy_bomber"}) if (auto it = x.hangar.find(k); it != x.hangar.end()) rgBombers0_ += it->second;
+    }
     const Ship* st = enemyStation(w); if (!st) { rgPhase_ = 0; return; }
     if (rgPhase_ == 1) {
         if (now < rgT_ + rgHold_) return;
@@ -1235,8 +1238,14 @@ void AIController::regroupCheck(World& w) {
     }
     if (st->lastHitT < 0) return;   // no blow struck yet: nothing has stalled
     for (auto& q : w.squads) if (q.alive() && q.side == side_ && (q.mission == Mission::Strike || q.mission == Mission::Escort)) return;
-    double grace = (T.regroup_quiet_h + (rgPhase_ == 2 ? 4 : 0)) * 3600;   // a push gets time to get there
-    if (now - std::max(st->lastHitT, rgT_) < grace) return;
+    // stalled: the air arm is spent (and an hour has gone quiet), or nothing has hit the station for regroup_quiet_h.
+    // Never while the carriers still have bombers for another wave and the last hit was recent.
+    int bombers = 0;
+    for (auto& x : w.ships) if (x.alive() && x.side == side_ && x.cls->bays > 0) for (const char* k : {"bomber", "heavy_bomber"}) if (auto it = x.hangar.find(k); it != x.hangar.end()) bombers += it->second;
+    for (auto& q : w.squads) if (q.alive() && q.side == side_ && isBomberKey(q.cls->key)) bombers += q.count;
+    const bool spent = bombers < T.regroup_spent_frac * rgBombers0_;
+    const double quiet = now - std::max(st->lastHitT, rgT_), push = rgPhase_ == 2 ? 4 * 3600 : 0;   // a push gets time to get there
+    if (!(spent && quiet >= 3600 + push) && quiet < T.regroup_quiet_h * 3600 + push) return;
     const bool vet = experienced(w), green = cmdSkill < 0.45;
     auto& sd = w.sides[side_];
     if (green) {

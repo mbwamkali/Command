@@ -130,7 +130,8 @@ struct Tuning {
     double regroup = 0;            // A: an attacker whose blow stalled regroups and strikes again. Veteran: pulls back to a new axis,
                                    //    rearms, then the battle line and every aircraft go in together (up to regroup_tries_vet times);
                                    //    regular: one more push on the same axis after rearming; green: gives up (withdraws)
-    double regroup_quiet_h = 3;    //    stalled = no hit on the station for this long, no strike in the air
+    double regroup_quiet_h = 8;    //    stalled = no hit on the station for this long, no strike in the air ...
+    double regroup_spent_frac = 0.2; //  ... or the air arm is spent (bombers left below this share of the start) and 1 h quiet
     double regroup_tries_vet = 3, regroup_tries_reg = 1;
     double regroup_h_vet = 3, regroup_h_reg = 2;   // time spent pulling back and rearming before the next push
     double regroup_axis_deg = 60;  //    a veteran's next push comes in this far round from the last one

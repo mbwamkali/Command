@@ -79,3 +79,92 @@ What it means
 
 Recommendation: turn nothing on yet. Next round (about 20 min): regroup only when the air arm is spent; vet_vector for
 veterans only; and B's three parts measured one at a time.
+
+
+Round 2 (Jared 2026-12-20 17:25 "Yes please")
+============================================
+Changes: regroup fires only when the bombers are spent (below 20% of the start, plus 1 h quiet) or after 8 quiet hours;
+fighter direction stays veteran-only (regulars no longer send patrols out); B measured one part at a time.
+Variants: B1 = vet_dc 0.5, B2 = vet_vector 0.5, B3 = vet_doctrine 1, A2 = regroup (revised), A2+B = all.
+Run: 5 variants x 576 = 2,880 sieges, 42.1 min, 0 failed (desktop 1,281 on 6 slots, mb-linux 819, FRODO 780).
+
+B1 damage control (vet_dc)
+  attacker win %   rows = attacker grade, columns = defender grade (64 sieges each)
+              green  regular  veteran
+  green          44%      14%       2%
+  regular        64%      17%      16%
+  veteran        83%      44%      36%
+  per attacker grade (all defenders): att lost %, def lost %, hours to a win, bomber waves, renewed pushes
+    green    att lost  45.6%  def lost  10.6%  win in   8.1 h  waves  2.2  pushes 0.00
+    regular  att lost  36.5%  def lost  12.4%  win in   8.2 h  waves  2.5  pushes 0.00
+    veteran  att lost  31.6%  def lost  18.9%  win in   9.4 h  waves  3.2  pushes 0.00
+
+B2 veteran fighter direction (vet_vector)
+  attacker win %   rows = attacker grade, columns = defender grade (64 sieges each)
+              green  regular  veteran
+  green          41%      11%       3%
+  regular        62%      17%      22%
+  veteran        72%      42%      30%
+  per attacker grade (all defenders): att lost %, def lost %, hours to a win, bomber waves, renewed pushes
+    green    att lost  45.1%  def lost  10.2%  win in   7.7 h  waves  2.2  pushes 0.00
+    regular  att lost  36.7%  def lost  12.7%  win in   8.1 h  waves  2.6  pushes 0.00
+    veteran  att lost  34.5%  def lost  14.0%  win in   8.0 h  waves  3.1  pushes 0.00
+
+B3 radar-killer hunt (vet_doctrine)
+  attacker win %   rows = attacker grade, columns = defender grade (64 sieges each)
+              green  regular  veteran
+  green          41%      11%       2%
+  regular        62%      17%      16%
+  veteran        83%      41%      38%
+  per attacker grade (all defenders): att lost %, def lost %, hours to a win, bomber waves, renewed pushes
+    green    att lost  45.2%  def lost  10.1%  win in   7.7 h  waves  2.2  pushes 0.00
+    regular  att lost  36.9%  def lost  13.0%  win in   8.1 h  waves  2.5  pushes 0.00
+    veteran  att lost  31.8%  def lost  17.5%  win in   8.8 h  waves  3.2  pushes 0.00
+
+A2 second strikes, revised
+  attacker win %   rows = attacker grade, columns = defender grade (64 sieges each)
+              green  regular  veteran
+  green          38%      11%       2%
+  regular        61%      17%      16%
+  veteran        83%      45%      38%
+  per attacker grade (all defenders): att lost %, def lost %, hours to a win, bomber waves, renewed pushes
+    green    att lost  68.5%  def lost   6.8%  win in   7.2 h  waves  2.1  pushes 0.00
+    regular  att lost  64.5%  def lost  15.1%  win in   8.1 h  waves  2.7  pushes 0.54
+    veteran  att lost  52.8%  def lost  15.3%  win in   9.0 h  waves  3.2  pushes 0.45
+
+A2 + all of B
+  attacker win %   rows = attacker grade, columns = defender grade (64 sieges each)
+              green  regular  veteran
+  green          42%      12%       3%
+  regular        61%      17%      23%
+  veteran        81%      44%      33%
+  per attacker grade (all defenders): att lost %, def lost %, hours to a win, bomber waves, renewed pushes
+    green    att lost  67.5%  def lost   7.0%  win in   7.7 h  waves  2.1  pushes 0.00
+    regular  att lost  63.7%  def lost  15.5%  win in   8.3 h  waves  2.8  pushes 0.54
+    veteran  att lost  50.2%  def lost  14.9%  win in   8.7 h  waves  3.1  pushes 0.42
+
+Targets (attacker win %):                   base    B1    B2    B3    A2   A2+B
+  veteran base vs regular attacker <= 5%        16✗    16✗    22✗    16✗    16✗    23✗
+  veteran vs veteran ~25% (15-35)               38✗    36✗    30✓    38✗    38✗    33✓
+  green vs green <= 15%                         41✗    44✗    41✗    41✗    38✗    42✗
+  veteran attacker vs green base >= 90%         83✗    83✗    72✗    83✗    83✗    81✗
+  green attacker vs veteran base ~0% (<= 3%)     2✓     2✓     3✗     2✓     2✓     3✗
+
+Renewed pushes (A2): regular pushed in 104 sieges and won 2; veteran pushed in 86 and won 14. (A2+B: 103/4, 76/12.)
+
+What round 2 says
+-----------------
+* B3 radar-killer hunt never fires: identical to the baseline in every cell. The radar-killers are cloaked Shade
+  ships the defence rarely has on its plot near the station.
+* B1 damage control: no measurable effect (every cell within 3 points). Sieges are decided before repairs matter.
+* B2 veteran fighter direction: veteran vs veteran 38% -> 30% (target met), but it also applies to veteran
+  attackers, whose own patrols leave their carriers: veteran attacker vs green base 83% -> 72%. As a defence-only
+  doctrine it may be worth keeping; needs a defender-only run to tell.
+* A2 second strikes: win rates unchanged (every cell within 4 points) and attacker losses up ~20 points. Once the
+  bombers are spent, the battle line can't break the station and its defenders: the push is a costly charge.
+  It ends the 10-day stalemates sooner but doesn't change who wins.
+* Bottom line: the gap is in the first blow, not after it. A veteran base loses to a regular attacker 16% of the
+  time in every variant; those sieges are won in the first ~8 h.
+
+Recommendation: turn nothing on. Next: look inside the regular-beats-veteran-base sieges (what the first blow does that
+a veteran defence should have stopped), then target that. Keep vet_vector as a candidate, defender-only.

@@ -774,8 +774,175 @@ def start_status_page(m, port):
     try:
         srv = ThreadingHTTPServer(("0.0.0.0", port), H)
     except OSError as e:
-        print(f"  status page not started: {e}"); return
+        print(f"  status page: port {port} busy (the standing page, farm.py page, shows this run)" if e.errno == 98 else f"  status page not started: {e}"); return
     threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+
+def ansi_html(text):
+    """Terminal colours (the few the watch uses) to HTML spans."""
+    import html, re
+    css = {"1": "font-weight:bold", "2": "opacity:.55", "91": "color:#ff6b6b", "93": "color:#ffd166", "96": "color:#4fd1ff", "38;5;208": "color:#ff7a45"}
+    out, open_ = [], 0
+    for part in re.split(r"(\x1b\[[0-9;]*m)", text):
+        m = re.fullmatch(r"\x1b\[([0-9;]*)m", part)
+        if not m: out.append(html.escape(part)); continue
+        if m.group(1) in ("", "0"): out.append("</span>" * open_); open_ = 0
+        elif m.group(1) in css: out.append(f"<span style='{css[m.group(1)]}'>"); open_ += 1
+    return "".join(out) + "</span>" * open_
+
+
+def cmd_page(a):
+    """A standing page on the home network (Jared 2026-12-20): while a run is going it shows what `watch` shows,
+    progress and a battle from the run playing as ASCII art; between runs a quiet pane: no test running, and the
+    last run's results. Read-only. Runs as a user service on the master (tools/farm/farm-page.service)."""
+    import html
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    path = os.path.join(HERE, "arena-results", "farm-status.json")
+    live = os.path.join(HERE, "arena-results", "replays", "live.json")
+    sys.path.insert(0, os.path.join(HERE, "tools", "replay"))
+    try:
+        from ascii_replay import Battle
+    except ImportError:
+        Battle = None
+    cache = {"bat": None, "m": 0, "t0": 0, "label": ""}
+    lock = threading.Lock()
+
+    def running(st):
+        try:
+            return not st["finished"] and time.time() - os.path.getmtime(path) < 60
+        except OSError:
+            return False
+
+    def frame():
+        try:
+            st = json.load(open(path))
+        except (OSError, ValueError):
+            st = None
+        if not st or not running(st):
+            last = ""
+            if st:
+                last = (f"last run: {st['sweep']}, " + ("finished" if st["finished"] else "stopped") + f" {st.get('updated', '')}"
+                        + f", {st['done']}/{st['total']} sieges in {st['elapsed_s'] // 60} min, {st['failed']} failed\n\n")
+                last += "\n".join(l.replace("attacker wins so far", "attacker wins") for l in render_status(st, color=False).split("\n")[1:] if not l.startswith(("[", "thermal", "nodes", "  frodo", "  mb-", "  mbw", "recent", "  0", "  1", "  2")))
+            return "idle", ("<div style='font-size:22px;color:#8fd;margin:8px 0 14px'>No test running</div>"
+                            "<div style='opacity:.7;margin-bottom:12px'>The machines are idle. This page comes alive on its own when the next run starts.</div>"
+                            ""
+                            "<pre style='opacity:.8'>" + html.escape(last) + "</pre>"), "Farm: idle"
+        top = render_status(st)
+        body = top
+        with lock:
+            if Battle and os.path.exists(live):
+                try:
+                    mt = os.path.getmtime(live)
+                    if mt != cache["m"]:
+                        d = json.load(open(live)); cache.update(bat=Battle(d), m=mt, t0=time.time(), label=d.get("label", ""))
+                except (OSError, ValueError):
+                    pass
+            b = cache["bat"]
+            if b:
+                n = len(b.frames) + 10
+                i = min(int(time.time() - cache["t0"]) % n, len(b.frames) - 1)
+                body = top + "\n\n\x1b[2mnow showing a battle from this run: " + cache["label"] + "\x1b[0m\n" + "\n".join(b.lines(i, 110, 26, nlog=5))
+        pct = 100 * st["done"] / st["total"] if st["total"] else 0
+        bar = f"<div style='background:#333;height:18px;border-radius:4px'><div style='background:#4a9;height:18px;width:{pct:.1f}%;border-radius:4px'></div></div>"
+        return "run", bar + "<pre>" + ansi_html(body) + "</pre>", f"Farm {pct:.0f}% {st['sweep']}"
+
+    shell = """<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Farm</title>
+<style>
+body{font:14px ui-monospace,monospace;background:#111;color:#ddd;padding:12px;margin:0}
+button{font:inherit;border-radius:4px;padding:5px 12px;cursor:pointer}
+#tg{background:#234;color:#8fd;border:1px solid #4a9;margin-bottom:10px}
+#w{display:flex;gap:16px;align-items:flex-start}
+#v{flex:1 1 0;min-width:0;overflow-x:auto}
+#m{display:none;min-width:0;overflow-x:auto}
+#m pre{margin:4px 0 0;line-height:1.15}
+.open #m{display:block}
+.open.idle #m{flex:2 1 0} .open.idle #m pre{font-size:15px}
+.open.run #m{flex:0 0 auto;border-left:1px solid #333;padding-left:14px} .open.run #m pre{font-size:10px}
+@media (max-width:1100px){#w{flex-direction:column;align-items:stretch} #v,.open #m{flex:none!important} .open.run #m{border-left:0;padding-left:0;border-top:1px solid #333;padding-top:8px}}
+#cr{opacity:.55;font-size:12px;margin-top:6px} #pk button{background:#1c1c1c;color:#bbb;border:1px solid #444;padding:3px 9px;margin:0 6px 6px 0;font-size:12px} #pk button.on{background:#234;color:#8fd;border-color:#4a9}
+</style>
+<button id=tg onclick='tog()'>&#9654; ASCII movies</button>
+<div id=w class=idle><div id=v>loading...</div>
+<div id=m><div id=pk></div><div id=cr></div><pre id=sw></pre></div></div>
+<script>
+let es=null,cur='';const W=document.getElementById('w'),V=document.getElementById('v'),P=document.getElementById('sw'),B=document.getElementById('tg'),K=document.getElementById('pk'),C=document.getElementById('cr');
+const MV=[['starwars','Star Wars','Star Wars Episode IV by Simon Jansen, streamed live from towel.blinkenlights.nl'],['badapple','Bad Apple!!','from ascii.live'],['nyan','Nyan Cat','from ascii.live'],
+ ['donut','Spinning donut','from ascii.live'],['earth','Earth','from ascii.live'],['blackhole','Black hole','from ascii.live'],['spaceship','Spaceship','from ascii.live'],['matrix','Matrix','from ascii.live']];
+K.innerHTML=MV.map(m=>`<button id="b_${m[0]}" onclick="play('${m[0]}')">${m[1]}</button>`).join('');
+function play(n){if(es){es.close();es=null}cur=n;document.querySelectorAll('#pk button').forEach(b=>b.classList.toggle('on',b.id=='b_'+n));
+ const m=MV.find(x=>x[0]==n);C.textContent=m[1]+': '+m[2];P.textContent='connecting...';
+ es=new EventSource('/movie/'+n);es.onmessage=e=>{P.textContent=JSON.parse(e.data)};es.addEventListener('end',()=>{if(es){es.close();es=null}P.textContent+='\\n(the end)'})}
+function tog(){if(W.classList.contains('open')){if(es){es.close();es=null}W.classList.remove('open');B.innerHTML='&#9654; ASCII movies';return}
+ W.classList.add('open');B.innerHTML='&#10005; Close movies';play(cur||'starwars')}
+async function t(){try{const r=await fetch('/frame');const j=await r.json();
+ W.classList.toggle('run',j.state=='run');W.classList.toggle('idle',j.state!='run');
+ if(V.innerHTML!=j.html)V.innerHTML=j.html;document.title=j.title;setTimeout(t,j.state=='run'?1000:5000)}catch(e){setTimeout(t,5000)}}
+t()
+</script>"""
+
+    movies = {"starwars": ("telnet", "towel.blinkenlights.nl"), "badapple": ("http", "badapple"), "nyan": ("http", "nyan"), "donut": ("http", "donut"),
+              "earth": ("http", "earth"), "blackhole": ("http", "blackhole"), "matrix": ("http", "matrix"), "spaceship": ("http", "spaceship")}
+
+    def movie(wfile, name):
+        """Relay an ASCII movie to the browser, one frame per event: Star Wars over telnet (towel.blinkenlights.nl),
+        the rest from ascii.live. Both draw each frame from the top-left corner (ESC [H)."""
+        import socket, re
+        kind, where = movies[name]
+        if kind == "telnet":
+            sk = socket.create_connection((where, 23), timeout=10)
+        else:
+            sk = socket.create_connection(("ascii.live", 80), timeout=10)
+            sk.sendall(f"GET /{where} HTTP/1.1\r\nHost: ascii.live\r\nUser-Agent: curl/8\r\nAccept: */*\r\n\r\n".encode())
+        sk.settimeout(30)
+        buf = b""
+        try:
+            while True:
+                d = sk.recv(4096)
+                if not d:
+                    break
+                buf += re.sub(rb"\xff[\xfb-\xfe].|\xff[\xf0-\xfa]", b"", d)   # drop telnet option talk
+                parts = buf.split(b"\x1b[H")
+                buf = parts.pop()
+                for f in parts:
+                    f = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", f).replace(b"\r", b"")
+                    if kind == "http" and b"HTTP/1.1" in f[:20]:
+                        continue   # the response header
+                    if f.strip():
+                        wfile.write(b"data: " + json.dumps(f.decode("utf-8", "replace")).encode() + b"\n\n"); wfile.flush()
+            wfile.write(b"event: end\ndata: \"\"\n\n"); wfile.flush()
+        finally:
+            sk.close()
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            if not is_private(self.client_address[0]):
+                self.send_error(403); return
+            if self.path.startswith("/movie/") and self.path[7:] in movies:
+                self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Cache-Control", "no-store"); self.end_headers()
+                try:
+                    movie(self.wfile, self.path[7:])
+                except OSError:
+                    pass   # the viewer pressed Stop or left, or the far server is down
+                return
+            if self.path.startswith("/frame"):
+                state, h, title = frame(); body, ctype = json.dumps({"state": state, "html": h, "title": title}).encode(), "application/json"
+            elif self.path.startswith("/json"):
+                try:
+                    body = open(path, "rb").read()
+                except OSError:
+                    body = b"{}"
+                ctype = "application/json"
+            else:
+                body, ctype = shell.encode(), "text/html; charset=utf-8"
+            self.send_response(200); self.send_header("Content-Type", ctype); self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    srv = ThreadingHTTPServer(("0.0.0.0", a.port), H)
+    print(f"farm page on http://0.0.0.0:{a.port} (home network only)", flush=True)
+    srv.serve_forever()
 
 
 def summarize(path):
@@ -887,6 +1054,8 @@ def main():
     wa = sub.add_parser("watch", help="watch a running sweep: progress bar, nodes, temperatures, results so far")
     wa.add_argument("--status", help="status file (default arena-results/farm-status.json)"); wa.add_argument("--every", type=float, default=2)
     wa.add_argument("--once", action="store_true", help="print once and exit"); wa.add_argument("--no-battle", dest="battle", action="store_false", help="progress only, no live battle"); wa.add_argument("--follow", action="store_true", help="keep watching after the run finishes (for the next one)")
+    pg = sub.add_parser("page", help="standing status page: the live watch view during a run, a quiet 'no test running' pane between runs")
+    pg.add_argument("--port", type=int, default=7071)
     c = sub.add_parser("check", help="is this node fit to take jobs? (idle, no llama-server, cool, right commit)")
     c.add_argument("--temp-max", type=float, default=0); c.add_argument("--max-load", type=float, default=1.5); c.add_argument("--commit", default="")
     w = sub.add_parser("worker", help="join a master and run its jobs"); w.add_argument("master")
@@ -899,7 +1068,7 @@ def main():
         p.add_argument("--no-health", dest="health", action="store_false", help="turn off the system stats in progress reports")
         p.add_argument("--health-every", type=float, default=60, help="seconds between system stats reports (default 60)")
     a = ap.parse_args()
-    {"run": cmd_run, "worker": cmd_worker, "check": cmd_check, "watch": cmd_watch}[a.cmd](a)
+    {"run": cmd_run, "worker": cmd_worker, "check": cmd_check, "watch": cmd_watch, "page": cmd_page}[a.cmd](a)
 
 
 if __name__ == "__main__":

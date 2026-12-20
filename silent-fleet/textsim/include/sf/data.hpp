@@ -48,6 +48,12 @@ struct ShipClass {
     std::string arm_type; int arm_count = 0, arm_salvo = 2; double arm_reload_s = 300;
     int bays = 0; std::vector<std::pair<std::string, int>> hangar; int air_torps = 0;
     double jump_charge_s = 300, repair_s = 180;
+    // tentative weapons rules (Jared 2026-12-20, used only when tuning wv2 = 1)
+    double torp_armor = 0;    // share of torpedo damage the hull structure soaks (capital torpedo bulkheads / layered hide)
+    double jink_g = 0;        // sideways thrust for jinking, in g; 0 = can't jink
+    double shell_t = 0;       // physical shield shell, in T (one T = tuning t_raw torpedo damage); 0 = none
+    std::string shell_kind;   // "aa" (gun pods on the shell: AA falls with it) or "block" (emitters: own shield halves past half)
+    double shell_cover = 0.7; // share of hits that land on the shell face
 };
 
 enum class CraftRole { Interceptor, Multirole, Superiority, Scout, Bomber, HeavyBomber };
@@ -91,6 +97,10 @@ struct Tuning {
     double torp_react_km = 30;       // crews turn away from a closing torpedo they can see inside this range (0 = never)
     double launch_speed_kmh = 20;
     double experienced_at = 0.6;
+    // tentative weapons rules (Jared 2026-12-20). wv2 = 0 keeps the old rules and identical results.
+    double wv2 = 0, t_raw = 350, regen_quiet_frac = 0.25, regen_stop_kmh = 3, regen_fire_quiet_s = 30;
+    double small_part_chance = 0.01, overpen = 0.5, magazine_chance = 0.005, magazine_min_raw = 40;
+    double peck_chance = 0.02, peck_hull = 0.1, shell_threshold = 30, jink_skill = 0.3;
     // card 6: repair time grows with how advanced a system is (x the ship's repair_s, or x rebuild_base_h for a station's yard)
     double tech_engines = 1.5, tech_sensors = 3, tech_guns = 2, tech_shieldgen = 4, tech_bays = 2, tech_stores = 1, tech_yard = 1.5;
     double rebuild_base_h = 3;      // station: hours of yard work per step (wrecked -> damaged -> working) for a tech-1 part

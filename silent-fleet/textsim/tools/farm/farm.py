@@ -303,15 +303,17 @@ def cmd_check(a):
 
 # ---------- nodes started by the master over SSH ----------
 def load_nodes(path):
-    """nodes.cfg lines: <name> <ssh target> <path to silent-fleet/textsim there> [threads=N] [temp_max=C] [temp_soft=C] [reserve=N] [max_load=L]"""
+    """nodes.cfg lines: <name> <ssh target> <path to silent-fleet/textsim there> [threads=N] [temp_max=C] [temp_soft=C] [reserve=N] [max_load=L] [toolbox=NAME]
+    toolbox=NAME builds inside that toolbox container (hosts like Bazzite/Silverblue with no compiler of their own);
+    the binaries then run on the host as usual."""
     nodes = []
     for raw in open(path):
         line = raw.split("#", 1)[0].split()
         if len(line) < 3:
             continue
-        n = {"name": line[0], "ssh": line[1], "path": line[2], "threads": 0, "temp_max": 0, "temp_soft": 0, "reserve": 2, "max_load": 1.5}
+        n = {"name": line[0], "ssh": line[1], "path": line[2], "threads": 0, "temp_max": 0, "temp_soft": 0, "reserve": 2, "max_load": 1.5, "toolbox": ""}
         for kv in line[3:]:
-            k, v = kv.split("=", 1); n[k] = float(v) if k in ("temp_max", "temp_soft", "max_load") else int(v)
+            k, v = kv.split("=", 1); n[k] = v if k == "toolbox" else float(v) if k in ("temp_max", "temp_soft", "max_load") else int(v)
         nodes.append(n)
     return nodes
 
@@ -327,7 +329,8 @@ def start_node(n, master_addr, commit, log):
         'export PATH="$HOME/.local/bin:$PATH"',   # user-level tools (pip --user cmake) on hosts like Silverblue
         f"cd {where}",
         f"git fetch -q origin && git checkout -q --detach {commit}",
-        "cmake -S . -B build -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build build -j >/dev/null",
+        (f"toolbox run -c {q(n['toolbox'])} bash -c 'PATH=/usr/bin:$PATH; cmake -S . -B build -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build build -j >/dev/null'"
+         if n["toolbox"] else "cmake -S . -B build -DCMAKE_BUILD_TYPE=Release >/dev/null && cmake --build build -j >/dev/null"),
         # its own build raises the load: wait up to 3 min for it to settle before giving up (Jared 2026-12-19)
         f"(for i in $(seq 18); do {farm} check --commit {commit} --max-load {n['max_load']}" + (f" --temp-max {n['temp_max']}" if n["temp_max"] else "")
         + " >/dev/null && exit 0; sleep 10; done; " + f"{farm} check --commit {commit} --max-load {n['max_load']}" + (f" --temp-max {n['temp_max']}" if n["temp_max"] else "") + ")",

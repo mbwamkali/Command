@@ -1,0 +1,31 @@
+Force-ratio puzzle and two quick fixes (Jared 2026-12-19, evening)
+
+1. Why did 1.6 : 1 beat 2.0 : 1? (regular vs regular, jamming on, station defence 3960 points)
+   - Rechecked on 64 fresh seeds: it is real, not luck. Over 96 seeds:
+     1.61 : 1 wins 69/96 (72%), 1.98 : 1 wins 43/96 (45%).
+   - Cause: the bigger fleet is found sooner. The defender finds the 1.98 fleet in 1.2 h on average, the 1.61 fleet in 2.5 h.
+     Found early, the attacker loses its first blow.
+   - Every siege is decided by the first blow. Attacker wins take about 7 h. Attacker losses run the full 10 days
+     with the station's guns, bays, shield generator and silos all intact (42 of 53 losses at 1.98). After a
+     failed first strike the attacker never regroups and tries again.
+   - Fine steps (sweeps/force-fine.sweep, 32 seeds each): about 35% at 1.85-1.98, 55-78% from 2.0 to 2.5,
+     then 100% at 2.57 and 97% at 2.61, where sheer mass wins the first blow even when found early.
+     Neighbouring steps can differ by 20 points: 32 seeds is +-17%, and fleet mix shifts with each step.
+   - Not a bug: bigger fleets being harder to hide is sensible. What looks wrong is the attacker never trying a
+     second time. That is the next thing to look at (attacker AI: regroup, rearm, strike again).
+
+2. Station hull at 2% while its shield read 100% (seen in the replay): not a leak.
+   - Measured damage reaching the station's hull, 4 seeds: 85-95% arrives while the shield is down; the rest
+     is the share that torpedoes (30%) and hits while the bays are open (+30%) always push through.
+   - In the replay seed one strike at 4.8 h took the shield to 0 and the hull 100% -> 2% inside about 15 minutes.
+     The shield then regenerated to full in about 17 minutes (5000 points at 5/s), faster than the 3-minute
+     replay frames show.
+   - The hull stops at 2% on purpose: a station can't sink, it's put out of commission part by part
+     (guns, bays, shield generator, silos). So after the first big strike its hull bar says little.
+   - Possible follow-ups (not done): show the station's parts instead of hull in the replay and panel;
+     decide whether full shield recovery in 17 minutes is right for a station.
+
+3. XO lines for the sharper hunch: new line bank [hunch_find_main] ("find their main force"), used whether the
+   hunch is right or wrong. data/lines.cfg and the hs-* / r-err* variant copies. Tests pass; reference battle unchanged.
+
+Runs: 416 + 128 sieges, desktop + mb-linux + FRODO, 0 failed, peak 85 C.

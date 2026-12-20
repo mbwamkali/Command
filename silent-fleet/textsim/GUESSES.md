@@ -303,3 +303,17 @@ All numbers below live in `data/tuning.cfg` (or `data/classes.cfg` where noted) 
   line-bank moments. In sieges: the distraction hunch hurts veterans, "too quiet" never fires, report errors barely
   move results. Leadership lift is still what works. Results: arena-results/hunches-and-reports-summary.txt.
   Not yet: a player's own side also acts on its hunches when its crews run on their own judgement.
+
+## Weapons rules v2 (2026-12-20; tentative for a test, then Jared made them the default the same day)
+- Now in data/ (the default). data-classic/ holds the old rules (wv2 = 0) for A/B runs. Test "full carrier strike breaks BB + 2 AA" now needs 40% (Jared: about 50/50).
+- All behind `wv2` in tuning.cfg; only `data-tentative/` turns it on. With `data/` results are byte-identical to before (ladder + siege checked).
+- Source: Claude Doc "Weapons comparison and balance scale" https://claude.ai/artifact/WpPfk1qjUDacn9hmVqxfsW
+- Torpedoes: air 175 (0.5 T), long 350 (1 T), heavy 440 (1.25 T). Capital ships soak torpedoes with `torp_armor` (BB 0.65, CV 0.67, CA 0.63, CVL/AA 0.57, Shade 0.33), giving about BB 20 T, CV 12, CA 9, AA 7, DD 2.
+- Heavy bomber hp 90. Destroyer escort gets destroyer guns (4 x 30). Shade hunter and artillery lose their guns (one hull).
+- Shield shells: DE 8 T (block, 80% of hits land on it; own shield halves past half), AA cruiser 6 T (AA falls with it, floor 25%). Threshold 30.
+- Power: shields regrow only with guns silent for 30 s: full when stopped, 25% at quiet speed, none faster. The AI does not yet stop on purpose to recharge.
+- Jinking: target's sideways thrust (`jink_g`, BB 0.5 g ... gunboat 1.3 g) adds one shared lateral miss per salvo, sigma = a t^2 / 4, scaled by both crews' skill. None when stopped.
+- Small shells under a shield threshold: 1% per hit to wreck sensors or guns. AP vs destroyers and smaller x0.5. Shields down + heavy hit: 0.5% magazine kill. Fighters strafing a cruiser+ with shields down: 2% per hit to wreck guns/sensors/engines, hull damage x0.1; wrecked guns cut ship AA.
+- Measured (8 one-on-one duels each): BB vs BB hit rate 86% -> 15% (9.5% at 30-35 km, 34% at 15-20 km), duel ~27 min; BB vs DD 23% -> 2.5%.
+- counter_tests with data-tentative: all pass except "full carrier strike breaks BB + 2 AA cruisers" 7/12 (needs 60%), close to Jared's 50/50.
+- Not built: secondary battery, carrier bays as a share, spare-shell refits, AI stopping to recharge, escort interposing.

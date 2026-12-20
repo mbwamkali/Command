@@ -14,7 +14,7 @@ const std::vector<std::string> kPlaceholders = {"reason", "target", "ship", "bea
 }
 
 const std::vector<std::string>& LineBank::knownMoments() {
-    static const std::vector<std::string> m = {"refuse", "adapt", "aye", "contact", "identified", "ship_lost", "low_ammo", "torp_inbound", "under_attack", "hunch_distract", "hunch_quiet", "hunch_doubt", "hunch_read"};
+    static const std::vector<std::string> m = {"refuse", "adapt", "aye", "contact", "identified", "ship_lost", "low_ammo", "torp_inbound", "under_attack", "hunch_distract", "hunch_find_main", "hunch_quiet", "hunch_doubt", "hunch_read"};
     return m;
 }
 

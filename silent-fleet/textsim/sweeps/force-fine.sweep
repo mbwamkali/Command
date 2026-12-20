@@ -1,0 +1,14 @@
+# Force-ratio puzzle: a regular attacker took the station 23 times in 32 at 1.6 : 1 but only 10 at 2.0 : 1.
+# Fine steps of attacker size (jamming on) to see whether the curve is smooth with noise, or jumps at certain fleet mixes.
+engine = build/arena
+args = siege 1 10 6
+seed_env = SIEGE_FIRST
+seeds = 0-31
+show = hours, def_lost_pct, att_lost_pct
+set MIDWAY_CONVOY = near
+set MIDWAY_EW = 1
+set MIDWAY_CMD_D = regular
+set MIDWAY_CREW_D = regular
+set MIDWAY_CMD_A = regular
+set MIDWAY_CREW_A = regular
+vary MIDWAY_ATT_SCALE = 1.4, 1.45, 1.5, 1.55, 1.6, 1.65, 1.7, 1.75, 1.8, 1.85, 1.9, 1.95, 2

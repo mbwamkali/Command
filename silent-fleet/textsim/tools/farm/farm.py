@@ -860,27 +860,41 @@ button{font:inherit;border-radius:4px;padding:5px 12px;cursor:pointer}
 .open.idle #m{flex:2 1 0} .open.idle #m pre{font-size:15px}
 .open.run #m{flex:0 0 auto;border-left:1px solid #333;padding-left:14px} .open.run #m pre{font-size:10px}
 @media (max-width:1100px){#w{flex-direction:column;align-items:stretch} #v,.open #m{flex:none!important} .open.run #m{border-left:0;padding-left:0;border-top:1px solid #333;padding-top:8px}}
-#cr{opacity:.55;font-size:12px}
+#cr{opacity:.55;font-size:12px;margin-top:6px} #pk button{background:#1c1c1c;color:#bbb;border:1px solid #444;padding:3px 9px;margin:0 6px 6px 0;font-size:12px} #pk button.on{background:#234;color:#8fd;border-color:#4a9}
 </style>
-<button id=tg onclick='tog()'>&#9654; Star Wars</button>
+<button id=tg onclick='tog()'>&#9654; ASCII movies</button>
 <div id=w class=idle><div id=v>loading...</div>
-<div id=m><div id=cr>ASCII Star Wars by Simon Jansen, streamed live from towel.blinkenlights.nl</div><pre id=sw></pre></div></div>
+<div id=m><div id=pk></div><div id=cr></div><pre id=sw></pre></div></div>
 <script>
-let es=null;const W=document.getElementById('w'),V=document.getElementById('v'),P=document.getElementById('sw'),B=document.getElementById('tg');
-function tog(){if(es){es.close();es=null;W.classList.remove('open');B.innerHTML='&#9654; Star Wars';return}
- P.textContent='connecting...';W.classList.add('open');B.innerHTML='&#10005; Close Star Wars';
- es=new EventSource('/starwars');es.onmessage=e=>{P.textContent=JSON.parse(e.data)};
- es.addEventListener('end',()=>{if(es){es.close();es=null}P.textContent+='\\n(the end)';B.innerHTML='&#10005; Close Star Wars'})}
+let es=null,cur='';const W=document.getElementById('w'),V=document.getElementById('v'),P=document.getElementById('sw'),B=document.getElementById('tg'),K=document.getElementById('pk'),C=document.getElementById('cr');
+const MV=[['starwars','Star Wars','Star Wars Episode IV by Simon Jansen, streamed live from towel.blinkenlights.nl'],['badapple','Bad Apple!!','from ascii.live'],['nyan','Nyan Cat','from ascii.live'],
+ ['donut','Spinning donut','from ascii.live'],['earth','Earth','from ascii.live'],['blackhole','Black hole','from ascii.live'],['spaceship','Spaceship','from ascii.live'],['matrix','Matrix','from ascii.live']];
+K.innerHTML=MV.map(m=>`<button id="b_${m[0]}" onclick="play('${m[0]}')">${m[1]}</button>`).join('');
+function play(n){if(es){es.close();es=null}cur=n;document.querySelectorAll('#pk button').forEach(b=>b.classList.toggle('on',b.id=='b_'+n));
+ const m=MV.find(x=>x[0]==n);C.textContent=m[1]+': '+m[2];P.textContent='connecting...';
+ es=new EventSource('/movie/'+n);es.onmessage=e=>{P.textContent=JSON.parse(e.data)};es.addEventListener('end',()=>{if(es){es.close();es=null}P.textContent+='\\n(the end)'})}
+function tog(){if(W.classList.contains('open')){if(es){es.close();es=null}W.classList.remove('open');B.innerHTML='&#9654; ASCII movies';return}
+ W.classList.add('open');B.innerHTML='&#10005; Close movies';play(cur||'starwars')}
 async function t(){try{const r=await fetch('/frame');const j=await r.json();
  W.classList.toggle('run',j.state=='run');W.classList.toggle('idle',j.state!='run');
  if(V.innerHTML!=j.html)V.innerHTML=j.html;document.title=j.title;setTimeout(t,j.state=='run'?1000:5000)}catch(e){setTimeout(t,5000)}}
 t()
 </script>"""
 
-    def starwars(wfile):
-        """Relay the ASCII Star Wars telnet stream (towel.blinkenlights.nl) to the browser, one frame per event."""
+    movies = {"starwars": ("telnet", "towel.blinkenlights.nl"), "badapple": ("http", "badapple"), "nyan": ("http", "nyan"), "donut": ("http", "donut"),
+              "earth": ("http", "earth"), "blackhole": ("http", "blackhole"), "matrix": ("http", "matrix"), "spaceship": ("http", "spaceship")}
+
+    def movie(wfile, name):
+        """Relay an ASCII movie to the browser, one frame per event: Star Wars over telnet (towel.blinkenlights.nl),
+        the rest from ascii.live. Both draw each frame from the top-left corner (ESC [H)."""
         import socket, re
-        sk = socket.create_connection(("towel.blinkenlights.nl", 23), timeout=10); sk.settimeout(30)
+        kind, where = movies[name]
+        if kind == "telnet":
+            sk = socket.create_connection((where, 23), timeout=10)
+        else:
+            sk = socket.create_connection(("ascii.live", 80), timeout=10)
+            sk.sendall(f"GET /{where} HTTP/1.1\r\nHost: ascii.live\r\nUser-Agent: curl/8\r\nAccept: */*\r\n\r\n".encode())
+        sk.settimeout(30)
         buf = b""
         try:
             while True:
@@ -891,9 +905,11 @@ t()
                 parts = buf.split(b"\x1b[H")
                 buf = parts.pop()
                 for f in parts:
-                    f = f.replace(b"\x1b[J", b"").replace(b"\r", b"")
+                    f = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", f).replace(b"\r", b"")
+                    if kind == "http" and b"HTTP/1.1" in f[:20]:
+                        continue   # the response header
                     if f.strip():
-                        wfile.write(b"data: " + json.dumps(f.decode("latin-1")).encode() + b"\n\n"); wfile.flush()
+                        wfile.write(b"data: " + json.dumps(f.decode("utf-8", "replace")).encode() + b"\n\n"); wfile.flush()
             wfile.write(b"event: end\ndata: \"\"\n\n"); wfile.flush()
         finally:
             sk.close()
@@ -905,10 +921,10 @@ t()
         def do_GET(self):
             if not is_private(self.client_address[0]):
                 self.send_error(403); return
-            if self.path.startswith("/starwars"):
+            if self.path.startswith("/movie/") and self.path[7:] in movies:
                 self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Cache-Control", "no-store"); self.end_headers()
                 try:
-                    starwars(self.wfile)
+                    movie(self.wfile, self.path[7:])
                 except OSError:
                     pass   # the viewer pressed Stop or left, or the far server is down
                 return

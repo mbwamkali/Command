@@ -826,7 +826,7 @@ def cmd_page(a):
                 last += "\n".join(l.replace("attacker wins so far", "attacker wins") for l in render_status(st, color=False).split("\n")[1:] if not l.startswith(("[", "thermal", "nodes", "  frodo", "  mb-", "  mbw", "recent", "  0", "  1", "  2")))
             return "idle", ("<div style='font-size:22px;color:#8fd;margin:8px 0 14px'>No test running</div>"
                             "<div style='opacity:.7;margin-bottom:12px'>The machines are idle. This page comes alive on its own when the next run starts.</div>"
-                            "<button onclick='sw()' style='font:inherit;background:#234;color:#8fd;border:1px solid #4a9;border-radius:4px;padding:6px 12px;cursor:pointer;margin-bottom:14px'>&#9654; Star Wars in ASCII</button>"
+                            ""
                             "<pre style='opacity:.8'>" + html.escape(last) + "</pre>"), "Farm: idle"
         top = render_status(st)
         body = top
@@ -847,16 +847,35 @@ def cmd_page(a):
         bar = f"<div style='background:#333;height:18px;border-radius:4px'><div style='background:#4a9;height:18px;width:{pct:.1f}%;border-radius:4px'></div></div>"
         return "run", bar + "<pre>" + ansi_html(body) + "</pre>", f"Farm {pct:.0f}% {st['sweep']}"
 
-    shell = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Farm</title>"
-             "<body style='font:14px ui-monospace,monospace;background:#111;color:#ddd;padding:12px;margin:0'><div id=v>loading...</div>"
-             "<div id=m style='display:none'><button onclick='stop()' style='font:inherit;background:#422;color:#fbb;border:1px solid #a55;border-radius:4px;padding:6px 12px;cursor:pointer'>&#9632; Stop</button>"
-             " <span style='opacity:.6'>ASCII Star Wars by Simon Jansen, streamed live from towel.blinkenlights.nl</span><pre id=sw style='font-size:15px;line-height:1.15'></pre></div>"
-             "<script>let es=null;const V=document.getElementById('v'),M=document.getElementById('m'),P=document.getElementById('sw');"
-             "function sw(){stop();P.textContent='connecting...';V.style.display='none';M.style.display='';es=new EventSource('/starwars');"
-             "es.onmessage=e=>{P.textContent=JSON.parse(e.data)};es.addEventListener('end',()=>stop());es.onerror=()=>stop()}"
-             "function stop(){if(es){es.close();es=null}M.style.display='none';V.style.display=''}"
-             "async function t(){try{const r=await fetch('/frame');const j=await r.json();if(j.state=='run'&&es)stop();if(V.innerHTML!=j.html)V.innerHTML=j.html;if(!es)document.title=j.title;"
-             "setTimeout(t,j.state=='run'?1000:5000)}catch(e){setTimeout(t,5000)}}t()</script>")
+    shell = """<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Farm</title>
+<style>
+body{font:14px ui-monospace,monospace;background:#111;color:#ddd;padding:12px;margin:0}
+button{font:inherit;border-radius:4px;padding:5px 12px;cursor:pointer}
+#tg{background:#234;color:#8fd;border:1px solid #4a9;margin-bottom:10px}
+#w{display:flex;gap:16px;align-items:flex-start}
+#v{flex:1 1 0;min-width:0;overflow-x:auto}
+#m{display:none;min-width:0;overflow-x:auto}
+#m pre{margin:4px 0 0;line-height:1.15}
+.open #m{display:block}
+.open.idle #m{flex:2 1 0} .open.idle #m pre{font-size:15px}
+.open.run #m{flex:0 0 auto;border-left:1px solid #333;padding-left:14px} .open.run #m pre{font-size:10px}
+@media (max-width:1100px){#w{flex-direction:column;align-items:stretch} #v,.open #m{flex:none!important} .open.run #m{border-left:0;padding-left:0;border-top:1px solid #333;padding-top:8px}}
+#cr{opacity:.55;font-size:12px}
+</style>
+<button id=tg onclick='tog()'>&#9654; Star Wars</button>
+<div id=w class=idle><div id=v>loading...</div>
+<div id=m><div id=cr>ASCII Star Wars by Simon Jansen, streamed live from towel.blinkenlights.nl</div><pre id=sw></pre></div></div>
+<script>
+let es=null;const W=document.getElementById('w'),V=document.getElementById('v'),P=document.getElementById('sw'),B=document.getElementById('tg');
+function tog(){if(es){es.close();es=null;W.classList.remove('open');B.innerHTML='&#9654; Star Wars';return}
+ P.textContent='connecting...';W.classList.add('open');B.innerHTML='&#10005; Close Star Wars';
+ es=new EventSource('/starwars');es.onmessage=e=>{P.textContent=JSON.parse(e.data)};
+ es.addEventListener('end',()=>{if(es){es.close();es=null}P.textContent+='\\n(the end)';B.innerHTML='&#10005; Close Star Wars'})}
+async function t(){try{const r=await fetch('/frame');const j=await r.json();
+ W.classList.toggle('run',j.state=='run');W.classList.toggle('idle',j.state!='run');
+ if(V.innerHTML!=j.html)V.innerHTML=j.html;document.title=j.title;setTimeout(t,j.state=='run'?1000:5000)}catch(e){setTimeout(t,5000)}}
+t()
+</script>"""
 
     def starwars(wfile):
         """Relay the ASCII Star Wars telnet stream (towel.blinkenlights.nl) to the browser, one frame per event."""

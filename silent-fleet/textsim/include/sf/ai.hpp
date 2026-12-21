@@ -91,6 +91,11 @@ private:
     int huntTarget(World& w, const Ship& cv);            // card 9: an enemy light ship screening their station
     int bayWindowTarget(World& w) const;                 // card 5: an enemy carrier about to recover a returning raid
     std::map<int, double> huntedT_;
+    // fleet battles (tuning fleet_search ... break_off_hull)
+    std::map<int, int> committed_;   // strike_coord: bombers in the air against each target, whole fleet
+    bool openSpace() const { return takeObjective < 0 && holdObjective < 0; }
+    int strikeCap(World& w, int id) const;
+    Ship* nearestOwnCarrier(World& w, const Ship& s);
     double temperScale(double aggressive, double cautious) const { return temper == Aggressive ? aggressive : temper == Cautious ? cautious : 1.0; }    // card 7: sail to the station, hand over the cargo, go home and jump out   // anti-radiation missile ship: creep in, kill radars, go home
     bool keepWithCarriers(World& w, Ship& s);
     bool advanceDecoy(World& w, Ship& s);

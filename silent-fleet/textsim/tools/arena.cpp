@@ -100,7 +100,10 @@ int main(int argc, char** argv) {
     if (argc < 3) { std::printf("usage: arena <data dir> skill|ai|grades ...\n"); return 2; }
     ClassDB db; std::string err;
     if (!db.load(std::string(argv[1]) + "/classes.cfg", err)) { std::printf("%s\n", err.c_str()); return 2; }
-    if (const char* d = std::getenv("MIDWAY_DEBRIS")) db.terrain.debris = std::atof(d);   // space terrain: wrecks leave debris fields (overrides terrain.cfg)
+    if (const char* d = std::getenv("MIDWAY_DEBRIS")) db.terrain.debris = std::atof(d);
+    // SF_TUNE="key=value,key=value" overrides tuning.cfg for this run (2026-12-21: A/B tests without editing data files)
+    if (const char* tv = std::getenv("SF_TUNE"); tv && *tv) { std::string t(tv); for (char& c : t) if (c == ',' || c == ';') c = '\n';
+        std::vector<std::string> warn; db.tuning.loadText(t, "SF_TUNE", warn); for (auto& m : warn) { std::printf("%s\n", m.c_str()); return 2; } }   // space terrain: wrecks leave debris fields (overrides terrain.cfg)
     std::string mode = argv[2];
     auto ms = matchups();
     if (mode == "skill") {
@@ -417,11 +420,23 @@ int main(int argc, char** argv) {
         const double gap = std::getenv("FLEET_GAP") ? std::atof(std::getenv("FLEET_GAP")) : 500;
         std::vector<Unit> F;   // x = km ahead of the carrier line, y = km across the front
         auto across = [](int k, int n, double spacing) { return (k - (n - 1) / 2.0) * spacing; };
-        for (int k = 0; k < N; ++k) { double y = across(k, N, 30);
-            F.push_back({"carrier", 0, y}); F.push_back({"aa_cruiser", 3, y + 3}); F.push_back({"destroyer", 5, y - 4}); F.push_back({"destroyer", 5, y + 4}); }
+        // FLEET_TG = n (2026-12-21, WWII lesson: separate task groups, not one box): the carriers form n task groups spread
+        // FLEET_TG_GAP km apart (default 90) across the front, each with its share of the battle groups; default 1 = one line
         const int nb = (N + 1) / 2;
-        for (int k = 0; k < nb; ++k) { double y = across(k, nb, 40);
-            F.push_back({"battleship", 60, y}); F.push_back({"heavy_cruiser", 62, y + 6}); F.push_back({"destroyer", 66, y - 4}); F.push_back({"destroyer", 66, y + 10}); }
+        const int ntg = std::clamp(std::getenv("FLEET_TG") ? std::atoi(std::getenv("FLEET_TG")) : 1, 1, N);
+        if (ntg <= 1) {
+            for (int k = 0; k < N; ++k) { double y = across(k, N, 30);
+                F.push_back({"carrier", 0, y}); F.push_back({"aa_cruiser", 3, y + 3}); F.push_back({"destroyer", 5, y - 4}); F.push_back({"destroyer", 5, y + 4}); }
+            for (int k = 0; k < nb; ++k) { double y = across(k, nb, 40);
+                F.push_back({"battleship", 60, y}); F.push_back({"heavy_cruiser", 62, y + 6}); F.push_back({"destroyer", 66, y - 4}); F.push_back({"destroyer", 66, y + 10}); }
+        } else {
+            const double tgGap = std::getenv("FLEET_TG_GAP") ? std::atof(std::getenv("FLEET_TG_GAP")) : 90;
+            const int per = (N + ntg - 1) / ntg; const double width = 20 * (per - 1) + tgGap;
+            for (int k = 0; k < N; ++k) { int g = k * ntg / N, first = (g * N + ntg - 1) / ntg, last = ((g + 1) * N + ntg - 1) / ntg; double y = across(g, ntg, width) + across(k - first, last - first, 20);
+                F.push_back({"carrier", 0, y}); F.push_back({"aa_cruiser", 3, y + 3}); F.push_back({"destroyer", 5, y - 4}); F.push_back({"destroyer", 5, y + 4}); }
+            for (int k = 0; k < nb; ++k) { int g = k * ntg / nb, first = (g * nb + ntg - 1) / ntg, last = ((g + 1) * nb + ntg - 1) / ntg; double y = across(g, ntg, width) + across(k - first, std::max(1, last - first), 25);
+                F.push_back({"battleship", 40, y}); F.push_back({"heavy_cruiser", 42, y + 6}); F.push_back({"destroyer", 46, y - 4}); F.push_back({"destroyer", 46, y + 10}); }
+        }
         for (int k = 0; k < nb; ++k) { double y = across(k, nb, 60); F.push_back({"destroyer", 140, y}); F.push_back({"frigate", 140, y + 6}); }
         for (int k = 0; k < (N + 4) / 5; ++k) { double y = across(k, (N + 4) / 5, 80); F.push_back({"shade_killer", 220, y}); F.push_back({"shade_hunter", 215, y + 20}); }
         auto grade = [&](const char* env, double d) { const char* v = std::getenv(env); if (!v || !*v) return d; std::string g(v); size_t c = g.find_first_of(",/"); if (c != std::string::npos) g = g.substr(0, c);
@@ -433,7 +448,7 @@ int main(int argc, char** argv) {
         std::printf("Open-space fleet battle: %d carrier groups a side (%d ships a side), %.0f km apart, up to %.0f h, %d seeds.\n", N, ships1, gap, hours, seeds);
         std::printf("Fleet A crew %.2f cmd %.2f%s, fleet B crew %.2f cmd %.2f%s. Fleet A starts west on even seeds, east on odd ones.\n",
             crew[0], cmd[0], tmp[0].empty() ? "" : (" " + tmp[0]).c_str(), crew[1], cmd[1], tmp[1].empty() ? "" : (" " + tmp[1]).c_str());
-        Tally t; int cvLost[2] = {0, 0}; double air[2] = {0, 0}, airL[2] = {0, 0}, hrs = 0;
+        Tally t; int cvLost[2] = {0, 0}, bbLost[2] = {0, 0}, foundN[2] = {0, 0}; double foundSum[2] = {0, 0}; double air[2] = {0, 0}, airL[2] = {0, 0}, hrs = 0;
         const int firstSeed = std::getenv("SIEGE_FIRST") ? std::atoi(std::getenv("SIEGE_FIRST")) : 0;
         for (int i = firstSeed; i < firstSeed + seeds; ++i) {
             const int sA = i % 2, sB = 1 - sA;   // which world side fleet A is on
@@ -453,7 +468,10 @@ int main(int argc, char** argv) {
             static LineBank flines; static bool flinesOk = false; if (replayPath && !flinesOk) { std::string e2; flinesOk = flines.load(std::string(argv[1]) + "/lines.cfg", e2); }
             Reporter rep0(w, 0), rep1(w, 1); if (flinesOk) rep0.lines = rep1.lines = &flines;
             auto jstr = [](const std::string& s) { std::string o = "\""; for (char c : s) { if (c == '"' || c == '\\') o += '\\'; if (c == '\n') { o += "\\n"; continue; } if ((unsigned char)c >= 32) o += c; } return o + "\""; };
+            double found[2] = {-1, -1};   // when fleet A / B first had an enemy carrier on its plot
             while (!w.result().over) { ai0.update(w); ai1.update(w); w.step(); auto evs = w.drainEvents();
+                if (int(w.time()) % 30 == 0) for (int f = 0; f < 2; ++f) if (found[f] < 0) { int sd = f == 0 ? sA : sB;
+                    for (auto& s : w.ships) if (s.side != sd && s.alive() && s.cls->carrier) { auto c = w.contact(sd, s.id); if (c && c->best >= ContactLevel::Contact) { found[f] = w.time(); break; } } }
                 if (!replayPath) continue;
                 if (int(w.time()) % 180 == 0) {
                     rf << (rfFirst ? "" : ",\n") << "[" << int(w.time()) << ",["; rfFirst = false; bool f = true;
@@ -469,18 +487,19 @@ int main(int argc, char** argv) {
             const int ws = w.result().winner; const int win = ws == sA ? 0 : ws == sB ? 1 : -1;
             double lost[2]; int cvl[2] = {0, 0}, sorties[2] = {0, 0}, airLost[2] = {0, 0}; std::map<std::string, int> sunk[2];
             for (int f = 0; f < 2; ++f) { int sd = f == 0 ? sA : sB; lost[f] = 1 - w.sidePoints(sd, true) / std::max(1.0, double(w.sides[sd].startPoints)); }
-            for (auto& s : w.ships) if (s.status == Status::Sunk) { int f = s.side == sA ? 0 : 1; sunk[f][s.cls->abbrev]++; cvl[f] += s.cls->key == "carrier"; }
+            int bbl[2] = {0, 0};
+            for (auto& s : w.ships) if (s.status == Status::Sunk) { int f = s.side == sA ? 0 : 1; sunk[f][s.cls->abbrev]++; cvl[f] += s.cls->key == "carrier"; bbl[f] += s.cls->key == "battleship"; }
             for (auto& q : w.squads) { int f = q.side == sA ? 0 : 1; sorties[f] += q.launched; airLost[f] += q.launched - q.count; }
             t.add({win, lost[0], lost[1]}); hrs += w.time() / 3600;
-            for (int f = 0; f < 2; ++f) { cvLost[f] += cvl[f]; air[f] += sorties[f]; airL[f] += airLost[f]; }
+            for (int f = 0; f < 2; ++f) { cvLost[f] += cvl[f]; bbLost[f] += bbl[f]; air[f] += sorties[f]; airL[f] += airLost[f]; if (found[f] >= 0) { foundSum[f] += found[f] / 3600; foundN[f]++; } }
             auto lstS = [](const std::map<std::string, int>& m) { std::string r; for (auto& [k, v] : m) { if (!r.empty()) r += ";"; r += k + ":" + std::to_string(v); } return r.empty() ? std::string("-") : r; };
-            std::printf("  run %2d: %-6s t=%5.1fh  lost A %3.0f%% B %3.0f%%  carriers sunk A %2d B %2d  sorties A %5d B %5d  sunk A %s  B %s\n", i,
-                win == 0 ? "A" : win == 1 ? "B" : "draw", w.time() / 3600, 100 * lost[0], 100 * lost[1], cvl[0], cvl[1], sorties[0], sorties[1], lstS(sunk[0]).c_str(), lstS(sunk[1]).c_str());
+            std::printf("  run %2d: %-6s t=%5.1fh  lost A %3.0f%% B %3.0f%%  carriers sunk A %2d B %2d  found CV A %4.1fh B %4.1fh  sorties A %5d B %5d  sunk A %s  B %s\n", i,
+                win == 0 ? "A" : win == 1 ? "B" : "draw", w.time() / 3600, 100 * lost[0], 100 * lost[1], cvl[0], cvl[1], found[0] / 3600, found[1] / 3600, sorties[0], sorties[1], lstS(sunk[0]).c_str(), lstS(sunk[1]).c_str());
             std::fflush(stdout);
-            char b[1024]; std::snprintf(b, sizeof b, "fleet,%d,%d,%d,%.0f,%.2f,%.2f,%.2f,%.2f,%s,%s,%s,%.2f,%.1f,%.1f,%d,%d,%d,%d,%d,%d,%s,%s", i, N, ships1, gap,
+            char b[1400]; std::snprintf(b, sizeof b, "fleet,%d,%d,%d,%.0f,%.2f,%.2f,%.2f,%.2f,%s,%s,%s,%.2f,%.1f,%.1f,%d,%d,%d,%d,%.2f,%.2f,%d,%d,%d,%d,%s,%s,%s,%d", i, N, ships1, gap,
                 crew[0], crew[1], cmd[0], cmd[1], envCsv("FLEET_CMD_A", "").c_str(), envCsv("FLEET_CMD_B", "").c_str(), win == 0 ? "A" : win == 1 ? "B" : "draw", w.time() / 3600,
-                100 * lost[0], 100 * lost[1], cvl[0], cvl[1], sorties[0], airLost[0], sorties[1], airLost[1], lstS(sunk[0]).c_str(), lstS(sunk[1]).c_str());
-            csvRow("mode,seed,carriers,ships_per_side,gap_km,crew_a,crew_b,cmd_a,cmd_b,cmd_a_text,cmd_b_text,winner,hours,lost_a_pct,lost_b_pct,cv_sunk_a,cv_sunk_b,sorties_a,air_lost_a,sorties_b,air_lost_b,sunk_a,sunk_b", b);
+                100 * lost[0], 100 * lost[1], cvl[0], cvl[1], bbl[0], bbl[1], found[0] / 3600, found[1] / 3600, sorties[0], airLost[0], sorties[1], airLost[1], lstS(sunk[0]).c_str(), lstS(sunk[1]).c_str(), envCsv("SF_TUNE", "").c_str(), ntg);
+            csvRow("mode,seed,carriers,ships_per_side,gap_km,crew_a,crew_b,cmd_a,cmd_b,cmd_a_text,cmd_b_text,winner,hours,lost_a_pct,lost_b_pct,cv_sunk_a,cv_sunk_b,bb_sunk_a,bb_sunk_b,found_cv_a_h,found_cv_b_h,sorties_a,air_lost_a,sorties_b,air_lost_b,sunk_a,sunk_b,tune,task_groups", b);
             if (replayPath) if (FILE* rfp = std::fopen(replayPath, "w")) {
                 const char* wname = win == -1 ? "draw" : (win == 0) == (sA == 0) ? "defender" : "attacker";   // replay page names side 0 "defender", side 1 "attacker"
                 std::fprintf(rfp, "{\"seed\":%d,\"winner\":%s,\"end\":%s,\"hours\":%.2f,\"cmd\":[%.2f,%.2f],\n\"ships\":{", i, jstr(wname).c_str(), jstr("time").c_str(), w.time() / 3600, w.sides[0].cmdSkill, w.sides[1].cmdSkill);
@@ -488,6 +507,8 @@ int main(int argc, char** argv) {
                 std::fprintf(rfp, "},\n\"frames\":[%s],\n\"log\":[%s]}\n", rf.str().c_str(), rl.str().c_str()); std::fclose(rfp); }
         }
         std::printf("\nFleet A wins %d, fleet B wins %d, draws %d: fleet A win rate %.0f%% (draws count half). Mean length %.1f h.\n", t.a, t.b, t.draw, 100 * t.winA(), hrs / std::max(1, seeds));
+        std::printf("  battleships sunk per run: A %.1f, B %.1f (of %d); enemy carriers first found after A %.1f h (%d of %d runs), B %.1f h (%d of %d)\n",
+            double(bbLost[0]) / std::max(1, seeds), double(bbLost[1]) / std::max(1, seeds), nb, foundN[0] ? foundSum[0] / foundN[0] : -1.0, foundN[0], seeds, foundN[1] ? foundSum[1] / foundN[1] : -1.0, foundN[1], seeds);
         std::printf("  points lost: A %.0f%%, B %.0f%%; carriers sunk per run: A %.1f, B %.1f (of %d); sorties per run A %.0f (lost %.0f), B %.0f (lost %.0f)\n",
             100 * t.lostA / std::max(1, t.n), 100 * t.lostB / std::max(1, t.n), double(cvLost[0]) / std::max(1, seeds), double(cvLost[1]) / std::max(1, seeds), cv1,
             air[0] / std::max(1, seeds), airL[0] / std::max(1, seeds), air[1] / std::max(1, seeds), airL[1] / std::max(1, seeds));

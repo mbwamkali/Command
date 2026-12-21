@@ -35,6 +35,21 @@ Ship* AIController::nearestCapital(World& w, const Ship& s, bool carriersFirst) 
     return best;
 }
 
+int AIController::strikeCap(World& w, int id) const {
+    const Ship* t = w.ship(id); if (!t) return 1 << 20;
+    const ShipClass* k = cl(t, id);
+    if (k->carrier || k->station) return 1 << 20;   // a carrier or a station: no cap
+    const auto& T = w.db().tuning;
+    return int(k->tier <= Tier::Capital ? T.strike_cap_capital : T.strike_cap_light);
+}
+
+Ship* AIController::nearestOwnCarrier(World& w, const Ship& s) {
+    Ship* best = nullptr; double bd = 1e18;
+    for (auto& o : w.ships) if (o.alive() && o.side == side_ && o.id != s.id && o.cls->carrier && o.cls->flank_kmh > 0 && !o.jumping) {
+        double d = dist(o.pos, s.pos); if (d < bd) { bd = d; best = &o; } }
+    return best;
+}
+
 int AIController::bestTarget(World& w, const Ship& s, double maxKm, bool preferCarriers) {
     // a raid wrecks only its target, so once the Outpost has a wrecked part the bait plan keeps hitting it before the yard repairs it
     bool pressing = false;
@@ -45,6 +60,7 @@ int AIController::bestTarget(World& w, const Ship& s, double maxKm, bool preferC
         double d = dist(s.pos, c.estPos); if (d > maxKm) continue;
         if (auto dt = doubted_.find(id); dt != doubted_.end() && dt->second > w.time()) continue;   // a report the commander doubts: confirm first
         const Ship* t = w.ship(id); if (!t) continue;
+        if (s.cls->bays > 0 && w.db().tuning.strike_coord > 0) { auto ci = committed_.find(id); if (ci != committed_.end() && ci->second >= strikeCap(w, id)) continue; }   // the fleet already has enough on it
         double score = -d + (preferCarriers ? targetValue(cl(t, id)) * 40 : 0);
         // carrier doctrine (the Midway lesson): an enemy carrier in reach comes before anything else
         if (preferCarriers && cl(t, id)->carrier && cl(t, id)->flank_kmh > 0) score += 1000;
@@ -458,6 +474,10 @@ void AIController::update(World& w) {
     bool fleetTurn = now >= nextT_;
     if (fleetTurn) nextT_ = now + 5;
     if (fleetTurn || !plotBuilt_) { rebuildPlot(w); plotBuilt_ = true; }
+    if (fleetTurn && w.db().tuning.strike_coord > 0) {   // what the whole fleet already has in the air against each target
+        committed_.clear();
+        for (auto& q : w.squads) if (q.alive() && q.side == side_ && q.mission == Mission::Strike && q.target >= 0 && q.cls && (q.cls->role == CraftRole::Bomber || q.cls->role == CraftRole::HeavyBomber)) committed_[q.target] += q.count;
+    }
     auto& sd = w.sides[side_];
     if (fleetTurn && plan == 6) overext_ = overextended(w);
     // Planned air ops: a strike whose target runs under the station's working AA turns back (with its escorts)
@@ -559,6 +579,11 @@ void AIController::runCarrier(World& w, Ship& s) {
     // 2. strike the best known target within reach
     double reach = 350;
     int tgt = bestTarget(w, s, reach, true);
+    const auto& FT = w.db().tuning;
+    // fleet battles: until the enemy carriers are found, part of the deck stays aboard and the rest goes only at capital ships
+    // (Japanese doctrine 1942: half of each deck in one package, half held back)
+    const bool reserveDeck = FT.deck_reserve > 0 && openSpace() && !enemyCarriersKnown(w);
+    if (reserveDeck && tgt >= 0) { const Ship* rt = w.ship(tgt); if (!rt || !(cl(rt, tgt)->carrier || cl(rt, tgt)->tier <= Tier::Capital)) tgt = -1; }
     const bool expert = experienced(w);
     // hunch "too small, probably a distraction", sharpened (Jared 2026-12-19): "that's the decoy, so where's the main force?"
     // Strike a carrier or battleship if one is on the plot; otherwise send scouts off the decoy's bearing to find it.
@@ -624,7 +649,16 @@ void AIController::runCarrier(World& w, Ship& s) {
         const double keepF = expert ? std::clamp(w.db().tuning.strike_keep_frac, 0.0, 0.9) : 0;   // strike leash: a share of the bombers stays aboard
         if (bombers > 0) {
             int nb = maybeBait ? std::max(1, aboard("bomber") / 2) : keepF > 0 ? std::max(1, int(aboard("bomber") * (1 - keepF))) : 0;
-            if (aboard("heavy_bomber")) w.orderLaunch(s.id, "heavy_bomber", maybeBait ? std::max(1, aboard("heavy_bomber") / 2) : 0, Mission::Strike, tgt, {}, -1, tag);
+            int nh = maybeBait ? std::max(1, aboard("heavy_bomber") / 2) : 0;
+            if (reserveDeck) { nb = std::max(1, int(aboard("bomber") * (1 - FT.deck_reserve))); nh = std::max(1, int(aboard("heavy_bomber") * (1 - FT.deck_reserve))); }
+            if (FT.strike_coord > 0) {   // tell the rest of the fleet what is on its way, and send no more than the cap
+                int room = strikeCap(w, tgt) - committed_[tgt];
+                int sendB = nb > 0 ? std::min(nb, aboard("bomber")) : aboard("bomber"), sendH = nh > 0 ? std::min(nh, aboard("heavy_bomber")) : aboard("heavy_bomber");
+                if (sendH > room) sendH = std::max(room, 1); room -= sendH; if (sendB > room) sendB = std::max(room, 1);
+                if (aboard("heavy_bomber")) nh = sendH; if (aboard("bomber")) nb = sendB;
+                committed_[tgt] += (aboard("heavy_bomber") ? sendH : 0) + (aboard("bomber") ? sendB : 0);
+            }
+            if (aboard("heavy_bomber")) w.orderLaunch(s.id, "heavy_bomber", nh, Mission::Strike, tgt, {}, -1, tag);
             if (aboard("bomber")) w.orderLaunch(s.id, "bomber", nb, Mission::Strike, tgt, {}, -1, tag);
             int keep = homeGuard ? 16 : has(MassStrike) && capUp > 0 ? 0 : 8;
             if (expert && holdObjective >= 0) keep = std::max(keep, int(w.db().tuning.reserve_fighters));   // a defender keeps a home reserve; an attacker's strikes need every escort (tested 2026-12-19)   // card 4: experienced commanders keep a reserve
@@ -646,12 +680,24 @@ void AIController::runCarrier(World& w, Ship& s) {
         if (now - c.lastSeen < 600) carrierTracked = true;
         if (c.lastSeen > lastCvT) { lastCvT = c.lastSeen; lastCv = c.estPos; }
     }
-    if (!carrierTracked && scoutUp == 0 && !queued && aboard("scout") > 0) {
-        Vec2 p;
+    // fleet search (WWII: dedicated searches in sectors, flown in two waves): each carrier owns a sector of the fan;
+    // with search_waves the second half of the carriers flies the same sectors one wave later
+    const bool fleetSearch = FT.fleet_search > 0 && openSpace();
+    int sector = 0, sectors = 1; bool secondWave = false;
+    if (fleetSearch) {
+        std::vector<int> cvs; for (auto& o : w.ships) if (o.alive() && o.side == side_ && o.cls->carrier && o.cls->flank_kmh > 0) cvs.push_back(o.id);
+        int k = int(std::find(cvs.begin(), cvs.end(), s.id) - cvs.begin()), n = std::max<int>(1, int(cvs.size()));
+        sectors = FT.search_waves > 0 ? (n + 1) / 2 : n; sector = k % sectors; secondWave = FT.search_waves > 0 && k >= sectors;
+    }
+    bool waveReady = !secondWave || now >= FT.search_wave_gap_s;
+    if (!carrierTracked && scoutUp == 0 && !queued && aboard("scout") > 0 && waveReady) {
+        Vec2 p; const double maxOut = fleetSearch ? FT.fleet_search_km : 350;
         if (lastCvT >= 0) p = lastCv;
         else if (haveRaidGuess_) p = raidGuess_;
+        else if (fleetSearch) { double off = sectors > 1 ? (double(sector) / (sectors - 1) - 0.5) * FT.fleet_search_fan_deg : 0;
+            p = s.pos + headingVec(normDeg(bearingDeg({0, 0}, sd.searchDir) + off)) * FT.fleet_search_km; }
         else { double fan = ((s.id * 37) % 5 - 2) * 20.0; p = s.pos + headingVec(normDeg(bearingDeg({0, 0}, sd.searchDir) + fan)) * 250; }
-        if (dist(p, s.pos) > 350) p = s.pos + (p - s.pos) * (350 / dist(p, s.pos));
+        if (dist(p, s.pos) > maxOut) p = s.pos + (p - s.pos) * (maxOut / dist(p, s.pos));
         w.orderLaunch(s.id, "scout", std::min(2, aboard("scout")), Mission::Scout, -1, p, -1);
     }
     if (rgPhase_ == 1) return;   // regroup: the carrier is on its way to the rally point
@@ -686,6 +732,12 @@ void AIController::carrierKeepClear(World& w, Ship& s) {
     if (bestD > 1e17 && takeObjective >= 0) {   // no enemy carrier known: close on the station instead
         const Contact* oc = w.contact(side_, takeObjective);
         if (oc && !oc->gone) { bestD = dist(oc->estPos, s.pos); cv = oc->estPos; }
+    }
+    if (bestD > 1e17 && w.db().tuning.fleet_search > 0 && openSpace()) {   // fleet search: no enemy carrier known yet, so go and find them
+        Vec2 dest = s.pos + w.sides[side_].searchDir * 60;
+        if (s.order.kind != ShipOrder::Move || dist(s.order.dest, s.pos) < 20) w.orderMove(s.id, dest);
+        if (s.speedSet != SpeedSet::Cruise) w.orderSpeed(s.id, SpeedSet::Cruise);
+        return;
     }
     if (bestD < 1e17 && bestD > 320) {
         Vec2 dest = cv + (s.pos - cv) * (280 * temperScale(0.8, 1.2) / bestD);   // card 4: aggressive carriers close in, cautious ones hang back
@@ -910,6 +962,28 @@ bool AIController::pursueObjective(World& w, Ship& s) {
 
 void AIController::runGunShip(World& w, Ship& s) {
     auto& sd = w.sides[side_];
+    const auto& FT = w.db().tuning;
+    // break off (any battle): a badly hurt ship falls back to the carriers instead of fighting to the last
+    if (FT.break_off_hull > 0 && s.hull < FT.break_off_hull * s.cls->hull) {
+        if (Ship* cv = nearestOwnCarrier(w, s)) { if (s.order.kind != ShipOrder::Follow || s.order.target != cv->id) w.orderFollow(s.id, cv->id, 8); }
+        else if (s.order.kind != ShipOrder::Retreat) w.orderRetreat(s.id);
+        if (s.speedSet != SpeedSet::Flank) w.orderSpeed(s.id, SpeedSet::Flank);
+        return;
+    }
+    // battleships as carrier screen (WWII fast carrier task force): ride with the carriers and fight only what comes near them
+    if (FT.bb_screen > 0 && openSpace() && isCapital(s) && !s.cls->carrier) if (Ship* cv = nearestOwnCarrier(w, s)) {
+        int best = -1; double bd = 1e18;
+        for (auto& [id, c] : plot_) {
+            if (c.kind != ObjKind::Ship || c.gone || c.best < ContactLevel::Contact || w.time() - c.lastSeen > 900) continue;
+            const Ship* t = w.ship(id); if (!t || cl(t, id)->tier > Tier::Destroyer) continue;
+            double dc = dist(c.estPos, cv->pos), ds = dist(c.estPos, s.pos);
+            if (dc > FT.bb_screen_km && ds > s.cls->gun.range_km) continue;
+            if (ds < bd) { bd = ds; best = id; }
+        }
+        if (best >= 0) { attackIfNew(w, s, best); return; }
+        if (s.order.kind != ShipOrder::Follow || s.order.target != cv->id) w.orderFollow(s.id, cv->id, 20);
+        return;
+    }
     bool light = s.cls->tier >= Tier::Light;
     int tgt = -1;
     if (light) {

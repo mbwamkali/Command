@@ -111,6 +111,13 @@ struct Tuning {
     double recharge_ai = 0, recharge_low = 0.3, recharge_resume = 0.9, recharge_safe_km = 45, recharge_air_km = 30;   // 1: captains stop to recharge
     double interpose = 0, interpose_km = 12, interpose_catch_km = 0.3;      // 1: shield-wall escorts move into torpedoes aimed at a carrier
     double shell_refit = 0, refit_h_per_halfT = 1, refit_clear_km = 100;    // 1: spare shell modules fitted between fights
+    // fleet battles (Jared 2026-12-21, step 2 of the fleet plan; all off by default, open space only unless noted):
+    double fleet_search = 0, fleet_search_km = 450, fleet_search_fan_deg = 120;   // 1: carriers advance and split the search into sectors
+    double search_waves = 0, search_wave_gap_s = 2700;                            // 1: half the carriers fly a second search wave later along the same sectors
+    double strike_coord = 0, strike_cap_light = 8, strike_cap_capital = 24;       // 1: the fleet caps bombers sent at one target (any battle)
+    double deck_reserve = 0;                                                      // > 0: share of bombers kept aboard until enemy carriers are found
+    double bb_screen = 0, bb_screen_km = 90;                                      // 1: battleships ride with the carriers and engage only what comes near them
+    double break_off_hull = 0;                                                    // > 0: a gun ship below this share of hull falls back to the carriers (any battle)
     // card 6: repair time grows with how advanced a system is (x the ship's repair_s, or x rebuild_base_h for a station's yard)
     double tech_engines = 1.5, tech_sensors = 3, tech_guns = 2, tech_shieldgen = 4, tech_bays = 2, tech_stores = 1, tech_yard = 1.5;
     double rebuild_base_h = 3;      // station: hours of yard work per step (wrecked -> damaged -> working) for a tech-1 part

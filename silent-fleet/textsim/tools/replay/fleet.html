@@ -40,6 +40,7 @@ aside{display:flex;flex-direction:column;gap:12px}
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;font-size:14px}
 .filters label{display:flex;gap:6px;align-items:center;min-height:32px}
 .key{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--dim);padding-top:10px}
+header .runs a{color:inherit;margin-right:4px}header .runs{margin:6px 0 0;font-size:15px}
 footer{max-width:1400px;margin:auto;padding:0 20px 28px;color:var(--dim);font-size:13px}
 #load{position:absolute;inset:0;display:grid;place-items:center;color:var(--dim)}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
@@ -49,6 +50,7 @@ footer{max-width:1400px;margin:auto;padding:0 20px 28px;color:var(--dim);font-si
 <header>
   <h1><span class="def">Veteran fleet</span> against a <span class="att">green fleet</span></h1>
   <p id="sub">Ten carrier groups a side in open space. Press play, or drag the timeline.</p>
+  <p class="runs"><a href="#after">With the six fleet fixes</a> · <a href="#before">Before the fixes</a></p>
 </header>
 <main>
   <section>
@@ -86,7 +88,9 @@ const col = s => s ? '#ff7a45' : '#4fd1ff';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hm = t => { const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60); return `${h}h ${String(m).padStart(2,'0')}m`; };
 
-fetch('fleet-replay.json').then(r => r.json()).then(d => {
+const before = location.hash === '#before';
+addEventListener('hashchange', () => location.reload());
+fetch(before ? 'fleet-replay-before.json' : 'fleet-replay.json').then(r => r.json()).then(d => {
   D = d; ships = d.ships; frames = d.frames; log = d.log;
   // frame the fighting: the middle 94% of all ship positions (supply ships far behind the lines sit at the edge)
   const X = [], Y = []; for (const f of frames) for (const s of f[1]) { X.push(s[1]); Y.push(s[2]); }
@@ -97,7 +101,7 @@ fetch('fleet-replay.json').then(r => r.json()).then(d => {
   frames.forEach((f, i) => f[1].forEach(s => seen[s[0]] = [i, s[1], s[2]]));
   for (const id in seen) if (seen[id][0] < frames.length - 1) deaths[id] = seen[id];
   $('t').max = frames.length - 1;
-  $('sub').textContent = `Ten carrier groups a side in open space: West has veteran crews and commander, East green ones. Result: ${d.winner === 'defender' ? 'West wins' : d.winner === 'attacker' ? 'East wins' : 'draw'} on points after ${d.hours.toFixed(1)} hours. Press play, or drag the timeline.`;
+  $('sub').textContent = `${before ? 'Before the fleet fixes' : 'With all six fleet fixes on (search plan, two-wave search, strike coordinator, half-deck reserve, battleships as screen, three task groups)'}. Ten carrier groups a side in open space: West has veteran crews and commander, East green ones. Result: ${d.winner === 'defender' ? 'West wins' : d.winner === 'attacker' ? 'East wins' : 'draw'} on points after ${d.hours.toFixed(1)} hours. Press play, or drag the timeline.`;
   $('load').remove(); resize(); draw();
 });
 

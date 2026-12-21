@@ -217,41 +217,83 @@ void ASFTableHUD::Torpedo(const FSFTableMarker& M, const FVector2D& P, const FLi
 	}
 }
 
-void ASFTableHUD::StatusBars(const FVector2D& P, float Below, const FSFTableMarker& M)
+void ASFTableHUD::StatusBars(float X, float Y, float BW, const FSFTableMarker& M, float Alpha)
 {
-	// enemy hull (red) and shields (blue) under the silhouette; estimates are drawn hollow-ish and dimmer
-	if (M.StatusLevel <= 0 || M.HullEst < 0.f) return;
-	const float BW = 30.f, X = P.X - BW * 0.5f, Y = P.Y + Below;
-	const float Al = M.StatusLevel >= 2 ? 0.95f : 0.6f;
-	DrawRect(PanelBg, X - 1, Y - 1, BW + 2, M.ShieldEst >= 0.f ? 9.f : 5.f);
+	// hull (red) over shields (blue); rough estimates are drawn dimmer than a close look
+	const float Al = (M.StatusLevel >= 2 ? 0.95f : 0.6f) * Alpha;
+	DrawRect(A(Foe, 0.18f * Alpha), X, Y, BW, 3.f);
 	DrawRect(A(Foe, Al), X, Y, BW * FMath::Clamp(M.HullEst, 0.f, 1.f), 3.f);
-	if (M.ShieldEst >= 0.f) DrawRect(A(Own, Al), X, Y + 4, BW * FMath::Clamp(M.ShieldEst, 0.f, 1.f), 3.f);
+	if (M.ShieldEst >= 0.f)
+	{
+		DrawRect(A(Own, 0.18f * Alpha), X, Y + 4, BW, 3.f);
+		DrawRect(A(Own, Al), X, Y + 4, BW * FMath::Clamp(M.ShieldEst, 0.f, 1.f), 3.f);
+	}
 }
 
-void ASFTableHUD::Label(const FVector2D& P, float Offset, const FString& Top, const FString& Sub, const FLinearColor& Col, float Alpha)
+void ASFTableHUD::DrawHelp(float W, float H)
+{
+	static const TCHAR* Keys[][2] = {
+		{TEXT("Click"), TEXT("select a ship or contact")},
+		{TEXT("Shift+click"), TEXT("add or remove one of your ships")},
+		{TEXT("Left drag"), TEXT("box-select your ships; orders go to all of them")},
+		{TEXT("Right click"), TEXT("course for the selected ships")},
+		{TEXT("WASD, arrows"), TEXT("pan (or drag with the middle button)")},
+		{TEXT("Wheel"), TEXT("zoom at the cursor; over the plot log, scroll it")},
+		{TEXT("Home"), TEXT("fit everything")},
+		{TEXT("Space"), TEXT("pause / run")},
+		{TEXT("1 - 6"), TEXT("pause, 1x, 10x, 60x, 300x, 600x")},
+		{TEXT("Q  C  F"), TEXT("quiet, cruise, flank speed")},
+		{TEXT("R  G"), TEXT("all radar rings, all gun rings")},
+		{TEXT("N"), TEXT("names")},
+		{TEXT("O"), TEXT("fold the orders panel")},
+		{TEXT("E"), TEXT("exact enemy damage (testing)")},
+		{TEXT("Hover"), TEXT("shows a label left out where ships bunch up")},
+		{TEXT("Esc"), TEXT("cancel a waiting order, else the game menu")},
+		{TEXT("Ctrl+Q"), TEXT("quit")},
+	};
+	// draw what is already queued first, so table text can't show through the panel
+	if (Canvas && Canvas->Canvas) Canvas->Canvas->Flush_GameThread(true);
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.45f), 0, 0, W, H - 32);
+	const int32 N = UE_ARRAY_COUNT(Keys);
+	const float PW = 520.f, PH = 54.f + N * 24.f, X = (W - PW) * 0.5f, Y = FMath::Max(60.f, (H - PH) * 0.5f);
+	DrawRect(PanelBg.CopyWithNewOpacity(1.f), X, Y, PW, PH);
+	DrawText(TEXT("Keys and mouse"), Ink, X + 16, Y + 12, GEngine->GetMediumFont());
+	for (int32 i = 0; i < N; ++i)
+	{
+		DrawText(Keys[i][0], Ink, X + 16, Y + 44 + i * 24, GEngine->GetSmallFont());
+		DrawText(Keys[i][1], Dim, X + 150, Y + 44 + i * 24, GEngine->GetSmallFont());
+	}
+}
+
+bool ASFTableHUD::Label(const FVector2D& P, float Offset, const FString& Top, const FString& Sub, const FLinearColor& Col, float Alpha, bool bMust, const FSFTableMarker* Bars)
 {
 	float W1, H1, W2 = 0, H2 = 0;
 	GetTextSize(Top, W1, H1, GEngine->GetMediumFont(), 0.9f);
 	if (!Sub.IsEmpty()) GetTextSize(Sub, W2, H2, GEngine->GetSmallFont());
-	const FVector2D Size(FMath::Max(W1, W2), 17 + H2);
-	// first free slot: beside the ship, then stepped below and above it
+	const bool bBars = Bars && Bars->StatusLevel > 0 && Bars->HullEst >= 0.f;
+	const FVector2D Size(FMath::Max3(W1, W2, bBars ? 40.f : 0.f), 17 + H2 + (bBars ? 10.f : 0.f));
+	// first free slot: right of the ship, stepped below and above, then the same on its left
 	static const float Steps[] = {0.f, 1.f, -1.f, 2.f, -2.f, 3.f};
-	float Dy = 0.f;
-	for (float S : Steps)
-	{
-		const FVector2D Min(P.X + Offset, P.Y - 14 + S * (Size.Y + 2));
-		const FBox2D Box(Min, Min + Size);
-		bool bFree = true;
-		for (const FBox2D& O : Placed) if (O.Intersect(Box)) { bFree = false; break; }
-		if (bFree) { Dy = S * (Size.Y + 2); break; }
-		Dy = S * (Size.Y + 2);
-	}
-	const FVector2D Min(P.X + Offset, P.Y - 14 + Dy);
+	FVector2D Min(P.X + Offset, P.Y - 14); bool bPlaced = false;
+	for (int32 Side = 0; Side < 2 && !bPlaced; ++Side)
+		for (float S : Steps)
+		{
+			const FVector2D Try(Side == 0 ? P.X + Offset : P.X - Offset - Size.X, P.Y - 14 + S * (Size.Y + 2));
+			const FBox2D Box(Try, Try + Size);
+			if (Placed.ContainsByPredicate([&](const FBox2D& O) { return O.Intersect(Box); })) continue;
+			Min = Try; bPlaced = true; break;
+		}
+	// no room: leave it out rather than pile it on others (hover or select the ship to see it)
+	if (!bPlaced && !bMust) return false;
 	Placed.Add(FBox2D(Min, Min + Size));
+	const bool bLeft = Min.X < P.X;
+	const FVector2D Near(bLeft ? Min.X + Size.X + 2 : Min.X - 2, FMath::Clamp(P.Y, Min.Y + 4, Min.Y + Size.Y - 4));
+	if (FMath::Abs(Min.Y + 14 - P.Y) > 1.f) Line(P.X + (bLeft ? -Offset : Offset) * 0.6f, P.Y, Near.X, Near.Y, A(Col, 0.5f * Alpha), 1.f); // leader line
 	DrawRect(PanelBg.CopyWithNewOpacity(0.92f), Min.X - 3, Min.Y - 1, Size.X + 6, Size.Y + 2);
-	if (Dy != 0.f) Line(P.X + Offset * 0.6f, P.Y, Min.X - 2, Min.Y + 8, A(Col, 0.5f * Alpha), 1.f); // leader line
 	DrawText(Top, A(Col, Alpha), Min.X, Min.Y, GEngine->GetMediumFont(), 0.9f);
 	if (!Sub.IsEmpty()) DrawText(Sub, A(Dim, Alpha), Min.X, Min.Y + 17, GEngine->GetSmallFont());
+	if (bBars) StatusBars(Min.X, Min.Y + Size.Y - 8, FMath::Min(Size.X, 60.f), *Bars, Alpha);
+	return true;
 }
 
 void ASFTableHUD::DrawHUD()
@@ -264,6 +306,7 @@ void ASFTableHUD::DrawHUD()
 	DrawRect(Table, 0, 0, W, H);
 	Placed.Reset();
 	if (!PC || !B) { DrawText(TEXT("No battle running"), Ink, 40, 40, GEngine->GetLargeFont()); return; }
+	{ float MX = 0, MY = 0; MouseAt = PC->GetMousePosition(MX, MY) ? FVector2D(MX, MY) : FVector2D(-1e4, -1e4); }
 	const FSFTableMap& Map = PC->Map;
 	const double SpanUU = 10.0 * B->UnitsPerKm;
 	PxPerKm = B->UnitsPerKm / Map.UnitsPerPixel;
@@ -350,36 +393,39 @@ void ASFTableHUD::DrawHUD()
 			const FVector2D P = Map.ToScreen(M.Location);
 			if (P.X < -60 || P.Y < -60 || P.X > W + 60 || P.Y > H + 60) continue;
 			const float Alpha = M.bLost ? 0.45f : 1.f;
+			const bool bHover = FVector2D::Distance(P, MouseAt) < FMath::Max(16.f, ShipLenPx(M) * 0.5f);
 			if (M.Kind == ESFObjKind::Torpedo) { Torpedo(M, P, M.bOwn ? Own : Foe, Alpha); continue; }
 			if (!M.bOwn && M.TypeCode == TEXT("?"))
 			{
 				const TArray<FVector2D> D = {P + FVector2D(0, -13), P + FVector2D(13, 0), P + FVector2D(0, 13), P + FVector2D(-13, 0)};
 				Outline(D, A(Unknown, Alpha), 1.6f);
 				Fill(D, P, A(Unknown, 0.35f * Alpha)); // filled yellow diamond = unidentified
-				Label(P, 18, M.Label, PC->bNames ? M.SubLabel : FString(), Unknown, Alpha);
+				Label(P, 18, M.Label, PC->bNames ? M.SubLabel : FString(), Unknown, Alpha, IsSel(M) || bHover);
 			}
 			else
 			{
 				const FLinearColor& Col = M.bOwn ? Own : Foe;
 				Ship(M, P, Col, Alpha);
 				const float Off = ShipLenPx(M) * 0.5f + 8;
-				if (!M.bOwn && M.Kind == ESFObjKind::Ship) StatusBars(P, ShipLenPx(M) * 0.25f + 8, M);
 				if (M.bOwn && M.bOffOrders)
 				{
 					// the captain is doing something other than the order: amber ring and a mark
 					Ring(P, Off + 5, A(Amber, 0.9f), false, FString());
-					DrawText(TEXT("!"), Amber, P.X - Off - 12, P.Y - 10, GEngine->GetMediumFont());
+					DrawText(TEXT("!"), Amber, P.X - 3, P.Y - Off - 30, GEngine->GetMediumFont()); // above the ring, clear of labels
+					Placed.Add(FBox2D(FVector2D(P.X - 6, P.Y - Off - 30), FVector2D(P.X + 8, P.Y - Off - 10)));
 				}
 				if (M.FoldedTypes.Num())
 				{
 					TArray<FString> T = M.FoldedTypes; T.Sort([](const FString& X, const FString& Y) { return TypeRank(X) < TypeRank(Y); });
 					Ring(P, Off + 2, A(Own, 0.7f), true, FString());
-					Label(P, Off + 6, FString::Printf(TEXT("%s  +%d"), *M.Label, T.Num()), PC->bNames ? M.UnitLabel + TEXT(" · with ") + FString::Join(T, TEXT(" ")) : FString(), Col, Alpha);
+					Label(P, Off + 6, FString::Printf(TEXT("%s  +%d"), *M.Label, T.Num()), PC->bNames ? M.UnitLabel + TEXT(" · with ") + FString::Join(T, TEXT(" ")) : FString(), Col, Alpha, IsSel(M) || bHover);
 				}
 				else
 				{
 					FString Sub = M.SubLabel; if (M.bCloaked) Sub += TEXT(" (cloaked)");
-					Label(P, Off, M.Kind == ESFObjKind::Air && M.bOwn ? M.Label + TEXT(" · ") + M.TypeCode : M.Label, PC->bNames ? Sub : FString(), Col, Alpha);
+					// enemy damage bars ride inside the label, so they move with it and drop out with it
+					Label(P, Off, M.Kind == ESFObjKind::Air && M.bOwn ? M.Label + TEXT(" · ") + M.TypeCode : M.Label, PC->bNames ? Sub : FString(), Col, Alpha, IsSel(M) || bHover,
+					      !M.bOwn && M.Kind == ESFObjKind::Ship ? &M : nullptr);
 				}
 			}
 			if (IsSel(M)) Ring(P, ShipLenPx(M) * 0.5f + 6, &M == Sel ? FLinearColor::White : A(FLinearColor::White, 0.6f), false, FString());
@@ -397,7 +443,19 @@ void ASFTableHUD::DrawHUD()
 				{ Done[j] = true; ++N; Sum += Map.ToScreen(Markers[j].Location); }
 			const FVector2D C = Sum / float(N);
 			if (C.X < 0 || C.Y < 0 || C.X > W || C.Y > H) continue;
-			DrawText(N > 1 ? FString::Printf(TEXT("TORP x%d"), N) : FString(TEXT("TORP")), Markers[i].bOwn ? Own : Foe, C.X + 10, C.Y - 18, GEngine->GetSmallFont());
+			// beside the spread where there is room; left out where it would sit on a label
+			const FString T = N > 1 ? FString::Printf(TEXT("TORP x%d"), N) : FString(TEXT("TORP"));
+			float TW, TH; GetTextSize(T, TW, TH, GEngine->GetSmallFont());
+			static const FVector2D Spots[] = {FVector2D(10, -18), FVector2D(-10, -18), FVector2D(10, 6), FVector2D(-10, 6)};
+			for (const FVector2D& S : Spots)
+			{
+				const FVector2D Min(S.X > 0 ? C.X + S.X : C.X + S.X - TW, C.Y + S.Y);
+				const FBox2D Box(Min, Min + FVector2D(TW, TH));
+				if (Placed.ContainsByPredicate([&](const FBox2D& O) { return O.Intersect(Box); })) continue;
+				Placed.Add(Box);
+				DrawText(T, Markers[i].bOwn ? Own : Foe, Min.X, Min.Y, GEngine->GetSmallFont());
+				break;
+			}
 		}
 	}
 	// selection box being dragged
@@ -516,8 +574,9 @@ void ASFTableHUD::DrawHUD()
 			DrawText(Log[i].Clock + TEXT("  ") + Log[i].Text, Log[i].Priority >= 2 ? Ink : Dim, 26, H - LH - 12 + i * 22, GEngine->GetSmallFont());
 	}
 	Panel(0, H - 32, W, 32);
-	DrawText(TEXT("Click select (Shift adds), drag box-select, right-click course.  WASD/arrows/middle-drag pan, wheel zoom.  Space pause  1-6 rates  R radar  G guns  N names  O panel  E exact enemy (test)  Home fit  Esc menu  Ctrl+Q quit"),
+	DrawText(PC->bHelp ? TEXT("H: hide the key list") : TEXT("Click select   Drag box-select   Right-click course   WASD pan   Wheel zoom   Space pause   H: all keys   Esc menu"),
 	         Dim, 16, H - 28, GEngine->GetSmallFont());
+	if (PC->bHelp) DrawHelp(W, H);
 	if (PC->bGameMenu) DrawGameMenu(W, H);
 }
 
@@ -525,6 +584,7 @@ void ASFTableHUD::DrawGameMenu(float W, float H)
 {
 	ASFTableController* PC = Cast<ASFTableController>(GetOwningPlayerController());
 	Buttons.Reset(); // while the menu is open, only its own buttons answer clicks
+	if (Canvas && Canvas->Canvas) Canvas->Canvas->Flush_GameThread(true); // table text must not show through the menu
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.55f), 0, 0, W, H);
 	const float PW = 360, X = (W - PW) * 0.5f;
 	if (PC->bConfirmExit)

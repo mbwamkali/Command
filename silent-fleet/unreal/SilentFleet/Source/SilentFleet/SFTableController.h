@@ -8,6 +8,7 @@
 //   Space: pause / run.  1-6: pause, 1x, 10x, 60x, 300x, 600x.  Q / C / F: quiet, cruise, flank.
 //   R: all radar rings.  G: all gun rings.  N: names.  O: fold / unfold the orders panel.  Home: fit everything.
 //   Esc: cancel a waiting order, else open / close the game menu (pauses the battle).  Ctrl+Q: quit at once.
+//   H: show / hide the full key list.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -35,6 +36,7 @@ public:
 	bool bBoxing = false; FVector2D BoxStart, BoxEnd; // box selection being dragged
 	int32 LogSkip = 0;                // plot log scrolled back this many lines (0 = newest)
 	bool bExactEnemy = false;         // testing: exact enemy status
+	bool bHelp = false;               // H: the full key list over the table
 	FString SelectionSpec(const FString& MenuSpec) const; // comma list of callsigns when several ships are selected
 	bool bAllRadar = false, bAllGuns = false, bNames = true;
 	bool bPanelOpen = true; // selected-ship card and order menu; O or its Hide button folds it to a strip

@@ -191,6 +191,7 @@ void ASFTableController::PlayerTick(float DeltaTime)
 		if (FParse::Value(FCommandLine::Get(), TEXT("SFOpen="), Arg)) OpenCategory = Arg;
 		if (FParse::Param(FCommandLine::Get(), TEXT("SFFold"))) bPanelOpen = false;
 		if (FParse::Param(FCommandLine::Get(), TEXT("SFMenu"))) OpenGameMenu();
+		if (FParse::Param(FCommandLine::Get(), TEXT("SFHelp"))) bHelp = true;
 		if (FParse::Value(FCommandLine::Get(), TEXT("SFOrder="), Arg, false)) Say(B->ExecCommand(Arg));
 	}
 	if (ToastLeft > 0.f) ToastLeft -= DeltaTime;
@@ -250,6 +251,7 @@ void ASFTableController::PlayerTick(float DeltaTime)
 	if (WasInputKeyJustPressed(EKeys::N)) bNames = !bNames;
 	if (WasInputKeyJustPressed(EKeys::O)) bPanelOpen = !bPanelOpen;
 	if (WasInputKeyJustPressed(EKeys::Home)) FitAll();
+	if (WasInputKeyJustPressed(EKeys::H)) bHelp = !bHelp;
 	if (WasInputKeyJustPressed(EKeys::E))
 	{
 		bExactEnemy = !bExactEnemy;

@@ -42,8 +42,11 @@ private:
 	void Ship(const FSFTableMarker& M, const FVector2D& P, const FLinearColor& Col, float Alpha);
 	float ShipLenPx(const FSFTableMarker& M) const; // fixed size far out, true length once that is bigger
 	void Torpedo(const FSFTableMarker& M, const FVector2D& P, const FLinearColor& Col, float Alpha);
-	void StatusBars(const FVector2D& P, float Below, const FSFTableMarker& M);
+	void StatusBars(float X, float Y, float BW, const FSFTableMarker& M, float Alpha); // enemy hull and shields, inside its label
+	void DrawHelp(float W, float H);
+	FVector2D MouseAt = FVector2D(-1e4, -1e4); // this frame's cursor, for hover labels
 	double PxPerKm = 1.0; // this frame's zoom
-	void Label(const FVector2D& P, float Offset, const FString& Top, const FString& Sub, const FLinearColor& Col, float Alpha);
+	// returns false when there was no free spot and the label was left out (bMust: draw it anyway)
+		bool Label(const FVector2D& P, float Offset, const FString& Top, const FString& Sub, const FLinearColor& Col, float Alpha, bool bMust = false, const FSFTableMarker* Bars = nullptr);
 	void Panel(float X, float Y, float W, float H);
 };

@@ -1,0 +1,30 @@
+Fleet plan step 2 (2026-12-21): six fleet fixes, each alone and all together.
+arena fleet 10 (10 carrier groups a side, 74 ships each), 24 h, 8 seeds per row; rr = regular v regular, vg = veteran fleet A v green fleet B.
+Switches via SF_TUNE (tuning.cfg [fleet battles]); tg3 = FLEET_TG=3; all = all six switches + FLEET_TG=3 (deck_reserve 0.5, break_off_hull 0.4).
+found h = mean hours until each side first had an enemy carrier on its plot.
+
+config    mu   n  A win  lostA  lostB  CV sunk A/B  BB sunk A/B  found h A/B   hrs
+base      rr   8    56%    38%    40%   0.4/0.4     5.0/5.0     5.5/5.5    24.0
+base      vg   8    94%    33%    43%   0.0/1.0     5.0/5.0     5.4/5.5    24.0
+search    rr   8    31%    65%    57%   4.5/3.2     3.8/4.6     0.6/0.6    22.1
+search    vg   8   100%    27%    95%   1.4/6.4     2.8/4.8     0.6/0.6    16.9
+search2   rr   8    56%    51%    58%   3.2/3.6     4.2/4.1     0.6/0.6    22.4
+search2   vg   8   100%    30%    67%   1.8/4.1     4.0/4.8     0.6/0.6    21.3
+coord     rr   8    62%    40%    43%   0.5/0.6     5.0/5.0     5.5/5.5    24.0
+coord     vg   8   100%    32%    48%   0.1/2.2     4.9/5.0     5.5/5.5    24.0
+reserve   rr   8    31%    43%    40%   1.2/0.5     5.0/5.0     5.5/5.5    24.0
+reserve   vg   8   100%    30%    49%   0.0/3.1     4.8/5.0     5.5/5.5    24.0
+screen    rr   8    50%    22%    21%   3.2/2.9     0.1/0.0     5.5/5.5    24.0
+screen    vg   8    94%    11%    29%   0.8/4.6     0.0/0.0     5.5/5.5    24.0
+breakoff  rr   8    50%    38%    38%   0.4/0.5     4.9/4.9     5.5/5.5    24.0
+breakoff  vg   8    94%    32%    44%   0.0/1.2     4.8/4.9     5.4/5.5    24.0
+tg3       rr   8    56%    37%    40%   0.8/1.4     5.0/5.0     5.5/5.5    24.0
+tg3       vg   8   100%    32%    51%   0.0/2.2     5.0/5.0     5.5/5.5    24.0
+all       rr   8    56%    18%    19%   3.1/2.8     0.0/0.2     0.6/0.6    24.0
+all       vg   8   100%     9%    28%   0.9/5.0     0.0/0.2     0.6/0.6    24.0
+
+Defaults on (2026-12-21 20:31Z, Jared: all but break-off; FLEET_TG default 3). deck_reserve changed to whole carriers held back
+(a lone carrier strikes with its full deck; counter check 2b failed with half decks). 8 seeds each:
+  fleet rr: A win 56%, lost 18/19%, CV sunk 3.1/2.8, BB sunk 0.0/0.2, carriers found 0.6 h
+  fleet vg: vet win 100%, lost 9/28%, CV sunk 0.9/5.0
+  siege plan 6, EW on, 10 days: strike_coord on 3/8 attacker wins (def lost 17%, att 31%); off 2/8 (10%, 35%) - within noise at 8 seeds

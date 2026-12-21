@@ -106,6 +106,7 @@ bool ClassDB::load(const std::string& path, std::string& err) {
     // tuning.cfg sits next to classes.cfg; without it the defaults in data.hpp apply
     auto slash = path.find_last_of('/');
     tuning.load((slash == std::string::npos ? std::string(".") : path.substr(0, slash)) + "/tuning.cfg", warnings);
+    terrain.load((slash == std::string::npos ? std::string(".") : path.substr(0, slash)) + "/terrain.cfg", warnings);   // optional, like tuning.cfg
     return true;
 }
 bool ClassDB::loadText(const std::string& text, const std::string& path, std::string& err) {

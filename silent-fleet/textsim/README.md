@@ -57,6 +57,17 @@ how much skill matters overall (`skill_weight`), the point premium per grade, th
 level and the carrier launch speed. Edit and run again. Scenarios can give a ship a grade by name
 (`ship 0 battleship bb1 0 0 90 veteran Resolute`) and set a side's AI with `ailevel <side> <1|2>`.
 
+## Space terrain
+
+`data/terrain.cfg` holds every terrain number (Jared 2026-12-21, decisions log item 19). Scenarios place zones:
+`zone asteroid 0 0 50` (x, y in spans, radius in km, optional strength), `zone nebula|radiation|debris ...`,
+`lane <station> <bearing> [width_km]` for a cleared exit out of the asteroid field a station sits in, and
+`glare <bearing>` for the star. `debris = 1` in terrain.cfg makes every destroyed ship leave a debris field
+(off by default until the farm A/B is in). Example: `data/scenarios/rock_harbor.scn`. In the arena,
+`MIDWAY_TERRAIN=asteroid,nebula,radiation,glare` (each with optional `:numbers`), `MIDWAY_LANES=270,90` and
+`MIDWAY_DEBRIS=1` set it up around the Outpost. With no zones, no glare and debris off, every battle runs exactly
+as before.
+
 ## Arena (AI and skill testing)
 
 `./build/arena data skill 40` sweeps one side's crew skill, `./build/arena data grades 40` plays every crew

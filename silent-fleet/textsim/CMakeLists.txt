@@ -14,7 +14,7 @@ endif()
 find_package(Threads REQUIRED)
 
 # The simulation core: no console, no rendering. This is the part an Unreal port reuses.
-add_library(sfcore STATIC src/core/data.cpp src/core/world.cpp src/core/sim.cpp src/core/sensors.cpp src/core/ai.cpp src/core/scenario.cpp src/core/battle.cpp src/core/groups.cpp src/core/menu.cpp)
+add_library(sfcore STATIC src/core/data.cpp src/core/world.cpp src/core/sim.cpp src/core/sensors.cpp src/core/ai.cpp src/core/scenario.cpp src/core/battle.cpp src/core/groups.cpp src/core/menu.cpp src/core/terrain.cpp)
 target_include_directories(sfcore PUBLIC include)
 
 # Report feed wording, shared by any view (text, 2D, 3D)

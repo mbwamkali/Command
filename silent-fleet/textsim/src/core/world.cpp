@@ -54,6 +54,7 @@ int World::addShip(int side, const std::string& cls, const std::string& callsign
 
 void World::start() {
     rng_ = Rng(seed);
+    terrRng_ = Rng(seed * 31 + 7);
     groups.clear(); for (auto& g : nextGroupName_) g = 0;
     { int mx = 0; for (auto& s : ships) mx = std::max(mx, s.id); nextId_ = mx + 1; } // same ids however often start() runs
     for (auto& s : ships) s.unit = -1;
@@ -267,7 +268,10 @@ std::string World::impl_orderJump(int id) {
 namespace {
 OrderRecord rec(double t, OrderKind k, int unit) { OrderRecord r; r.t = t; r.kind = k; r.unit = unit; return r; }
 }
-#define SF_RECORD(expr, build) do { std::string e_ = (expr); if (e_.empty()) { OrderRecord r_ = build; logOrder(r_); } return e_; } while (0)
+// Radiation (space terrain): an order to a ship inside a radiation zone is logged as given, then held back or lost
+// on its way (scrambleOrder); when it arrives it is carried out without being logged a second time.
+#define SF_RECORD(expr, build) do { if (!terrain.zones.empty() && !delivering_) { OrderRecord q_ = build; if (scrambleOrder(q_)) { logOrder(q_); return std::string(); } } \
+    std::string e_ = (expr); if (e_.empty() && !delivering_) { OrderRecord r_ = build; logOrder(r_); } return e_; } while (0)
 std::string World::orderMove(int s, Vec2 d) { SF_RECORD(impl_orderMove(s, d), ([&]{ auto r = rec(t_, OrderKind::Move, s); r.p = d; return r; })()); }
 std::string World::orderHeading(int s, double deg) { SF_RECORD(impl_orderHeading(s, deg), ([&]{ auto r = rec(t_, OrderKind::Heading, s); r.v = deg; return r; })()); }
 std::string World::orderSpeed(int s, SpeedSet sp) { SF_RECORD(impl_orderSpeed(s, sp), ([&]{ auto r = rec(t_, OrderKind::Speed, s); r.n = int(sp); return r; })()); }

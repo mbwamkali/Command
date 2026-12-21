@@ -853,7 +853,7 @@ void World::doShieldsAndRepair() {
                 const auto& T2 = db_.tuning; bool quietGuns = t_ - s.lastFiredT > T2.regen_fire_quiet_s;
                 power = !quietGuns ? 0 : s.speed <= T2.regen_stop_kmh ? 1 : s.speed <= s.cls->quiet_kmh + 0.5 ? T2.regen_quiet_frac : 0;
             }
-            s.shield = std::min(s.cls->shield, s.shield + power * s.cls->shield_regen * DT * (sg == CompState::Damaged ? 0.5 : 1));
+            s.shield = std::min(s.cls->shield, s.shield + power * s.cls->shield_regen * DT * (sg == CompState::Damaged ? 0.5 : 1) * dcMul(s.side));
             if (wasDown && s.shield > 0) ev(s.side, 1, Ev::ShieldsRestored, s.id);
         }
         if (s.cls->station) continue;   // stations are rebuilt by their repair yard (doSupply)
@@ -867,7 +867,7 @@ void World::doShieldsAndRepair() {
         }
         if (dmgIdx != s.lastRepairIdx) { s.repairProgress = 0; s.lastRepairIdx = dmgIdx; }
         if (dmgIdx >= 0) {
-            s.repairProgress += DT * db_.tuning.sk(db_.tuning.repair, crewSkill(s.side, s.skill));
+            s.repairProgress += DT * db_.tuning.sk(db_.tuning.repair, crewSkill(s.side, s.skill)) * dcMul(s.side);
             if (s.repairProgress >= s.cls->repair_s * db_.tuning.techOf(dmgIdx)) {
                 s.repairProgress = 0; s.comp[dmgIdx] = CompState::Ok;
                 ev(s.side, 1, Ev::Repaired, s.id, -1, dmgIdx);
@@ -934,8 +934,9 @@ void World::stationRepairs(Ship& x) {
     const double hours = 60.0 / 3600;   // called once a minute
     for (int k = 0; k < crews && k < int(jobs.size()); ++k) {
         int c = jobs[size_t(k)];
-        x.rebuildProgress[size_t(c)] += hours;
-        if (x.rebuildProgress[size_t(c)] < T.rebuild_base_h * T.techOf(c)) continue;
+        x.rebuildProgress[size_t(c)] += hours * dcMul(x.side);
+        const bool patch = T.vet_patch_h > 0 && expert && c == int(Comp::Guns) && x.comp[size_t(c)] == CompState::Destroyed;   // F2: veteran field patch
+        if (x.rebuildProgress[size_t(c)] < (patch ? T.vet_patch_h : T.rebuild_base_h * T.techOf(c))) continue;
         x.rebuildProgress[size_t(c)] = 0;
         if (x.comp[size_t(c)] == CompState::Destroyed) { x.comp[size_t(c)] = CompState::Damaged; x.compDmg[size_t(c)] = x.cls->station_comp_hp * 0.5; }
         else { x.comp[size_t(c)] = CompState::Ok; x.compDmg[size_t(c)] = 0; }

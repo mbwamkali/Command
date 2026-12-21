@@ -1,0 +1,56 @@
+Assumptions grid (Jared 2026-12-20): every attacker grade against every defender grade, today's rules (data) and the
+tentative weapons rules (data-tentative). Regular siege, jamming on, cmd_lift 0.2, seeds 1-64 in every cell (1,152 sieges).
+Ran on desktop + mb-linux + FRODO in 32.1 min, 0 failed (desktop 274, mb-linux 473, FRODO 405); desktop slowed by GPU heat.
+Grade = commander and crew together. Losses are % of each side's fleet points. 64 seeds: a cell is good to about +-12 points.
+
+Today rules (data): attacker win %  (rows attacker, columns defender; n per cell)
+  attacker \ defender          green     regular     veteran
+  green                      41% (64)       11% (64)        2% (64)
+  regular                    62% (64)       17% (64)       16% (64)
+  veteran                    83% (64)       41% (64)       38% (64)
+  losses (attacker% / defender%), first detection (h: defender finds attacker / attacker finds defender):
+    green    vs green     lost A  35.4%  D  11.0%   found D->A   2.5 h  A->D   4.7 h   mean 138.7 h
+    green    vs regular   lost A  50.2%  D  10.8%   found D->A   2.5 h  A->D   4.9 h   mean 186.8 h
+    green    vs veteran   lost A  50.1%  D   8.5%   found D->A   2.5 h  A->D   5.2 h   mean 218.7 h
+    regular  vs green     lost A  27.4%  D  13.8%   found D->A   2.3 h  A->D   4.7 h   mean  91.8 h
+    regular  vs regular   lost A  43.0%  D  12.7%   found D->A   2.3 h  A->D   4.7 h   mean 193.1 h
+    regular  vs veteran   lost A  40.5%  D  12.5%   found D->A   2.3 h  A->D   5.0 h   mean 200.1 h
+    veteran  vs green     lost A  24.1%  D  18.3%   found D->A   2.3 h  A->D   4.4 h   mean  49.3 h
+    veteran  vs regular   lost A  35.4%  D  16.0%   found D->A   2.3 h  A->D   4.6 h   mean 135.3 h
+    veteran  vs veteran   lost A  35.9%  D  17.8%   found D->A   2.4 h  A->D   4.7 h   mean 153.1 h
+
+Tentative rules (data-tentative): attacker win %  (rows attacker, columns defender; n per cell)
+  attacker \ defender          green     regular     veteran
+  green                      22% (64)       11% (64)        0% (64)
+  regular                    66% (64)       25% (64)       14% (64)
+  veteran                    86% (64)       41% (64)       38% (64)
+  losses (attacker% / defender%), first detection (h: defender finds attacker / attacker finds defender):
+    green    vs green     lost A  37.2%  D  14.5%   found D->A   2.5 h  A->D   4.9 h   mean 182.6 h
+    green    vs regular   lost A  45.6%  D  11.8%   found D->A   2.5 h  A->D   4.9 h   mean 202.7 h
+    green    vs veteran   lost A  44.6%  D   9.1%   found D->A   2.5 h  A->D   5.1 h   mean 233.0 h
+    regular  vs green     lost A  22.8%  D  15.6%   found D->A   2.3 h  A->D   4.7 h   mean  88.9 h
+    regular  vs regular   lost A  34.8%  D  16.1%   found D->A   2.3 h  A->D   4.8 h   mean 184.4 h
+    regular  vs veteran   lost A  34.3%  D  15.0%   found D->A   2.3 h  A->D   5.1 h   mean 208.0 h
+    veteran  vs green     lost A  17.4%  D  25.4%   found D->A   2.3 h  A->D   4.6 h   mean  42.4 h
+    veteran  vs regular   lost A  30.7%  D  19.0%   found D->A   2.3 h  A->D   4.6 h   mean 146.3 h
+    veteran  vs veteran   lost A  30.9%  D  21.4%   found D->A   2.4 h  A->D   4.7 h   mean 154.2 h
+
+Checks:
+  [data] (1) green attacker vs veteran defender 2%  PASS (want <= ~5%)
+  [data] (2) veteran attacker vs green defender 83%  PASS (want the highest cell)
+  [data] (3) regular vs regular 17%  PASS (want < 50%, defender favoured)
+  [data-tentative] (1) green attacker vs veteran defender 0%  PASS (want <= ~5%)
+  [data-tentative] (2) veteran attacker vs green defender 86%  PASS (want the highest cell)
+  [data-tentative] (3) regular vs regular 25%  PASS (want < 50%, defender favoured)
+  (4) cells where tentative and today differ by more than 10 points: green vs green -19
+      all differences: GvG -19, GvR +0, GvV -2, RvG +3, RvR +8, RvV -2, VvG +3, VvR +0, VvV +0   (64 seeds: +-12 points is noise)
+
+Reading:
+- All three starting assumptions hold under both rule sets: green attacker vs veteran defender 0-2%; veteran attacker vs green
+  defender the best cell (83-86%); regular vs regular defender-favoured (17-25%).
+- Grade matters far more on the attacker's side than the defender's: a veteran attacker takes the station 38-41% of the time
+  even against a veteran defence, while the defender's grade moves results less once it is regular or better.
+- Tentative rules change one cell beyond noise: green vs green falls from 41% to 22% (the attacker's raw greens do worse with
+  jinking and torpedo armour). Elsewhere within +-8 points. Defenders lose more under the tentative rules (e.g. vet vs green 18% -> 25%).
+- Time to first detection is the same everywhere (defender finds the attacker ~2.4 h, attacker finds the defender ~4.7 h):
+  grade doesn't change scouting, it changes what happens after.

@@ -1,0 +1,12 @@
+# Assumptions grid (Jared 2026-12-20): do our starting assumptions hold? Every attacker grade against every defender grade,
+# today's rules (data) and the tentative weapons rules (data-tentative), 64 regular sieges per cell, the same seeds in every cell.
+engine = build/arena
+args = siege 1 10 6
+seed_env = SIEGE_FIRST
+seeds = 1-64
+show = def_lost_pct, att_lost_pct, found_by_d_h, found_by_a_h
+set MIDWAY_EW = 1
+set MIDWAY_CONVOY = near
+vary MIDWAY_CMD_A+MIDWAY_CREW_A = green, regular, veteran
+vary MIDWAY_CMD_D+MIDWAY_CREW_D = green, regular, veteran
+vary DATA = data-classic, data   # renamed 2026-12-20 (PR 22): old rules = data-classic, new weapons = data

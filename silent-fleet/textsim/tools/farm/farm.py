@@ -131,23 +131,55 @@ def allowed_cpus(reserve_cores):
         return list(range(min(n - 1, reserve_cores * 2), n))
 
 
-def cpu_temp():
-    """CPU temperature in C (AMD k10temp Tctl, else the hottest 'coretemp'/'zenpower' sensor), or None."""
-    best = None
-    for d in glob.glob("/sys/class/hwmon/hwmon*"):
+def _hwmon():
+    """(name, {label: C}, device path) for every hwmon sensor chip; unlabelled inputs are tempN."""
+    out = []
+    for d in sorted(glob.glob("/sys/class/hwmon/hwmon*")):
         try:
             name = open(os.path.join(d, "name")).read().strip()
         except OSError:
             continue
-        if name not in ("k10temp", "coretemp", "zenpower"):
-            continue
+        temps = {}
         for t in glob.glob(os.path.join(d, "temp*_input")):
             try:
-                v = int(open(t).read()) / 1000.0
-                best = v if best is None else max(best, v)
+                lab = open(t[:-6] + "_label").read().strip() if os.path.exists(t[:-6] + "_label") else os.path.basename(t)[:-6]
+                temps[lab] = int(open(t).read()) / 1000.0
             except (OSError, ValueError):
                 pass
-    return best
+        out.append((name, temps, os.path.realpath(os.path.join(d, "device"))))
+    return out
+
+
+def cpu_temp():
+    """CPU temperature in C, the same sensor htop and the system monitor show (Jared 2026-12-20): AMD k10temp Tctl
+    (else the hottest Tccd), Intel coretemp 'Package id 0' (else hottest core), zenpower Tdie. Matched by name, not index."""
+    for name, temps, _ in _hwmon():
+        if name == "k10temp" and temps:
+            ccd = [v for k, v in temps.items() if k.startswith("Tccd")]
+            return temps.get("Tctl", max(ccd) if ccd else max(temps.values()))
+        if name == "coretemp" and temps:
+            return next((v for k, v in temps.items() if k.startswith("Package")), max(temps.values()))
+        if name == "zenpower" and temps:
+            return temps.get("Tdie", max(temps.values()))
+    return None
+
+
+def gpu_temps():
+    """(edge, junction) of the discrete AMD GPU, the card with the most video memory: edge is what system monitors
+    show as 'GPU temperature'; junction is the hottest spot on the chip, usually 15-25 C above edge."""
+    best, best_vram = None, -1
+    for name, temps, dev in _hwmon():
+        if name != "amdgpu" or not temps:
+            continue
+        try:
+            vram = int(open(os.path.join(dev, "mem_info_vram_total")).read())
+        except (OSError, ValueError):
+            vram = 0
+        if vram > best_vram:
+            best, best_vram = temps, vram
+    if not best:
+        return None, None
+    return best.get("edge", max(best.values())), best.get("junction")
 
 
 def health(therm=None):
@@ -157,16 +189,11 @@ def health(therm=None):
     t = cpu_temp()
     if t is not None:
         h["cpu_c"] = round(t)
-    gpu = []
-    for d in glob.glob("/sys/class/hwmon/hwmon*"):
-        try:
-            if open(os.path.join(d, "name")).read().strip() != "amdgpu":
-                continue
-            gpu += [int(open(x).read()) / 1000 for x in glob.glob(os.path.join(d, "temp*_input"))]
-        except (OSError, ValueError):
-            pass
-    if gpu:
-        h["gpu_c"] = round(max(gpu))
+    edge, jct = gpu_temps()
+    if edge is not None:
+        h["gpu_c"] = round(edge)
+    if jct is not None:
+        h["gpu_hot_c"] = round(jct)
     for card in sorted(glob.glob("/sys/class/drm/card*/device/mem_info_vram_total")):
         try:
             tot = int(open(card).read()); used = int(open(card.replace("_total", "_used")).read())
@@ -191,9 +218,13 @@ def health(therm=None):
 
 
 def fmt_health(name, h):
-    order = [("cpu_c", "cpu {}C"), ("gpu_c", "gpu {}C"), ("vram_gb", "vram {} GB"), ("load", "load {}"), ("ram_free_gb", "ram free {} GB"),
+    order = [("cpu_c", "cpu {}C"), ("gpu_c", "gpu {}C"), ("gpu_hot_c", "(hotspot {}C)"), ("vram_gb", "vram {} GB"), ("load", "load {}"), ("ram_free_gb", "ram free {} GB"),
              ("cpu_mhz", "{} MHz"), ("slots", "jobs {}"), ("THERMAL_ERROR", "THERMAL ERROR")]
-    return f"{name}: " + ", ".join(f.format(h[k]) for k, f in order if k in h)
+    parts = [f.format(h[k]) for k, f in order if k in h]
+    parts = [p for p in parts if not p.startswith("(hotspot")]
+    if "gpu_hot_c" in h and "gpu_c" in h:   # "gpu 66C (hotspot 84C)": edge, as system monitors show it, then the chip's hottest spot
+        parts = [p + f" (hotspot {h['gpu_hot_c']}C)" if p.startswith("gpu ") else p for p in parts]
+    return f"{name}: " + ", ".join(parts)
 
 
 class Thermal:
@@ -201,13 +232,24 @@ class Thermal:
     at or above the soft limit (default hard - 4), run one job fewer (at most every 10 s); at or above the hard limit,
     two fewer. Down to one job and still at or above the hard limit for 60 s: report an error and take no more jobs
     (running jobs finish). Back up one job after 60 s at or below soft - 5. Every step is logged with its temperature."""
-    def __init__(self, limit, slots, soft=0):
+    def __init__(self, limit, slots, soft=0, name=""):
         self.limit, self.slots, self.active = limit, slots, slots
+        self.name, self.notify = name or socket.gethostname(), None   # notify: a worker forwards its steps to the master
         self.soft = soft or (limit - 4 if limit else 0)
         self.lock, self.peak, self.running, self.halted = threading.Lock(), None, 0, None
         self.cond = threading.Condition(self.lock)
         if limit and slots:
             threading.Thread(target=self._watch, daemon=True).start()
+
+    def _say(self, msg):
+        """Every throttle step names its node (Jared 2026-12-20), e.g. "[mb-linux] 86C -> slots 10 -> 8"."""
+        msg = f"[{self.name}] {msg}"
+        say(msg)
+        if self.notify:
+            try:
+                self.notify(msg)
+            except OSError:
+                pass
 
     def _watch(self):
         last_step, hot_since, cool_since = 0.0, None, None
@@ -224,16 +266,16 @@ class Thermal:
                     hot_since = (hot_since or now) if t >= self.limit else None
                     if self.active > 1 and now - last_step >= 10:
                         drop = 2 if t >= self.limit else 1
-                        self.active = max(1, self.active - drop); last_step = now
-                        say(f"thermal: {t:.0f} C (soft {self.soft:.0f}, hard {self.limit:.0f}), down to {self.active} job slot(s)")
+                        old = self.active; self.active = max(1, self.active - drop); last_step = now
+                        self._say(f"{t:.0f}C -> slots {old} -> {self.active} (thermal step down; soft {self.soft:.0f}, hard {self.limit:.0f})")
                     elif self.active == 1 and hot_since and now - hot_since >= 60:
                         self.halted = f"CPU still {t:.0f} C (limit {self.limit:.0f} C) on one job slot: taking no more jobs"
-                        say(f"THERMAL ERROR: {self.halted}")
+                        self._say(f"THERMAL ERROR: {self.halted}")
                 elif t <= self.soft - 5:
                     hot_since = None; cool_since = cool_since or now
                     if self.active < self.slots and now - cool_since >= 60 and now - last_step >= 60:
-                        self.active += 1; last_step = now; cool_since = now
-                        print(f"\n  thermal: {t:.0f} C, back up to {self.active} job slot(s)", flush=True)
+                        old = self.active; self.active += 1; last_step = now; cool_since = now
+                        self._say(f"{t:.0f}C -> slots {old} -> {self.active} (cooled, step back up)")
                 else:
                     hot_since = cool_since = None
                 self.cond.notify_all()
@@ -480,6 +522,8 @@ class Master:
                 msg = json.loads(line)
                 if "health" in msg:
                     self.health[name] = msg["health"]
+                if "note" in msg:   # a worker's thermal step, already named "[node] ..."
+                    say(str(msg["note"])[:200])
                 if "want" in msg:
                     job = self.take()
                     if job is None:
@@ -552,8 +596,8 @@ def cmd_run(a):
         for n in load_nodes(a.nodes):
             log = open(os.path.join(tempfile.gettempdir(), f"farm-node-{n['name']}.log"), "w")
             procs.append(start_node(n, f"{a.advertise}:{a.listen.rsplit(':', 1)[1]}", commit, log))
-    therm = Thermal(a.temp_max, slots, a.temp_soft)
     node = a.name or socket.gethostname()
+    therm = Thermal(a.temp_max, slots, a.temp_soft, node)
     m.sweep, m.therm = os.path.basename(a.sweep), therm
     m.about, m.show = sw.get("about", []), [c.strip() for c in sw.get("show", "").split(",") if c.strip()]
     global NOTE
@@ -774,8 +818,179 @@ def start_status_page(m, port):
     try:
         srv = ThreadingHTTPServer(("0.0.0.0", port), H)
     except OSError as e:
-        print(f"  status page not started: {e}"); return
+        print(f"  status page: port {port} busy (the standing page, farm.py page, shows this run)" if e.errno == 98 else f"  status page not started: {e}"); return
     threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+
+def ansi_html(text):
+    """Terminal colours (the few the watch uses) to HTML spans."""
+    import html, re
+    css = {"1": "font-weight:bold", "2": "opacity:.55", "91": "color:#ff6b6b", "93": "color:#ffd166", "96": "color:#4fd1ff", "38;5;208": "color:#ff7a45"}
+    out, open_ = [], 0
+    for part in re.split(r"(\x1b\[[0-9;]*m)", text):
+        m = re.fullmatch(r"\x1b\[([0-9;]*)m", part)
+        if not m: out.append(html.escape(part)); continue
+        if m.group(1) in ("", "0"): out.append("</span>" * open_); open_ = 0
+        elif m.group(1) in css: out.append(f"<span style='{css[m.group(1)]}'>"); open_ += 1
+    return "".join(out) + "</span>" * open_
+
+
+def cmd_page(a):
+    """A standing page on the home network (Jared 2026-12-20): while a run is going it shows what `watch` shows,
+    progress and a battle from the run playing as ASCII art; between runs a quiet pane: no test running, and the
+    last run's results. Read-only. Runs as a user service on the master (tools/farm/farm-page.service)."""
+    import html
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    path = os.path.join(HERE, "arena-results", "farm-status.json")
+    live = os.path.join(HERE, "arena-results", "replays", "live.json")
+    sys.path.insert(0, os.path.join(HERE, "tools", "replay"))
+    try:
+        from ascii_replay import Battle
+    except ImportError:
+        Battle = None
+    cache = {"bat": None, "m": 0, "t0": 0, "label": ""}
+    lock = threading.Lock()
+
+    def running(st):
+        try:
+            return not st["finished"] and time.time() - os.path.getmtime(path) < 60
+        except OSError:
+            return False
+
+    def frame():
+        try:
+            st = json.load(open(path))
+        except (OSError, ValueError):
+            st = None
+        if not st or not running(st):
+            last = ""
+            if st:
+                last = (f"last run: {st['sweep']}, " + ("finished" if st["finished"] else "stopped") + f" {st.get('updated', '')}"
+                        + f", {st['done']}/{st['total']} sieges in {st['elapsed_s'] // 60} min, {st['failed']} failed\n\n")
+                last += "\n".join(l.replace("attacker wins so far", "attacker wins") for l in render_status(st, color=False).split("\n")[1:] if not l.startswith(("[", "thermal", "nodes", "  frodo", "  mb-", "  mbw", "recent", "  0", "  1", "  2")))
+            return "idle", ("<div style='font-size:22px;color:#8fd;margin:8px 0 14px'>No test running</div>"
+                            "<div style='opacity:.7;margin-bottom:12px'>The machines are idle. This page comes alive on its own when the next run starts.</div>"
+                            ""
+                            "<pre style='opacity:.8'>" + html.escape(last) + "</pre>"), "Farm: idle"
+        top = render_status(st)
+        body = top
+        with lock:
+            if Battle and os.path.exists(live):
+                try:
+                    mt = os.path.getmtime(live)
+                    if mt != cache["m"]:
+                        d = json.load(open(live)); cache.update(bat=Battle(d), m=mt, t0=time.time(), label=d.get("label", ""))
+                except (OSError, ValueError):
+                    pass
+            b = cache["bat"]
+            if b:
+                n = len(b.frames) + 10
+                i = min(int(time.time() - cache["t0"]) % n, len(b.frames) - 1)
+                body = top + "\n\n\x1b[2mnow showing a battle from this run: " + cache["label"] + "\x1b[0m\n" + "\n".join(b.lines(i, 110, 26, nlog=5))
+        pct = 100 * st["done"] / st["total"] if st["total"] else 0
+        bar = f"<div style='background:#333;height:18px;border-radius:4px'><div style='background:#4a9;height:18px;width:{pct:.1f}%;border-radius:4px'></div></div>"
+        return "run", bar + "<pre>" + ansi_html(body) + "</pre>", f"Farm {pct:.0f}% {st['sweep']}"
+
+    shell = """<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Farm</title>
+<style>
+body{font:14px ui-monospace,monospace;background:#111;color:#ddd;padding:12px;margin:0}
+button{font:inherit;border-radius:4px;padding:5px 12px;cursor:pointer}
+#tg{background:#234;color:#8fd;border:1px solid #4a9;margin-bottom:10px}
+#w{display:flex;gap:16px;align-items:flex-start}
+#v{flex:1 1 0;min-width:0;overflow-x:auto}
+#m{display:none;min-width:0;overflow-x:auto}
+#m pre{margin:4px 0 0;line-height:1.15}
+.open #m{display:block}
+.open.idle #m{flex:2 1 0} .open.idle #m pre{font-size:15px}
+.open.run #m{flex:0 0 auto;border-left:1px solid #333;padding-left:14px} .open.run #m pre{font-size:10px}
+@media (max-width:1100px){#w{flex-direction:column;align-items:stretch} #v,.open #m{flex:none!important} .open.run #m{border-left:0;padding-left:0;border-top:1px solid #333;padding-top:8px}}
+#cr{opacity:.55;font-size:12px;margin-top:6px} #pk button{background:#1c1c1c;color:#bbb;border:1px solid #444;padding:3px 9px;margin:0 6px 6px 0;font-size:12px} #pk button.on{background:#234;color:#8fd;border-color:#4a9}
+</style>
+<button id=tg onclick='tog()'>&#9654; ASCII movies</button>
+<div id=w class=idle><div id=v>loading...</div>
+<div id=m><div id=pk></div><div id=cr></div><pre id=sw></pre></div></div>
+<script>
+let es=null,cur='';const W=document.getElementById('w'),V=document.getElementById('v'),P=document.getElementById('sw'),B=document.getElementById('tg'),K=document.getElementById('pk'),C=document.getElementById('cr');
+const MV=[['starwars','Star Wars','Star Wars Episode IV by Simon Jansen, streamed live from towel.blinkenlights.nl'],['badapple','Bad Apple!!','from ascii.live'],['nyan','Nyan Cat','from ascii.live'],
+ ['donut','Spinning donut','from ascii.live'],['earth','Earth','from ascii.live'],['blackhole','Black hole','from ascii.live'],['spaceship','Spaceship','from ascii.live'],['matrix','Matrix','from ascii.live']];
+K.innerHTML=MV.map(m=>`<button id="b_${m[0]}" onclick="play('${m[0]}')">${m[1]}</button>`).join('');
+function play(n){if(es){es.close();es=null}cur=n;document.querySelectorAll('#pk button').forEach(b=>b.classList.toggle('on',b.id=='b_'+n));
+ const m=MV.find(x=>x[0]==n);C.textContent=m[1]+': '+m[2];P.textContent='connecting...';
+ es=new EventSource('/movie/'+n);es.onmessage=e=>{P.textContent=JSON.parse(e.data)};es.addEventListener('end',()=>{if(es){es.close();es=null}P.textContent+='\\n(the end)'})}
+function tog(){if(W.classList.contains('open')){if(es){es.close();es=null}W.classList.remove('open');B.innerHTML='&#9654; ASCII movies';return}
+ W.classList.add('open');B.innerHTML='&#10005; Close movies';play(cur||'starwars')}
+async function t(){try{const r=await fetch('/frame');const j=await r.json();
+ W.classList.toggle('run',j.state=='run');W.classList.toggle('idle',j.state!='run');
+ if(V.innerHTML!=j.html)V.innerHTML=j.html;document.title=j.title;setTimeout(t,j.state=='run'?1000:5000)}catch(e){setTimeout(t,5000)}}
+t()
+</script>"""
+
+    movies = {"starwars": ("telnet", "towel.blinkenlights.nl"), "badapple": ("http", "badapple"), "nyan": ("http", "nyan"), "donut": ("http", "donut"),
+              "earth": ("http", "earth"), "blackhole": ("http", "blackhole"), "matrix": ("http", "matrix"), "spaceship": ("http", "spaceship")}
+
+    def movie(wfile, name):
+        """Relay an ASCII movie to the browser, one frame per event: Star Wars over telnet (towel.blinkenlights.nl),
+        the rest from ascii.live. Both draw each frame from the top-left corner (ESC [H)."""
+        import socket, re
+        kind, where = movies[name]
+        if kind == "telnet":
+            sk = socket.create_connection((where, 23), timeout=10)
+        else:
+            sk = socket.create_connection(("ascii.live", 80), timeout=10)
+            sk.sendall(f"GET /{where} HTTP/1.1\r\nHost: ascii.live\r\nUser-Agent: curl/8\r\nAccept: */*\r\n\r\n".encode())
+        sk.settimeout(30)
+        buf = b""
+        try:
+            while True:
+                d = sk.recv(4096)
+                if not d:
+                    break
+                buf += re.sub(rb"\xff[\xfb-\xfe].|\xff[\xf0-\xfa]", b"", d)   # drop telnet option talk
+                parts = buf.split(b"\x1b[H")
+                buf = parts.pop()
+                for f in parts:
+                    f = re.sub(rb"\x1b\[[0-9;?]*[A-Za-z]", b"", f).replace(b"\r", b"")
+                    if kind == "http" and b"HTTP/1.1" in f[:20]:
+                        continue   # the response header
+                    if f.strip():
+                        wfile.write(b"data: " + json.dumps(f.decode("utf-8", "replace")).encode() + b"\n\n"); wfile.flush()
+            wfile.write(b"event: end\ndata: \"\"\n\n"); wfile.flush()
+        finally:
+            sk.close()
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            if not is_private(self.client_address[0]):
+                self.send_error(403); return
+            if self.path.startswith("/movie/") and self.path[7:] in movies:
+                self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.send_header("Cache-Control", "no-store"); self.end_headers()
+                try:
+                    movie(self.wfile, self.path[7:])
+                except OSError:
+                    pass   # the viewer pressed Stop or left, or the far server is down
+                return
+            if self.path.startswith("/frame"):
+                state, h, title = frame(); body, ctype = json.dumps({"state": state, "html": h, "title": title}).encode(), "application/json"
+            elif self.path.startswith("/json"):
+                try:
+                    body = open(path, "rb").read()
+                except OSError:
+                    body = b"{}"
+                ctype = "application/json"
+            else:
+                body, ctype = shell.encode(), "text/html; charset=utf-8"
+            self.send_response(200); self.send_header("Content-Type", ctype); self.send_header("Cache-Control", "no-store")
+            if len(body) > 2000 and "gzip" in self.headers.get("Accept-Encoding", ""):
+                # Jared's phone got stuck on "loading...": big replies to other machines stalled after ~13 KB (desktop NIC), gzip keeps /frame ~3 KB
+                import gzip
+                body = gzip.compress(body, 6); self.send_header("Content-Encoding", "gzip")
+            self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+    srv = ThreadingHTTPServer(("0.0.0.0", a.port), H)
+    print(f"farm page on http://0.0.0.0:{a.port} (home network only)", flush=True)
+    srv.serve_forever()
 
 
 def summarize(path):
@@ -798,8 +1013,8 @@ def cmd_worker(a):
     host, port = a.master.rsplit(":", 1)
     cpus = allowed_cpus(a.reserve_cores)
     slots = a.threads or len(cpus)
-    therm = Thermal(a.temp_max, slots, a.temp_soft)
     name = a.name or socket.gethostname()
+    therm = Thermal(a.temp_max, slots, a.temp_soft, name)
     for attempt in range(30):   # the master may still be starting (it plays the golden seed first)
         try:
             sock = socket.create_connection((host, int(port))); break
@@ -821,6 +1036,11 @@ def cmd_worker(a):
     print(f"worker {name}: {slots} slots on threads {','.join(map(str, cpus))}" + (f", thermal limit {a.temp_max:.0f} C" if a.temp_max else ", no thermal limit"), flush=True)
     done_flag = threading.Event()
     replies = queue.Queue()
+
+    def note(msg):
+        with lock:
+            f.write(json.dumps({"note": msg}) + "\n"); f.flush()
+    therm.notify = note
 
     def reader():
         for line in f:
@@ -887,6 +1107,8 @@ def main():
     wa = sub.add_parser("watch", help="watch a running sweep: progress bar, nodes, temperatures, results so far")
     wa.add_argument("--status", help="status file (default arena-results/farm-status.json)"); wa.add_argument("--every", type=float, default=2)
     wa.add_argument("--once", action="store_true", help="print once and exit"); wa.add_argument("--no-battle", dest="battle", action="store_false", help="progress only, no live battle"); wa.add_argument("--follow", action="store_true", help="keep watching after the run finishes (for the next one)")
+    pg = sub.add_parser("page", help="standing status page: the live watch view during a run, a quiet 'no test running' pane between runs")
+    pg.add_argument("--port", type=int, default=7071)
     c = sub.add_parser("check", help="is this node fit to take jobs? (idle, no llama-server, cool, right commit)")
     c.add_argument("--temp-max", type=float, default=0); c.add_argument("--max-load", type=float, default=1.5); c.add_argument("--commit", default="")
     w = sub.add_parser("worker", help="join a master and run its jobs"); w.add_argument("master")
@@ -899,7 +1121,7 @@ def main():
         p.add_argument("--no-health", dest="health", action="store_false", help="turn off the system stats in progress reports")
         p.add_argument("--health-every", type=float, default=60, help="seconds between system stats reports (default 60)")
     a = ap.parse_args()
-    {"run": cmd_run, "worker": cmd_worker, "check": cmd_check, "watch": cmd_watch}[a.cmd](a)
+    {"run": cmd_run, "worker": cmd_worker, "check": cmd_check, "watch": cmd_watch, "page": cmd_page}[a.cmd](a)
 
 
 if __name__ == "__main__":

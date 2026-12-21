@@ -126,6 +126,24 @@ struct Tuning {
     // Commander hunches (Jared 2026-12-19): pattern-recognition a commander has from experience. A hidden roll per
     // hunch: chance hunch_skill * x for a commander above regular (x as for cmd_lift); a commander below regular
     // sometimes gets a wrong hunch instead (chance hunch_wrong * -x). Regular commanders get none. 0 = off.
+    // Experience matters (Jared 2026-12-20). All 0 = off and identical results.
+    double regroup = 0;            // A: an attacker whose blow stalled regroups and strikes again. Veteran: pulls back to a new axis,
+                                   //    rearms, then the battle line and every aircraft go in together (up to regroup_tries_vet times);
+                                   //    regular: one more push on the same axis after rearming; green: gives up (withdraws)
+    double regroup_quiet_h = 8;    //    stalled = no hit on the station for this long, no strike in the air ...
+    double regroup_spent_frac = 0.2; //  ... or the air arm is spent (bombers left below this share of the start) and 1 h quiet
+    double regroup_tries_vet = 3, regroup_tries_reg = 1;
+    double regroup_h_vet = 3, regroup_h_reg = 2;   // time spent pulling back and rearming before the next push
+    double regroup_axis_deg = 60;  //    a veteran's next push comes in this far round from the last one
+    double vet_dc = 0;             // B: repairs, station rebuilds and shield regrowth x (1 + vet_dc x commander grade step), 0.4..2.5
+    double vet_vector = 0;         // B: experienced fighter direction reaches vector_km x (1 + vet_vector) and takes bombers first;
+                                   //    a regular commander vectors too, at the base reach
+    double vet_cover = 0;          // F1: an experienced defender keeps this many fighters on patrol over its station while the
+                                   //    station's guns or bays are wrecked (first-blow autopsy, 2026-12-20)
+    double vet_patch_h = 0;        // F2: an experienced defender's yard gets wrecked station guns back to damaged (half strength)
+                                   //    in this many hours instead of rebuild_base_h x tech
+    double vet_doctrine = 0;       // B: an experienced defender's destroyers hunt radar-killer and jammer ships near the station first
+    double vet_doctrine_km = 150;
     double hunch_skill = 0;        // master switch and strength of the roll
     double hunch_wrong = 0.2;      // below regular: chance per -x of a wrong hunch
     double hunch_distract = 1;     // "too small, probably a distraction": 1 = hold the deck home while the visible enemy is small;

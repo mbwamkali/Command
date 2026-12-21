@@ -1,0 +1,100 @@
+First-blow autopsy: regular attacker vs veteran base (Jared 2026-12-20, "Yep")
+=============================================================================
+Today's rules (data/, no new switches), EW on, convoy near, cmd_lift 0.2. In the assumptions grid a regular attacker
+beat a veteran base in 10 of 64 seeds: 7 11 31 37 41 45 47 49 53 63. I replayed all 10, plus 3 the defence held
+(1 2 3), and traced the first 8 hours. Raw trace below; "wave" = first frame with attacker bombers within 60 km of the
+station; escort = attacker fighters within 80 km; def_cap_near = defender fighters on patrol within 80 km of the
+station; def_fighters_up = all defender fighters airborne; def_strike_out = defender craft out on strikes.
+
+7 attacker 7.67 firstKO 5.14 defhitsCV 0 attCapSunk 0 jam 0
+   KO [(5.14, 'guns'), (5.14, 'silos'), (6.53, 'bays'), (6.53, 'yard'), (7.51, 'generator')]
+   wave {'t': 4.95, 'bombers': 45, 'escort': 10, 'def_cap_near': 8, 'def_fighters_up': 32, 'def_strike_out': 48}
+   wave {'t': 6.4, 'bombers': 12, 'escort': 0, 'def_cap_near': 0, 'def_fighters_up': 48, 'def_strike_out': 16}
+   wave {'t': 7.4, 'bombers': 11, 'escort': 7, 'def_cap_near': 0, 'def_fighters_up': 24, 'def_strike_out': 0}
+11 attacker 6.33 firstKO 4.82 defhitsCV 1 attCapSunk 1 jam 0
+   KO [(4.82, 'guns'), (4.83, 'bays'), (6.31, 'generator'), (6.31, 'silos')]
+   wave {'t': 4.7, 'bombers': 58, 'escort': 14, 'def_cap_near': 14, 'def_fighters_up': 42, 'def_strike_out': 48}
+   wave {'t': 6.2, 'bombers': 36, 'escort': 10, 'def_cap_near': 0, 'def_fighters_up': 48, 'def_strike_out': 39}
+31 attacker 6.5 firstKO 4.97 defhitsCV 0 attCapSunk 0 jam 0
+   KO [(4.97, 'guns'), (4.99, 'bays'), (6.45, 'generator'), (6.46, 'silos')]
+   wave {'t': 4.85, 'bombers': 56, 'escort': 10, 'def_cap_near': 14, 'def_fighters_up': 38, 'def_strike_out': 48}
+   wave {'t': 6.35, 'bombers': 23, 'escort': 0, 'def_cap_near': 0, 'def_fighters_up': 48, 'def_strike_out': 47}
+37 attacker 6.83 firstKO 4.84 defhitsCV 1 attCapSunk 0 jam 0
+   KO [(4.84, 'guns'), (5.0, 'bays'), (6.7, 'generator'), (6.7, 'silos')]
+   wave {'t': 4.65, 'bombers': 7, 'escort': 14, 'def_cap_near': 1, 'def_fighters_up': 35, 'def_strike_out': 48}
+   wave {'t': 6.6, 'bombers': 9, 'escort': 8, 'def_cap_near': 0, 'def_fighters_up': 0, 'def_strike_out': 0}
+41 attacker 7.17 firstKO 4.97 defhitsCV 0 attCapSunk 0 jam 0
+   KO [(4.97, 'guns'), (4.97, 'bays'), (7.06, 'generator'), (7.06, 'silos')]
+   wave {'t': 4.85, 'bombers': 45, 'escort': 12, 'def_cap_near': 5, 'def_fighters_up': 29, 'def_strike_out': 48}
+   wave {'t': 6.95, 'bombers': 35, 'escort': 29, 'def_cap_near': 0, 'def_fighters_up': 40, 'def_strike_out': 0}
+45 attacker 6.5 firstKO 4.93 defhitsCV 0 attCapSunk 0 jam 0
+   KO [(4.93, 'guns'), (4.98, 'bays'), (6.48, 'generator'), (6.48, 'silos')]
+   wave {'t': 4.4, 'bombers': 15, 'escort': 14, 'def_cap_near': 8, 'def_fighters_up': 56, 'def_strike_out': 16}
+   wave {'t': 6.35, 'bombers': 16, 'escort': 13, 'def_cap_near': 0, 'def_fighters_up': 48, 'def_strike_out': 8}
+47 attacker 12.83 firstKO 4.87 defhitsCV 0 attCapSunk 0 jam 0
+   KO [(4.87, 'guns'), (4.87, 'silos'), (6.35, 'bays'), (6.35, 'yard'), (12.81, 'generator')]
+   wave {'t': 4.75, 'bombers': 29, 'escort': 32, 'def_cap_near': 8, 'def_fighters_up': 32, 'def_strike_out': 48}
+   wave {'t': 6.25, 'bombers': 13, 'escort': 30, 'def_cap_near': 0, 'def_fighters_up': 48, 'def_strike_out': 39}
+   wave {'t': 12.7, 'bombers': 34, 'escort': 32, 'def_cap_near': 0, 'def_fighters_up': 32, 'def_strike_out': 0}
+49 attacker 6.5 firstKO 4.9 defhitsCV 1 attCapSunk 0 jam 0
+   KO [(4.9, 'guns'), (5.02, 'bays'), (6.38, 'generator'), (6.38, 'silos')]
+   wave {'t': 4.75, 'bombers': 11, 'escort': 0, 'def_cap_near': 16, 'def_fighters_up': 44, 'def_strike_out': 48}
+   wave {'t': 6.25, 'bombers': 15, 'escort': 0, 'def_cap_near': 0, 'def_fighters_up': 48, 'def_strike_out': 48}
+53 attacker 6.67 firstKO 5.08 defhitsCV 0 attCapSunk 0 jam 0
+   KO [(5.08, 'guns'), (5.08, 'bays'), (6.56, 'generator'), (6.56, 'silos')]
+   wave {'t': 4.95, 'bombers': 30, 'escort': 32, 'def_cap_near': 8, 'def_fighters_up': 32, 'def_strike_out': 0}
+   wave {'t': 6.45, 'bombers': 44, 'escort': 14, 'def_cap_near': 0, 'def_fighters_up': 48, 'def_strike_out': 0}
+63 attacker 7.33 firstKO 4.94 defhitsCV 0 attCapSunk 0 jam 0
+   KO [(4.94, 'guns'), (4.94, 'bays'), (6.42, 'generator'), (6.42, 'yard'), (7.26, 'silos')]
+   wave {'t': 4.85, 'bombers': 45, 'escort': 19, 'def_cap_near': 3, 'def_fighters_up': 27, 'def_strike_out': 48}
+   wave {'t': 6.3, 'bombers': 19, 'escort': 10, 'def_cap_near': 0, 'def_fighters_up': 48, 'def_strike_out': 40}
+1 defender 240.0 firstKO 4.85 defhitsCV 0 attCapSunk 0 jam 0
+   KO [(4.85, 'guns'), (6.31, 'bays'), (6.35, 'generator')]
+   wave {'t': 4.65, 'bombers': 11, 'escort': 1, 'def_cap_near': 8, 'def_fighters_up': 32, 'def_strike_out': 48}
+   wave {'t': 6.2, 'bombers': 6, 'escort': 11, 'def_cap_near': 0, 'def_fighters_up': 16, 'def_strike_out': 37}
+2 defender 240.0 firstKO 5.01 defhitsCV 0 attCapSunk 0 jam 0
+   KO [(5.01, 'guns'), (5.01, 'bays')]
+   wave {'t': 4.3, 'bombers': 30, 'escort': 0, 'def_cap_near': 8, 'def_fighters_up': 77, 'def_strike_out': 0}
+   wave {'t': 6.5, 'bombers': 11, 'escort': 7, 'def_cap_near': 0, 'def_fighters_up': 24, 'def_strike_out': 16}
+3 defender 240.0 firstKO 5.01 defhitsCV 0 attCapSunk 0 jam 0
+   KO [(5.01, 'guns'), (5.01, 'bays')]
+   wave {'t': 4.85, 'bombers': 14, 'escort': 22, 'def_cap_near': 16, 'def_fighters_up': 40, 'def_strike_out': 48}
+   wave {'t': 15.55, 'bombers': 18, 'escort': 8, 'def_cap_near': 16, 'def_fighters_up': 32, 'def_strike_out': 0}
+
+What the defender's strikes went at before 6.5 h (strike leads' "On target" calls, all 10 lost sieges together):
+  unidentified cruiser-size contacts 43, capital-size contacts 13, Shades 19, EW destroyers 3, carriers 7 (of 85).
+  Hits on attacker carriers before the first blow: 3 seeds, 1 hit each. No attacker carrier sunk before it.
+
+How the sieges are lost (ranked by how many of the 10 show it)
+--------------------------------------------------------------
+1. Two waves 1.5 h apart, and the station can't recover in between (10/10). Wave 1 arrives at 4.4-5.0 h and wrecks
+   two parts: guns plus bays (8) or guns plus silos (2). Wave 2 arrives 1.4-2.1 h later and wrecks the other two. One
+   rebuild step takes 3 h x tech (6 h for guns), so nothing comes back in time. Faster repairs (vet_dc) can't close a
+   1.5 h gap, which is why round 2 showed no effect.
+2. Wave 2 meets an empty sky (10/10). Zero defender fighters within 80 km of the station when wave 2 arrives, while
+   24-48 defender fighters are airborne elsewhere, guarding the carriers 100+ km away. Wave 1 has wrecked the station's
+   guns and its own bays, so the station has no AA and can't launch its fighters. Wave 2 is often small (9-44 bombers,
+   sometimes unescorted) and still finishes it.
+3. The defender's deck is out chasing the wrong targets when wave 1 arrives (8/10 have 39-48 craft out on strikes).
+   Its strikes go mostly at unidentified "cruiser-size" contacts and Shades, rarely at carriers (7 of 85 runs), and
+   barely touch the attacker carriers before the blow. This is also true of the 3 sieges the defence held, so it
+   doesn't decide them, but it's where a veteran should beat a regular.
+4. Detection is not the problem. The defence finds the attacker about 3.5 h in, 1.3 h before wave 1, in every seed.
+   Jamming plays no visible part in these 10.
+
+The defence held (seeds 1 2 3) because wave 2 was too small (6 and 11 bombers in 1 and 2) or came late (15.6 h in
+seed 3, by which time 16 fighters were back over the station). Luck of the attacker's deck, not better defending.
+
+Proposed fixes (grade-gated; not built)
+---------------------------------------
+F1 Umbrella over a wounded station (veteran; regular later and smaller; green none). When the station's guns or bays
+   go down, an experienced defender moves a fighter patrol (e.g. 16) over the station until they're repaired,
+   taken from the carriers' patrols if need be. Targets pattern 2, seen in 10/10.
+F2 Field patch (veteran crews). Right after a blow, a veteran yard gets one part, guns first, back to "damaged"
+   (working at half strength) within about an hour, instead of 6. Green crews take the full time. Targets pattern 1:
+   wave 2 would meet AA again.
+F3 Strike discipline (veteran). An experienced defender's bombers go only at identified carriers or battleships;
+   unidentified contacts and Shades get fighters at most. The deck and its escorts stay home until a carrier is
+   confirmed. Targets pattern 3.
+F1 alone may be enough for the "veteran base vs regular attacker <= 5%" target. F1+F2 together would likely be the
+strongest. Each would be a switch, off by default, measured on the same 3x3 grid.

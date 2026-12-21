@@ -473,6 +473,39 @@ int main(int argc, char** argv) {
         if (verbose) std::printf("  [vector] bombers reaching 20 km of the carrier: veteran %d, green %d (of %d)\n", vet, green, 8 * N);
         check("Radar-vectored fighters thin a raid before it arrives", vet < green ? N : 0, N, 1.0);
     }
+    { // 25. F2 (first-blow autopsy, Jared 2026-12-20): a veteran yard patches wrecked station guns in vet_patch_h; green crews take the full time.
+        auto run = [&](double cmd, double patch) {
+            const double keep = db.tuning.vet_patch_h; db.tuning.vet_patch_h = patch;
+            auto w = makeWorld(db, 2500, {{0, "outpost", "op", 0, 0, 90}, {1, "destroyer", "dd", 2000, 0, 90}}, {1, 0}, {-1, 0});
+            w->timeLimit_s = 1e7; w->sides[0].cmdSkill = cmd;
+            Ship* op = const_cast<Ship*>(find(*w, "op"));
+            op->comp[size_t(Comp::Guns)] = CompState::Destroyed; op->compDmg[size_t(Comp::Guns)] = op->cls->station_comp_hp; op->compHitT[size_t(Comp::Guns)] = 1;
+            for (int t = 0; t < 1.25 * 3600 && !w->result().over; ++t) { w->step(); w->drainEvents(); }
+            db.tuning.vet_patch_h = keep;
+            return op->comp[size_t(Comp::Guns)];
+        };
+        auto vet = run(0.7, 1), green = run(0.2, 1), off = run(0.7, 0);
+        if (verbose) std::printf("  [patch] guns after 1.25 h: veteran %d, green %d, switch off %d\n", int(vet), int(green), int(off));
+        check("Quick patch: veteran yard gets wrecked guns working within the hour", vet == CompState::Damaged && green == CompState::Destroyed && off == CompState::Destroyed, 1, 1.0);
+    }
+    { // 26. F1 (first-blow autopsy, Jared 2026-12-20): with the station's guns and bays wrecked (its own fighters can't launch), a veteran defender puts fighters over it; a green one doesn't.
+        auto run = [&](double cmd, double cover) {
+            const double keep = db.tuning.vet_cover; db.tuning.vet_cover = cover;
+            auto w = makeWorld(db, 2600, {{0, "outpost", "op", 0, 0, 90}, {0, "carrier", "cv", 0, 130, 90}, {1, "destroyer", "dd", 2000, 0, 90}}, {1, 0}, {-1, 0});
+            w->timeLimit_s = 1e7; w->sides[0].cmdSkill = cmd;
+            Ship* op = const_cast<Ship*>(find(*w, "op"));
+            for (Comp c : {Comp::Guns, Comp::Bays}) { op->comp[size_t(c)] = CompState::Destroyed; op->compDmg[size_t(c)] = op->cls->station_comp_hp; }   // the first blow: guns and bays
+            AIController ai(0); ai.cmdSkill = cmd; ai.setLevel(2); ai.holdObjective = op->id;
+            int over = 0;
+            for (int t = 0; t < 1800; ++t) { ai.update(*w); w->step(); w->drainEvents(); }
+            for (auto& q : w->squads) if (q.alive() && q.side == 0 && q.mission == Mission::CAP && q.guard == op->id && dist(q.pos, op->pos) < 40) over += q.count;
+            db.tuning.vet_cover = keep;
+            return over;
+        };
+        int vet = run(0.7, 16), green = run(0.2, 16), off = run(0.7, 0);
+        if (verbose) std::printf("  [cover] fighters over the wrecked station after 30 min: veteran %d, green %d, switch off %d\n", vet, green, off);
+        check("Station cover: veteran puts fighters over a station whose guns are down", vet >= 8 && green == 0 && off == 0, 1, 1.0);
+    }
     // ---- view and voice features (2026-12-19): none of these may change what happens in a battle
     std::string fcScn; readTextFile(dir + "/scenarios/first_contact.scn", fcScn);
     auto fcWorld = [&](const std::string& extraLines, ScenarioExtras& ex) { auto w = std::make_unique<World>(db); std::string e;

@@ -1,0 +1,12 @@
+# Experience matters (Jared 2026-12-20): the assumptions grid again with the new experience switches.
+# Round 2: B in parts (dc = damage control, vec = veteran fighter direction, doc = radar-killer hunt), A2 = regroup only when the bombers are spent or 8 h quiet, A2B = A2 + all of B.
+engine = build/arena
+args = siege 1 10 6
+seed_env = SIEGE_FIRST
+seeds = 1-64
+show = def_lost_pct, att_lost_pct, waves_a, pushes_a
+set MIDWAY_EW = 1
+set MIDWAY_CONVOY = near
+vary MIDWAY_CMD_A+MIDWAY_CREW_A = green, regular, veteran
+vary MIDWAY_CMD_D+MIDWAY_CREW_D = green, regular, veteran
+vary DATA = data-exp-dc, data-exp-vec, data-exp-doc, data-exp-A2, data-exp-A2B

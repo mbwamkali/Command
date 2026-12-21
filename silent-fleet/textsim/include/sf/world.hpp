@@ -308,6 +308,7 @@ public:
     bool hearsRadar(const Ship& s, const Ship& emitter) const;
     double cmdX(int side) const;                    // commander grade step from regular: green -1.5, regular 0, veteran +1
     double crewSkill(int side, double skill) const; // crew skill with the commander's leadership lift (cmd_lift)
+    double dcMul(int side) const;                   // vet_dc: damage control / rebuild / shield regrowth speed by commander grade
     double deckMul(int side) const;                 // carrier deck timing multiplier (cmd_deck)
     double jamFactor(const Ship& sensor, const Ship* target) const;   // 1 = unjammed
     // command organization

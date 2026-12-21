@@ -1,0 +1,354 @@
+# History-lessons build: siege balance runs (2026-12-18)
+# All: attacker plan 6 (draw them out) + jammers + radar-killers (MIDWAY_EW=1), defender convoys every 2 days (MIDWAY_CONVOY=near).
+# File names: <variant>-<attacker commander>-<defender commander>. hp10k = Outpost part hp 10000 (data copy); hold24 = test switch MIDWAY_OUT_HOLD_H=24.
+
+== hold24-green-veteran
+  base commander requests 6 picket ships from HQ: granted
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  43%  att lost  49%  outpost hull  48%  carriers found first by defender (D  1.2h, A  4.8h)
+  run  1: parts GX BX SX siloX yardX stock 1308  garrison 1354  attacker   t=28.8h  def lost  30%  att lost  52%  outpost hull   2% OUT  carriers found first by defender (D  3.5h, A  5.2h)
+  run  2: parts GX BX SX siloX yardX stock 1260  garrison 1354  attacker   t=28.5h  def lost  25%  att lost  48%  outpost hull   2% OUT  carriers found first by defender (D  1.3h, A  4.2h)
+  run  3: parts GX BX SX siloX yardX stock 1356  garrison 1354  attacker   t=29.0h  def lost  33%  att lost  43%  outpost hull   2% OUT  carriers found first by defender (D  3.7h, A  5.2h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  26%  att lost  22%  outpost hull  93%  carriers found first by defender (D  1.1h, A  4.8h)
+  run  5: parts GX BX SX siloX yardX stock 1308  boarded: 3/5 sections held, garrison 297, marines 472  attacker   t=29.0h  def lost  52%  att lost  33%  outpost hull   1% OUT  carriers found first by defender (D  3.4h, A  5.2h)
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 4, attacker spent 0, 10-day limit 2; mean length 4.1 days.
+  attacker wins 4 (by capture 0), defender wins 2, draws 0; Outpost out of commission (bays+guns+shield gen) in 4
+
+== hold24-veteran-veteran
+  base commander requests 6 picket ships from HQ: granted
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  20%  att lost  30%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.4h)
+  run  1: parts GX BX SX siloX yardX stock 1404  garrison 1354  attacker   t=29.2h  def lost  19%  att lost  53%  outpost hull   2% OUT  carriers found first by defender (D  3.5h, A  5.2h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  30%  att lost  43%  outpost hull 100%  carriers found first by defender (D  1.3h, A  6.6h)
+  run  3: parts GX BX SX siloX yardX stock 1392  garrison 1354  attacker   t=29.3h  def lost  23%  att lost  55%  outpost hull   2% OUT  carriers found first by defender (D  3.7h, A  5.2h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  14%  att lost  36%  outpost hull  94%  carriers found first by defender (D  1.1h, A  4.0h)
+
+== hp10k-green-veteran
+  base commander requests 6 picket ships from HQ: granted
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1485  defender   t=240.0h  def lost  32%  att lost  37%  outpost hull  48%  carriers found first by defender (D  1.2h, A  4.8h)
+  run  1: parts GX BX SX siloX yardX stock 1308  garrison 1354  attacker   t= 5.0h  def lost   0%  att lost   7%  outpost hull   2% OUT  carriers found first by defender (D  3.5h, A -0.0h)
+  run  2: parts GX BX SX siloX yardX stock 1260  garrison 1354  attacker   t= 5.0h  def lost   5%  att lost  13%  outpost hull   2% OUT  carriers found first by defender (D  1.3h, A  4.2h)
+  run  3: parts GX BX SX siloX yardX stock 1356  garrison 1354  attacker   t= 5.2h  def lost   0%  att lost   7%  outpost hull   2% OUT  carriers found first by defender (D  3.7h, A -0.0h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  26%  att lost  22%  outpost hull  93%  carriers found first by defender (D  1.1h, A  4.8h)
+  run  5: parts GX BX SX siloX yardX stock 1308  garrison 1354  attacker   t= 5.0h  def lost   3%  att lost   5%  outpost hull   2% OUT  carriers found first by defender (D  3.4h, A -0.0h)
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 4, attacker spent 0, 10-day limit 2; mean length 3.5 days.
+  attacker wins 4 (by capture 0), defender wins 2, draws 0; Outpost out of commission (bays+guns+shield gen) in 4
+
+== hp10k-veteran-veteran
+  base commander requests 6 picket ships from HQ: granted
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  20%  att lost  30%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.4h)
+  run  1: parts GX BX SX siloX yardX stock 1404  garrison 1354  attacker   t= 5.2h  def lost   8%  att lost   5%  outpost hull   2% OUT  carriers found first by defender (D  3.5h, A -0.0h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  30%  att lost  43%  outpost hull 100%  carriers found first by defender (D  1.3h, A  6.6h)
+  run  3: parts GX BX SX siloX yardX stock 1392  garrison 1354  attacker   t= 5.3h  def lost   8%  att lost   7%  outpost hull   2% OUT  carriers found first by defender (D  3.7h, A  5.2h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  14%  att lost  36%  outpost hull  94%  carriers found first by defender (D  1.1h, A  4.0h)
+
+== p6-green-veteran
+  base commander requests 6 picket ships from HQ: granted
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  43%  att lost  49%  outpost hull  48%  carriers found first by defender (D  1.2h, A  4.8h)
+  run  1: parts GX BX SX siloX yardX stock 1308  garrison 1354  attacker   t= 4.8h  def lost   0%  att lost   7%  outpost hull   2% OUT  carriers found first by defender (D  3.5h, A -0.0h)
+  run  2: parts GX BX SX siloX yardX stock 1260  garrison 1354  attacker   t= 4.5h  def lost   5%  att lost  13%  outpost hull   2% OUT  carriers found first by defender (D  1.3h, A  4.2h)
+  run  3: parts GX BX SX siloX yardX stock 1356  garrison 1354  attacker   t= 5.0h  def lost   0%  att lost   7%  outpost hull   2% OUT  carriers found first by defender (D  3.7h, A -0.0h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  26%  att lost  22%  outpost hull  93%  carriers found first by defender (D  1.1h, A  4.8h)
+  run  5: parts GX BX SX siloX yardX stock 1308  garrison 1354  attacker   t= 5.0h  def lost   3%  att lost   5%  outpost hull   2% OUT  carriers found first by defender (D  3.4h, A -0.0h)
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 4, attacker spent 0, 10-day limit 2; mean length 3.5 days.
+  attacker wins 4 (by capture 0), defender wins 2, draws 0; Outpost out of commission (bays+guns+shield gen) in 4
+
+== p6-regular-regular
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  15%  att lost  46%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.6h)
+  run  1: parts GX BX SX siloX yardX stock 1404  garrison 1354  attacker   t= 5.0h  def lost   0%  att lost   5%  outpost hull   2% OUT  carriers found first by defender (D  3.4h, A -0.0h)
+  run  2: parts GX BX SX siloX yardX stock 1212  garrison 1354  attacker   t= 5.0h  def lost   4%  att lost  13%  outpost hull   2% OUT  carriers found first by defender (D  1.3h, A -0.0h)
+  run  3: parts GX BX SX siloX yardX stock 1404  garrison 1354  attacker   t= 5.2h  def lost   0%  att lost   0%  outpost hull   2% OUT  carriers found first by defender (D  3.6h, A -0.0h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost   7%  att lost  49%  outpost hull 100%  carriers found first by defender (D  1.2h, A  4.1h)
+  run  5: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1485  defender   t=240.0h  def lost  10%  att lost  44%  outpost hull  75%  carriers found first by defender (D  3.4h, A  5.2h)
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 3, attacker spent 0, 10-day limit 3; mean length 5.1 days.
+  attacker wins 3 (by capture 0), defender wins 3, draws 0; Outpost out of commission (bays+guns+shield gen) in 3
+
+== p6-veteran-green
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost   7%  att lost  60%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.6h)
+  run  1: parts GX BX SX siloX yardX stock 1404  garrison 1354  attacker   t= 5.2h  def lost   2%  att lost  10%  outpost hull   2% OUT  carriers found first by defender (D  3.5h, A -0.0h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  32%  att lost  48%  outpost hull 100%  carriers found first by defender (D  1.3h, A  4.4h)
+  run  3: parts GX BX SX siloX yardX stock 1404  garrison 1354  attacker   t= 5.3h  def lost   0%  att lost   5%  outpost hull   2% OUT  carriers found first by defender (D  3.7h, A  5.3h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost   7%  att lost  47%  outpost hull 100%  carriers found first by defender (D  1.2h, A  4.1h)
+  run  5: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1470  defender   t=240.0h  def lost  27%  att lost  17%  outpost hull  60%  carriers found first by defender (D  3.4h, A  5.2h)
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 2, attacker spent 0, 10-day limit 4; mean length 6.7 days.
+  attacker wins 2 (by capture 0), defender wins 4, draws 0; Outpost out of commission (bays+guns+shield gen) in 2
+
+== p6-veteran-veteran
+  base commander requests 6 picket ships from HQ: granted
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  20%  att lost  30%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.4h)
+  run  1: parts GX BX SX siloX yardX stock 1404  garrison 1354  attacker   t= 5.2h  def lost   8%  att lost   5%  outpost hull   2% OUT  carriers found first by defender (D  3.5h, A -0.0h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  30%  att lost  43%  outpost hull 100%  carriers found first by defender (D  1.3h, A  6.6h)
+  run  3: parts GX BX SX siloX yardX stock 1392  garrison 1354  attacker   t= 5.3h  def lost   8%  att lost  10%  outpost hull   2% OUT  carriers found first by defender (D  3.7h, A  5.2h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  14%  att lost  36%  outpost hull  94%  carriers found first by defender (D  1.1h, A  4.0h)
+  run  5: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1396  defender   t=240.0h  def lost  18%  att lost  48%  outpost hull   2%  carriers found first by defender (D  3.4h, A  5.2h)
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 2, attacker spent 0, 10-day limit 4; mean length 6.7 days.
+  attacker wins 2 (by capture 0), defender wins 4, draws 0; Outpost out of commission (bays+guns+shield gen) in 2
+
+# Raid-limit runs (2026-12-18). rp2/rp3 = raid_parts 2/3; focus = 1 part; press/hunt = AI fixes; bw0/hunt0/res0/doubt0 = habit switched off.
+
+== bw0-veteran-green
+  run  0: parts Go Bo So siloo yardo stock  416  garrison 1500  defender   t=15.5h  def lost   7%  att lost  69%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.6h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost   7%  att lost  50%  outpost hull   2%  carriers found first by defender (D  3.4h, A  5.2h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost   7%  att lost  45%  outpost hull 100%  carriers found first by defender (D  1.3h, A  5.2h)
+  run  3: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost  26%  att lost  45%  outpost hull   2%  carriers found first by defender (D  3.6h, A  5.2h)
+Outpost siege at Midway scale: 4 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 0, attacker spent 1, 10-day limit 3; mean length 7.7 days.
+  attacker wins 0 (by capture 0), defender wins 4, draws 0; Outpost out of commission (bays+guns+shield gen) in 0
+
+== bw0-veteran-veteran
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  17%  att lost  32%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.7h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  19%  att lost  44%  outpost hull   2%  carriers found first by defender (D  3.5h, A  8.8h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  25%  att lost  42%  outpost hull 100%  carriers found first by defender (D  1.3h, A  4.1h)
+
+== doubt0-rr
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  51%  att lost  41%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.4h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost  16%  att lost  49%  outpost hull   2%  carriers found first by defender (D  3.4h, A  5.2h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost  27%  att lost  50%  outpost hull   2%  carriers found first by defender (D  1.3h, A  4.2h)
+  run  3: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1428  defender   t=240.0h  def lost  13%  att lost  47%  outpost hull   2%  carriers found first by defender (D  3.6h, A  5.2h)
+Outpost siege at Midway scale: 4 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 0, attacker spent 0, 10-day limit 4; mean length 10.0 days.
+  attacker wins 0 (by capture 0), defender wins 4, draws 0; Outpost out of commission (bays+guns+shield gen) in 0
+
+== doubt0-rr23
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost  27%  att lost  50%  outpost hull   2%  carriers found first by defender (D  1.3h, A  4.2h)
+  run  3: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1428  defender   t=240.0h  def lost  13%  att lost  47%  outpost hull   2%  carriers found first by defender (D  3.6h, A  5.2h)
+Outpost siege at Midway scale: 2 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 0, attacker spent 0, 10-day limit 2; mean length 10.0 days.
+  attacker wins 0 (by capture 0), defender wins 2, draws 0; Outpost out of commission (bays+guns+shield gen) in 0
+
+== focus-green-veteran
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  30%  att lost  46%  outpost hull  23%  carriers found first by defender (D  1.2h, A  4.8h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost   6%  att lost  40%  outpost hull   2%  carriers found first by defender (D  3.5h, A  5.2h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1402  defender   t=240.0h  def lost  18%  att lost  40%  outpost hull   2%  carriers found first by defender (D  1.3h, A  4.2h)
+  run  3: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1415  defender   t=240.0h  def lost  26%  att lost  44%  outpost hull   2%  carriers found first by defender (D  3.7h, A  5.2h)
+
+== focus-regular-regular
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  15%  att lost  46%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.6h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost   7%  att lost  46%  outpost hull   2%  carriers found first by defender (D  3.4h, A  5.2h)
+  run  2: parts GX BX SX siloX yardo stock 1120  garrison 1383  attacker   t= 6.7h  def lost   4%  att lost  19%  outpost hull   2% OUT  carriers found first by defender (D  1.3h, A  5.2h)
+  run  3: parts GX BX SX siloX yardo stock 1393  garrison 1369  attacker   t=18.7h  def lost  19%  att lost  28%  outpost hull   2% OUT  carriers found first by defender (D  3.6h, A  5.2h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost   7%  att lost  49%  outpost hull 100%  carriers found first by defender (D  1.2h, A  4.1h)
+  run  5: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  10%  att lost  58%  outpost hull   2%  carriers found first by defender (D  3.4h, A  5.2h)
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 2, attacker spent 0, 10-day limit 4; mean length 6.8 days.
+  attacker wins 2 (by capture 0), defender wins 4, draws 0; Outpost out of commission (bays+guns+shield gen) in 2
+
+== focus-veteran-green
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost   7%  att lost  60%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.6h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  33%  att lost  31%  outpost hull   2%  carriers found first by defender (D  3.5h, A  5.2h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  32%  att lost  48%  outpost hull 100%  carriers found first by defender (D  1.3h, A  4.4h)
+  run  3: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  34%  att lost  30%  outpost hull   2%  carriers found first by defender (D  3.7h, A  5.3h)
+
+== focus-veteran-veteran
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  20%  att lost  30%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.4h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  14%  att lost  45%  outpost hull   2%  carriers found first by defender (D  3.5h, A  5.2h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  30%  att lost  43%  outpost hull 100%  carriers found first by defender (D  1.3h, A  6.6h)
+  run  3: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  32%  att lost  41%  outpost hull   2%  carriers found first by defender (D  3.7h, A  5.2h)
+
+== hunt-green-veteran
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  30%  att lost  46%  outpost hull  23%  carriers found first by defender (D  1.2h, A  4.8h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost   6%  att lost  37%  outpost hull   2%  carriers found first by defender (D  3.5h, A  5.2h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1414  defender   t=240.0h  def lost  12%  att lost  40%  outpost hull   2%  carriers found first by defender (D  1.3h, A  4.2h)
+  run  3: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1399  defender   t=240.0h  def lost  19%  att lost  44%  outpost hull   2%  carriers found first by defender (D  3.7h, A  5.2h)
+
+== hunt-regular-regular
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  15%  att lost  46%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.6h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost   7%  att lost  46%  outpost hull   2%  carriers found first by defender (D  3.4h, A  5.2h)
+  run  2: parts GX BX SX siloX yardo stock 1120  garrison 1383  attacker   t= 6.7h  def lost   4%  att lost  19%  outpost hull   2% OUT  carriers found first by defender (D  1.3h, A  5.2h)
+  run  3: parts GX BX SX siloX yardo stock 1381  garrison 1369  attacker   t=15.8h  def lost  16%  att lost  32%  outpost hull   2% OUT  carriers found first by defender (D  3.6h, A  5.2h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost   7%  att lost  49%  outpost hull 100%  carriers found first by defender (D  1.2h, A  4.1h)
+  run  5: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  10%  att lost  58%  outpost hull   2%  carriers found first by defender (D  3.4h, A  5.2h)
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 2, attacker spent 0, 10-day limit 4; mean length 6.8 days.
+  attacker wins 2 (by capture 0), defender wins 4, draws 0; Outpost out of commission (bays+guns+shield gen) in 2
+
+== hunt-veteran-green
+  run  0: parts Go Bo So siloo yardo stock  416  garrison 1500  defender   t=15.5h  def lost   7%  att lost  69%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.6h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost   7%  att lost  50%  outpost hull   2%  carriers found first by defender (D  3.4h, A  5.2h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost   7%  att lost  45%  outpost hull 100%  carriers found first by defender (D  1.3h, A  5.2h)
+  run  3: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost  26%  att lost  45%  outpost hull   2%  carriers found first by defender (D  3.6h, A  5.2h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  13%  att lost  43%  outpost hull 100%  carriers found first by defender (D  1.2h, A  4.1h)
+  run  5: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1485  defender   t=240.0h  def lost  10%  att lost  49%  outpost hull  78%  carriers found first by defender (D  3.4h, A  5.2h)
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 0, attacker spent 1, 10-day limit 5; mean length 8.4 days.
+  attacker wins 0 (by capture 0), defender wins 6, draws 0; Outpost out of commission (bays+guns+shield gen) in 0
+
+== hunt-veteran-veteran
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  45%  att lost  29%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.7h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  19%  att lost  44%  outpost hull   2%  carriers found first by defender (D  3.5h, A  8.8h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  25%  att lost  42%  outpost hull 100%  carriers found first by defender (D  1.3h, A  4.1h)
+  run  3: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  13%  att lost  56%  outpost hull   2%  carriers found first by defender (D  3.7h, A  5.2h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  20%  att lost  32%  outpost hull 100%  carriers found first by defender (D  1.1h, A  4.0h)
+
+== hunt0-veteran-green
+  run  0: parts Go Bo So siloo yardo stock  416  garrison 1500  defender   t=15.5h  def lost   7%  att lost  69%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.6h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost   7%  att lost  50%  outpost hull   2%  carriers found first by defender (D  3.4h, A  5.2h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost   7%  att lost  45%  outpost hull 100%  carriers found first by defender (D  1.3h, A  5.2h)
+  run  3: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost  26%  att lost  45%  outpost hull   2%  carriers found first by defender (D  3.6h, A  5.2h)
+Outpost siege at Midway scale: 4 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 0, attacker spent 1, 10-day limit 3; mean length 7.7 days.
+  attacker wins 0 (by capture 0), defender wins 4, draws 0; Outpost out of commission (bays+guns+shield gen) in 0
+
+== hunt0-veteran-veteran
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  56%  att lost  32%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.7h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost   9%  att lost  41%  outpost hull   2%  carriers found first by defender (D  3.5h, A  7.3h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost   9%  att lost  42%  outpost hull 100%  carriers found first by defender (D  1.3h, A  4.1h)
+
+== lock120-green-veteran
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  30%  att lost  46%  outpost hull  23%  carriers found first by defender (D  1.2h, A  4.8h)
+  run  1: parts GX BX SX siloX yardo stock 1308  garrison 1383  attacker   t= 6.3h  def lost   0%  att lost  12%  outpost hull   2% OUT  carriers found first by defender (D  3.5h, A  5.2h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1399  defender   t=240.0h  def lost  11%  att lost  40%  outpost hull   2%  carriers found first by defender (D  1.3h, A  4.2h)
+  run  3: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1415  defender   t=240.0h  def lost  26%  att lost  44%  outpost hull   2%  carriers found first by defender (D  3.7h, A  5.2h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  26%  att lost  22%  outpost hull  93%  carriers found first by defender (D  1.1h, A  4.8h)
+  run  5: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1385  defender   t=240.0h  def lost  23%  att lost  47%  outpost hull   2%  carriers found first by defender (D  3.4h, A  5.2h)
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 1, attacker spent 0, 10-day limit 5; mean length 8.4 days.
+  attacker wins 1 (by capture 0), defender wins 5, draws 0; Outpost out of commission (bays+guns+shield gen) in 1
+
+== lock120-veteran-veteran
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  20%  att lost  30%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.4h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  14%  att lost  45%  outpost hull   2%  carriers found first by defender (D  3.5h, A  5.2h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  30%  att lost  43%  outpost hull 100%  carriers found first by defender (D  1.3h, A  6.6h)
+  run  3: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  32%  att lost  41%  outpost hull   2%  carriers found first by defender (D  3.7h, A  5.2h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  14%  att lost  36%  outpost hull  94%  carriers found first by defender (D  1.1h, A  4.0h)
+  run  5: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  37%  att lost  31%  outpost hull   2%  carriers found first by defender (D  3.4h, A  5.2h)
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 0, attacker spent 0, 10-day limit 6; mean length 10.0 days.
+  attacker wins 0 (by capture 0), defender wins 6, draws 0; Outpost out of commission (bays+guns+shield gen) in 0
+
+== press-green-veteran
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  30%  att lost  46%  outpost hull  23%  carriers found first by defender (D  1.2h, A  4.8h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost   6%  att lost  37%  outpost hull   2%  carriers found first by defender (D  3.5h, A  5.2h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1414  defender   t=240.0h  def lost  12%  att lost  40%  outpost hull   2%  carriers found first by defender (D  1.3h, A  4.2h)
+  run  3: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1399  defender   t=240.0h  def lost  19%  att lost  44%  outpost hull   2%  carriers found first by defender (D  3.7h, A  5.2h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  26%  att lost  22%  outpost hull  93%  carriers found first by defender (D  1.1h, A  4.8h)
+  run  5: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1428  defender   t=240.0h  def lost  23%  att lost  47%  outpost hull   2%  carriers found first by defender (D  3.4h, A  5.2h)
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 0, attacker spent 0, 10-day limit 6; mean length 10.0 days.
+  attacker wins 0 (by capture 0), defender wins 6, draws 0; Outpost out of commission (bays+guns+shield gen) in 0
+
+== press-regular-regular
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  15%  att lost  46%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.6h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost   7%  att lost  46%  outpost hull   2%  carriers found first by defender (D  3.4h, A  5.2h)
+  run  2: parts GX BX SX siloX yardo stock 1120  garrison 1383  attacker   t= 6.7h  def lost   4%  att lost  19%  outpost hull   2% OUT  carriers found first by defender (D  1.3h, A  5.2h)
+  run  3: parts GX BX SX siloX yardo stock 1381  garrison 1369  attacker   t=15.8h  def lost  16%  att lost  32%  outpost hull   2% OUT  carriers found first by defender (D  3.6h, A  5.2h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost   7%  att lost  49%  outpost hull 100%  carriers found first by defender (D  1.2h, A  4.1h)
+  run  5: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  10%  att lost  58%  outpost hull   2%  carriers found first by defender (D  3.4h, A  5.2h)
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 2, attacker spent 0, 10-day limit 4; mean length 6.8 days.
+  attacker wins 2 (by capture 0), defender wins 4, draws 0; Outpost out of commission (bays+guns+shield gen) in 2
+
+== press-veteran-green
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost   7%  att lost  60%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.6h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  36%  att lost  31%  outpost hull   2%  carriers found first by defender (D  3.5h, A  5.2h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  32%  att lost  48%  outpost hull 100%  carriers found first by defender (D  1.3h, A  4.4h)
+  run  3: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  32%  att lost  32%  outpost hull   2%  carriers found first by defender (D  3.7h, A  5.3h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost   7%  att lost  47%  outpost hull 100%  carriers found first by defender (D  1.2h, A  4.1h)
+  run  5: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost  20%  att lost  43%  outpost hull   2%  carriers found first by defender (D  3.4h, A  5.2h)
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 0, attacker spent 0, 10-day limit 6; mean length 10.0 days.
+  attacker wins 0 (by capture 0), defender wins 6, draws 0; Outpost out of commission (bays+guns+shield gen) in 0
+
+== press-veteran-veteran
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  20%  att lost  30%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.4h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  14%  att lost  45%  outpost hull   2%  carriers found first by defender (D  3.5h, A  5.2h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  30%  att lost  43%  outpost hull 100%  carriers found first by defender (D  1.3h, A  6.6h)
+  run  3: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  32%  att lost  36%  outpost hull   2%  carriers found first by defender (D  3.7h, A  5.2h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  14%  att lost  36%  outpost hull  94%  carriers found first by defender (D  1.1h, A  4.0h)
+  run  5: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  35%  att lost  31%  outpost hull   2%  carriers found first by defender (D  3.4h, A  5.2h)
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 0, attacker spent 0, 10-day limit 6; mean length 10.0 days.
+  attacker wins 0 (by capture 0), defender wins 6, draws 0; Outpost out of commission (bays+guns+shield gen) in 0
+
+== rebuild6-green-veteran
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  16%  att lost  54%  outpost hull  23%  carriers found first by defender (D  1.2h, A  4.8h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost   6%  att lost  43%  outpost hull   2%  carriers found first by defender (D  3.5h, A  5.2h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost  22%  att lost  40%  outpost hull   2%  carriers found first by defender (D  1.3h, A  4.2h)
+  run  3: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1399  defender   t=240.0h  def lost  18%  att lost  48%  outpost hull   2%  carriers found first by defender (D  3.7h, A  5.2h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  26%  att lost  22%  outpost hull  93%  carriers found first by defender (D  1.1h, A  4.8h)
+  run  5: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost  18%  att lost  48%  outpost hull   2%  carriers found first by defender (D  3.4h, A  5.2h)
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 0, attacker spent 0, 10-day limit 6; mean length 10.0 days.
+  attacker wins 0 (by capture 0), defender wins 6, draws 0; Outpost out of commission (bays+guns+shield gen) in 0
+
+== rebuild6-veteran-veteran
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  20%  att lost  30%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.4h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  18%  att lost  55%  outpost hull   2%  carriers found first by defender (D  3.5h, A  5.2h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  30%  att lost  43%  outpost hull 100%  carriers found first by defender (D  1.3h, A  6.6h)
+  run  3: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  14%  att lost  55%  outpost hull   2%  carriers found first by defender (D  3.7h, A  5.2h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  14%  att lost  36%  outpost hull  94%  carriers found first by defender (D  1.1h, A  4.0h)
+  run  5: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost  26%  att lost  48%  outpost hull   2%  carriers found first by defender (D  3.4h, A  5.2h)
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 0, attacker spent 0, 10-day limit 6; mean length 10.0 days.
+  attacker wins 0 (by capture 0), defender wins 6, draws 0; Outpost out of commission (bays+guns+shield gen) in 0
+
+== res0-vg
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost   7%  att lost  52%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.6h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1428  defender   t=240.0h  def lost   7%  att lost  49%  outpost hull   2%  carriers found first by defender (D  3.4h, A  5.2h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost   8%  att lost  53%  outpost hull   2%  carriers found first by defender (D  1.3h, A  5.2h)
+  run  3: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1428  defender   t=240.0h  def lost   7%  att lost  48%  outpost hull   2%  carriers found first by defender (D  3.6h, A  5.2h)
+Outpost siege at Midway scale: 4 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 0, attacker spent 0, 10-day limit 4; mean length 10.0 days.
+  attacker wins 0 (by capture 0), defender wins 4, draws 0; Outpost out of commission (bays+guns+shield gen) in 0
+
+== res0-vv
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  61%  att lost  34%  outpost hull  96%  carriers found first by defender (D  1.2h, A  3.8h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1471  defender   t=240.0h  def lost   9%  att lost  59%  outpost hull   1%  carriers found first by defender (D  3.5h, A  5.2h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  17%  att lost  37%  outpost hull 100%  carriers found first by defender (D  1.4h, A  8.5h)
+  run  3: parts GX BX SX siloX yardo stock 1404  garrison 1383  attacker   t=13.0h  def lost  15%  att lost  51%  outpost hull   2% OUT  carriers found first by defender (D  3.7h, A  5.2h)
+Outpost siege at Midway scale: 4 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 1, attacker spent 0, 10-day limit 3; mean length 7.6 days.
+  attacker wins 1 (by capture 0), defender wins 3, draws 0; Outpost out of commission (bays+guns+shield gen) in 1
+
+== rp2-green-veteran
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost  23%  att lost  51%  outpost hull  23%  carriers found first by defender (D  1.2h, A  4.8h)
+  run  1: parts GX BX SX siloo yardX stock 1500  convoys 4/4 in, 0 sunk  garrison 1383  defender   t=240.0h  def lost   6%  att lost  46%  outpost hull   2% OUT  carriers found first by defender (D  3.5h, A  5.2h)
+  run  2: parts GX BX SX siloX yardo stock 1260  garrison 1383  attacker   t= 5.0h  def lost   5%  att lost  13%  outpost hull   2% OUT  carriers found first by defender (D  1.3h, A  4.2h)
+  run  3: parts GX BX SX siloX yardo stock 1215  garrison 1356  attacker   t=16.7h  def lost  18%  att lost  38%  outpost hull   2% OUT  carriers found first by defender (D  3.7h, A  5.2h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  26%  att lost  22%  outpost hull  93%  carriers found first by defender (D  1.1h, A  4.8h)
+  run  5: parts GX BX SX siloX yardX stock  872  garrison 1354  attacker   t=13.0h  def lost  12%  att lost  42%  outpost hull   2% OUT  carriers found first by defender (D  3.4h, A  5.2h)
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 3, attacker spent 0, 10-day limit 3; mean length 5.2 days.
+  attacker wins 3 (by capture 0), defender wins 3, draws 0; Outpost out of commission (bays+guns+shield gen) in 4
+
+== rp2-veteran-veteran
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  45%  att lost  29%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.7h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1442  defender   t=240.0h  def lost  36%  att lost  38%  outpost hull   2%  carriers found first by defender (D  3.5h, A  5.2h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  25%  att lost  42%  outpost hull 100%  carriers found first by defender (D  1.3h, A  4.1h)
+  run  3: parts GX BX SX siloX yardo stock 1404  garrison 1383  attacker   t=12.8h  def lost   9%  att lost  53%  outpost hull   2% OUT  carriers found first by defender (D  3.7h, A  5.2h)
+
+== rp3-green-veteran
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1426  defender   t=240.0h  def lost  39%  att lost  47%  outpost hull  23%  carriers found first by defender (D  1.2h, A  4.8h)
+  run  1: parts GX BX SX siloX yardX stock 1308  garrison 1354  attacker   t= 6.3h  def lost   0%  att lost  12%  outpost hull   2% OUT  carriers found first by defender (D  3.5h, A  5.2h)
+  run  2: parts GX BX SX siloX yardX stock 1260  garrison 1354  attacker   t= 5.0h  def lost   5%  att lost  13%  outpost hull   2% OUT  carriers found first by defender (D  1.3h, A  4.2h)
+  run  3: parts GX BX SX siloX yardX stock 1356  garrison 1354  attacker   t=12.8h  def lost  12%  att lost  34%  outpost hull   2% OUT  carriers found first by defender (D  3.7h, A  5.2h)
+  run  4: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  26%  att lost  22%  outpost hull  93%  carriers found first by defender (D  1.1h, A  4.8h)
+  run  5: parts GX BX SX siloX yardX stock 1308  garrison 1354  attacker   t= 7.0h  def lost   3%  att lost  14%  outpost hull   2% OUT  carriers found first by defender (D  3.4h, A  5.2h)
+Outpost siege at Midway scale: 6 runs of up to 10 days. Attacker wins only by putting the Outpost out of commission
+(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out 4, attacker spent 0, 10-day limit 2; mean length 3.5 days.
+  attacker wins 4 (by capture 0), defender wins 2, draws 0; Outpost out of commission (bays+guns+shield gen) in 4
+
+== rp3-veteran-veteran
+  run  0: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  45%  att lost  29%  outpost hull 100%  carriers found first by defender (D  1.2h, A  3.7h)
+  run  1: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1412  defender   t=240.0h  def lost  32%  att lost  41%  outpost hull   2%  carriers found first by defender (D  3.5h, A  5.2h)
+  run  2: parts Go Bo So siloo yardo stock 1500  convoys 4/4 in, 0 sunk  garrison 1500  defender   t=240.0h  def lost  25%  att lost  42%  outpost hull 100%  carriers found first by defender (D  1.3h, A  4.1h)
+  run  3: parts GX BX SX siloX yardX stock 1404  garrison 1354  attacker   t=12.8h  def lost   9%  att lost  54%  outpost hull   2% OUT  carriers found first by defender (D  3.7h, A  5.2h)
+
+== 2026-12-19 veteran attacker fixes (plan 6 + jammers, near convoys, defender veteran, seeds 0-15)
+  before fixes: veteran attacker 1/14, green ~10/16
+  one habit on at a time (before fixes): none 4/8, vectoring 1/8, belief 2/8, hunting 3/8, bay window 3/8
+  after vectoring fix: vectoring-only 4/8; after confirmed-carriers fix: veteran 2/8, green 5/8
+  after fighter-only picket hunting: veteran 3/16
+  after reserve for defenders only: veteran 7/16 (s0 2/4, s4 1/4, s8 1/4, s12 3/4)
+  green on the same code: 10/16 (s0 3/4, s4 2/4, s8 2/4, s12 3/4)
+  veteran with picket hunting off: 7/16; with bay-window strikes off: 8/16 (neither habit is the cause)
+  seeds 16-31: veteran 7/16, green 8/15 (one run unfinished)
+  overall: veteran attacker 14/32 (44%), green 18/31 (58%); the gap is about one standard error, so it may be chance
+
+== 2026-12-19 skill in every hit (skill_hit 0.3, skill_guard 0.3, skill_crit 1.0); crews and commanders same grade
+  arena grades, rule off -> on: veteran vs green 79% -> 85%, veteran vs regular 62% -> 66%, regular vs trained 64% -> 67%
+  siege vs veteran defence (cmd+crew): veteran attacker 5/16 (s0 2/4, s4 1/4, s8 0/4, s12 2/4), green attacker 0/16

@@ -12,6 +12,7 @@ and crews carry out (or push back on) your orders.
   [ENGINE_API.md](silent-fleet/textsim/ENGINE_API.md) for the engine interface, and
   [GUESSES.md](silent-fleet/textsim/GUESSES.md) for design calls still open for review.
 - `silent-fleet/index.html` - browser prototype (real-time-with-pause star map).
+- `silent-fleet/docs/setting-the-sundering.md` - civil war setting and factions (The Sundering).
 - `silent-fleet/roster-numbers-archive-2026-12-17.md` - archived roster and numbers notes.
 
 ## Quick start

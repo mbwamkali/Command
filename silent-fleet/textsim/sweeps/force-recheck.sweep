@@ -1,0 +1,14 @@
+# Force-ratio puzzle, second look: the two puzzle points (1.61 and 1.98 : 1) on 64 fresh seeds each.
+# If 1.61 still beats 1.98, it is the fleet mix; if they swap or even out, it was luck of the seeds.
+engine = build/arena
+args = siege 1 10 6
+seed_env = SIEGE_FIRST
+seeds = 32-95
+show = hours, def_lost_pct, att_lost_pct
+set MIDWAY_CONVOY = near
+set MIDWAY_EW = 1
+set MIDWAY_CMD_D = regular
+set MIDWAY_CREW_D = regular
+set MIDWAY_CMD_A = regular
+set MIDWAY_CREW_A = regular
+vary MIDWAY_ATT_SCALE = 1.25, 1.5

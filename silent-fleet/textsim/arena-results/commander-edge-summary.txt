@@ -1,0 +1,40 @@
+Commander edge (Jared 2026-12-19): "an experienced crew and commander should have a serious advantage... an inexperienced
+side should almost never win a major assault against an experienced opponent of similar size."
+Each side's commander and crews share a grade. Siege plan 6, near convoys, 32 seeds per cell. Attacker wins out of 32.
+
+Levers are tuning keys, all 0 (off) by default; each scales with the commander's grade x = (skill - 0.5) / 0.2:
+regular 0, veteran +1, trained -0.5, green -1.5.
+  cmd_lift         crew skill + cmd_lift * x for every ship and squadron of the side (leadership)
+  cmd_jam_resist   share of jamming loss removed = cmd_jam_resist * x
+  cmd_deck         carrier bay cycle and bay shield times * (1 - cmd_deck * x)
+  strike_leash_km  experienced: bombers only at contacts this close (known carriers excepted); strike_keep_frac: share kept aboard
+
+Round 1+2, jamming on (defender <- attacker):
+                          vet<-green  green<-vet  reg<-reg  vet<-reg  reg<-vet
+  today                        2          16          7        12        14
+  leadership +0.1              0          24          7         9        10
+  leadership +0.2              0          27          7         3        14
+  leadership +0.3              0          26          7         2        19
+  strike leash 200 km, keep 1/3  15         1          7        23         0   (backfires: bombers can't reach)
+  jamming 0.3 (fixed)          6          16          7        10        14
+  faster deck 0.3              5          19          7        13        11
+  lift +0.2 + jamming          0          26          7        10        14
+  lift +0.2 + deck             0          25          7         4        16
+  lift +0.2 + jamming + deck   0          26          7         8        16
+  all four (with leash)        3           7          7        17         0
+(round-1 "jamming" row was 2/16/7/12/14: a bug, the lever was hooked into only one of the two places jamming is applied.)
+
+Full grade grid, today -> leadership +0.2 (attacker wins of 32):
+  jamming on       att green   att regular   att veteran
+  def green         8 -> 10     15 -> 19      16 -> 27
+  def regular       4 ->  5      7 ->  7      14 -> 14
+  def veteran       2 ->  0     12 ->  3      11 ->  9
+  jamming off
+  def green         4 ->  2      6 -> 15       5 -> 25
+  def regular       2 ->  1      3 ->  3       2 ->  3
+  def veteran       0 ->  0      1 ->  0       2 ->  2
+
+Reading: leadership +0.2 (one grade step) meets both targets with jamming on (green never beats veteran: 0/32;
+veteran beats green 84%) and leaves regular vs regular unchanged. With jamming off, a veteran attacker now beats a green
+defender 78% (was 16%). A veteran attacker still gains nothing against a regular defender: the siege's fortified
+station limits any attacker. The other levers add nothing measurable on top. Defaults not changed: Jared's call.

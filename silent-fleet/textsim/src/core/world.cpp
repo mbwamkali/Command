@@ -1,6 +1,7 @@
 // World setup, lookups and the order API.
 #include "sf/world.hpp"
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <sstream>
 
@@ -9,7 +10,7 @@ namespace sf {
 const char* compName(Comp c) {
     switch (c) {
     case Comp::Engines: return "engines"; case Comp::Sensors: return "sensors"; case Comp::Guns: return "main guns";
-    case Comp::ShieldGen: return "shield generator"; case Comp::Bays: return "launch bays"; default: return "?";
+    case Comp::ShieldGen: return "shield generator"; case Comp::Bays: return "launch bays"; case Comp::Stores: return "supply silos"; case Comp::Yard: return "repair yard"; default: return "?";
     }
 }
 const char* speedName(SpeedSet s) {
@@ -41,8 +42,10 @@ int World::addShip(int side, const std::string& cls, const std::string& callsign
     if (shipByCallsign(callsign)) { err = "duplicate callsign " + callsign; return -1; }
     Ship s; s.id = nextId_++; s.side = side; s.cls = c; s.callsign = callsign; s.name = name;
     s.pos = pos; s.prevPos = pos; s.heading = heading; s.prevHeading = heading; s.wantHeading = heading; s.skill = skill;
-    s.shield = c->shield; s.hull = c->hull; s.salvosLeft = c->gun.salvos; s.torpsLeft = c->torp_count;
-    s.battery_s = c->cloak_battery_min * 60; s.airTorps = c->air_torps;
+    s.shield = c->shield; s.hull = c->hull; s.shellLeft = c->shell_t * db_.tuning.t_raw; s.salvosLeft = c->gun.salvos; s.torpsLeft = c->torp_count; s.armsLeft = c->arm_count; s.marinesLeft = c->marines;
+    for (auto& h : s.heldBy) h = side;
+    if (c->station && c->garrison > 0) for (Comp p : {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores, Comp::Yard}) s.garrison[size_t(p)] = c->garrison / 5.0;
+    s.battery_s = c->cloak_battery_min * 60; s.airTorps = c->air_torps; s.supplyLeft = c->supply;
     for (auto& h : c->hangar) s.hangar[h.first] += h.second;
     s.speedSet = SpeedSet::Stop;
     ships.push_back(s);
@@ -58,14 +61,32 @@ void World::start() {
     for (size_t i = 0; i < sides.size(); ++i) sides[i].startPoints = sidePoints(int(i), true);
     for (auto& r : reinforcements) {
         const ShipClass* c = db_.ship(r.cls);
-        if (c) sides[r.side].startPoints += c->cost;
+        if (c && r.convoyTo < 0) sides[r.side].startPoints += c->cost;   // convoys come and go; they aren't part of the fighting force
     }
 }
 
-Ship* World::ship(int id) { for (auto& s : ships) if (s.id == id) return &s; return nullptr; }
-const Ship* World::ship(int id) const { for (auto& s : ships) if (s.id == id) return &s; return nullptr; }
-Squadron* World::squad(int id) { for (auto& q : squads) if (q.id == id) return &q; return nullptr; }
-const Squadron* World::squad(int id) const { for (auto& q : squads) if (q.id == id) return &q; return nullptr; }
+Ship* World::ship(int id) { int i = shipIdx_.find(ships, id); return i < 0 ? nullptr : &ships[size_t(i)]; }
+const Ship* World::ship(int id) const { int i = shipIdx_.find(ships, id); return i < 0 ? nullptr : &ships[size_t(i)]; }
+Squadron* World::squad(int id) { int i = squadIdx_.find(squads, id); return i < 0 ? nullptr : &squads[size_t(i)]; }
+const Squadron* World::squad(int id) const { int i = squadIdx_.find(squads, id); return i < 0 ? nullptr : &squads[size_t(i)]; }
+const std::vector<std::pair<int, Contact*>>& World::contactList(int side) {
+    if (flat_.size() < sides.size()) flat_.resize(sides.size());
+    auto& m = sides[size_t(side)].contacts; auto& f = flat_[size_t(side)];
+    if (f.of != &m || f.n != m.size() || f.ver != contactsVer_) {
+        f.v.clear(); f.v.reserve(m.size());
+        for (auto& [id, c] : m) f.v.emplace_back(id, &c);
+        f.of = &m; f.n = m.size(); f.ver = contactsVer_;
+    }
+    return f.v;
+}
+std::vector<int> World::liveSquads() const {
+    if (squads.size() < liveSqSeen_) { liveSq_.clear(); liveSqSeen_ = 0; }
+    size_t k = 0;   // drop the ones that landed or were lost (a squadron never becomes active again)
+    for (int i : liveSq_) if (squads[size_t(i)].alive()) liveSq_[k++] = i;
+    liveSq_.resize(k);
+    for (; liveSqSeen_ < squads.size(); ++liveSqSeen_) if (squads[liveSqSeen_].alive()) liveSq_.push_back(int(liveSqSeen_));
+    return liveSq_;
+}
 Ship* World::shipByCallsign(const std::string& cs) { for (auto& s : ships) if (s.callsign == cs) return &s; return nullptr; }
 Squadron* World::squadByCallsign(const std::string& cs) { for (auto& q : squads) if (q.callsign == cs) return &q; return nullptr; }
 
@@ -223,7 +244,7 @@ std::string World::impl_orderLaunch(int id, const std::string& craft, int count,
     double cycles = std::ceil(double(slots) / (8.0 * bays));
     double startAt = std::max(t_, s->launchQ.empty() ? t_ : s->launchQ.back().readyAt);
     LaunchReq r; r.craft = craft; r.count = count; r.mission = int(m); r.target = target; r.point = point;
-    r.guard = guard < 0 && m == Mission::CAP ? s->id : guard; r.readyAt = startAt + cycles * 30; r.groupTag = groupTag;
+    r.guard = guard < 0 && m == Mission::CAP ? s->id : guard; r.readyAt = startAt + cycles * 30 * deckMul(s->side); r.groupTag = groupTag;
     s->launchQ.push_back(r);
     return "";
 }
@@ -246,7 +267,7 @@ std::string World::impl_orderJump(int id) {
 namespace {
 OrderRecord rec(double t, OrderKind k, int unit) { OrderRecord r; r.t = t; r.kind = k; r.unit = unit; return r; }
 }
-#define SF_RECORD(expr, build) do { std::string e_ = (expr); if (e_.empty()) { OrderRecord r_ = build; orderLog.push_back(r_); } return e_; } while (0)
+#define SF_RECORD(expr, build) do { std::string e_ = (expr); if (e_.empty()) { OrderRecord r_ = build; logOrder(r_); } return e_; } while (0)
 std::string World::orderMove(int s, Vec2 d) { SF_RECORD(impl_orderMove(s, d), ([&]{ auto r = rec(t_, OrderKind::Move, s); r.p = d; return r; })()); }
 std::string World::orderHeading(int s, double deg) { SF_RECORD(impl_orderHeading(s, deg), ([&]{ auto r = rec(t_, OrderKind::Heading, s); r.v = deg; return r; })()); }
 std::string World::orderSpeed(int s, SpeedSet sp) { SF_RECORD(impl_orderSpeed(s, sp), ([&]{ auto r = rec(t_, OrderKind::Speed, s); r.n = int(sp); return r; })()); }
@@ -265,6 +286,49 @@ std::string World::orderLaunch(int s, const std::string& craft, int count, Missi
 }
 std::string World::orderRecall(int q) { SF_RECORD(impl_orderRecall(q), rec(t_, OrderKind::Recall, q)); }
 std::string World::orderJump(int s) { SF_RECORD(impl_orderJump(s), rec(t_, OrderKind::Jump, s)); }
+std::string World::orderArms(int id, int enemy) {
+    std::string res = [&]() -> std::string {
+        Ship* s; auto e = checkOwn(id, s); if (!e.empty()) return e;
+        if (s->armsLeft <= 0) return s->callsign + " has no anti-radiation missiles";
+        if (t_ < s->armReadyT) return "launcher still reloading";
+        const Ship* em = ship(enemy); if (!em || !hearsRadar(*s, *em)) return "no radar on that bearing";
+        const TorpClass* tc = db_.torp(s->cls->arm_type); if (!tc) return "bad missile type";
+        if (dist(em->pos, s->pos) > tc->range_km * 0.95) return "radar beyond missile range";
+        launchArms(*s, enemy); return "";
+    }();
+    if (res.empty()) { OrderRecord r = rec(t_, OrderKind::Arms, id); r.target = enemy; logOrder(r); }
+    return res;
+}
+std::string World::orderVector(int sq, int enemy) {
+    std::string res = [&]() -> std::string {
+        Squadron* q = squad(sq); if (!q || !q->alive()) return "no such squadron aloft";
+        if (q->mission != Mission::CAP) return q->callsign + " is not on patrol";
+        if (enemy >= 0) { const Contact* c = contact(q->side, enemy); if (!c || c->gone || c->kind != ObjKind::Air) return "no such raid on the plot"; }
+        q->vectorTo = enemy; return "";
+    }();
+    if (res.empty()) { OrderRecord r = rec(t_, OrderKind::Vector, sq); r.target = enemy; logOrder(r); }
+    return res;
+}
+std::string World::orderLand(int id, int stn) {
+    std::string res = [&]() -> std::string {
+        Ship* s; auto e = checkOwn(id, s); if (!e.empty()) return e;
+        if (s->marinesLeft <= 0) return s->callsign + " has no marines aboard";
+        Ship* st = ship(stn); if (!st || !st->alive() || !st->cls->station || st->side == s->side) return "no enemy station there";
+        if (st->comp[size_t(Comp::Guns)] != CompState::Destroyed) return "the station's guns would cut the boats to pieces";
+        if (dist(s->pos, st->pos) > db_.tuning.land_km + st->cls->radius_km) return "too far out to land";
+        if (st->boarderSide >= 0 && st->boarderSide != s->side) return "someone else is already aboard";
+        // land on the section with the fewest defenders still holding out
+        int best = -1; double bd = 1e18;
+        for (Comp p : {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores, Comp::Yard}) if (st->heldBy[size_t(p)] == st->side && st->garrison[size_t(p)] < bd) { bd = st->garrison[size_t(p)]; best = int(p); }
+        if (best < 0) return "every section is already ours";
+        st->boarders[size_t(best)] += s->marinesLeft; st->boarderSide = s->side; s->marinesLeft = 0;
+        ev(s->side, 2, Ev::Note, s->id, st->id, best, 0, "Marines are aboard the station.");
+        ev(st->side, 3, Ev::Note, st->id, -1, best, 0, "Enemy marines have landed. Fighting in the passageways.");
+        return "";
+    }();
+    if (res.empty()) { OrderRecord r = rec(t_, OrderKind::Land, id); r.target = stn; logOrder(r); }
+    return res;
+}
 #undef SF_RECORD
 
 std::string World::apply(const OrderRecord& r) {
@@ -293,6 +357,9 @@ std::string World::apply(const OrderRecord& r) {
     case OrderKind::SetRole: return setRole(r.unit, Role(r.n), r.target);
     case OrderKind::GroupOrd: { GroupOrder o; o.kind = GroupOrder::Kind(r.n); o.target = r.m; o.dest = r.p; return orderGroup(r.target, o); }
     case OrderKind::AirTaskOrd: return orderAirTask(r.unit, AirTask(r.n), r.target, r.p);
+    case OrderKind::Arms: return orderArms(r.unit, r.target);
+    case OrderKind::Vector: return orderVector(r.unit, r.target);
+    case OrderKind::Land: return orderLand(r.unit, r.target);
     case OrderKind::Override: { bool ob; return orderOverride(r.unit, AirTask(r.n), r.target, ob); }
     }
     return "unknown order";
@@ -335,12 +402,76 @@ std::vector<ViewObject> World::view(int side) const {
         ViewObject o; o.id = id; o.kind = c.kind; o.own = false; o.level = c.level; o.lost = c.lost; o.desig = c.desig;
         o.pos = c.estPos; o.prevPos = c.estPos - c.estVel * DT; o.heading = len(c.estVel) > 1e-9 ? bearingDeg({0, 0}, c.estVel) : 0; o.prevHeading = o.heading;
         o.errorKm = c.level == ContactLevel::Blip ? 3.0 : 0.0;
-        if (auto s = ship(id)) { o.side = s->side; if (c.best >= ContactLevel::Contact) o.sizeTier = int(s->cls->tier); if (c.best >= ContactLevel::Identified) o.classKey = s->cls->key; }
+        if (auto s = ship(id)) { const ShipClass* bc = c.cls ? c.cls : s->cls; o.side = s->side; if (c.best >= ContactLevel::Contact) o.sizeTier = int(bc->tier); if (c.best >= ContactLevel::Identified) o.classKey = bc->key; }   // what the crews reported
         else if (auto q = squad(id)) { o.side = q->side; if (c.best >= ContactLevel::Identified) { o.classKey = q->cls->key; o.count = q->count; } }
         else for (auto& t : torps) if (t.id == id) o.side = t.side;
         v.push_back(o);
     }
     return v;
 }
+
+} // namespace sf
+
+namespace sf {
+
+// ---------------------------------------------------------------- commander's intent (flavour: the rules never read it)
+void World::logOrder(const OrderRecord& r) {
+    orderLog.push_back(r);
+    if (r.kind == OrderKind::GroupOrd || r.kind == OrderKind::GroupDisband) {
+        if (Group* g = group(r.target)) { g->intent.clear(); for (int id : membersOf(g->id)) if (Ship* s = ship(id)) s->intent.clear(); }
+    } else if (Ship* s = ship(r.unit)) s->intent.clear();
+}
+
+std::string World::noteIntent(const std::string& text, size_t since) {
+    std::string t = text;
+    for (char& c : t) if (c == '\n' || c == '\r' || c == '\t') c = ' ';
+    size_t a = t.find_first_not_of(' '), b = t.find_last_not_of(' ');
+    t = a == std::string::npos ? std::string() : t.substr(a, b - a + 1);
+    if (t.empty()) return "no intent text";
+    size_t from = since;
+    if (since == size_t(-1)) {
+        if (orderLog.empty() || orderLog.back().t != t_) return "no order was given just now to attach the intent to";
+        from = orderLog.size() - 1;
+    }
+    if (from >= orderLog.size()) return "no order was given just now to attach the intent to";
+    for (size_t i = from; i < orderLog.size(); ++i) {
+        OrderRecord& r = orderLog[i];
+        r.intent = t;
+        if (r.kind == OrderKind::GroupOrd) {
+            if (Group* g = group(r.target)) { g->intent = t; for (int id : membersOf(g->id)) if (Ship* s = ship(id)) s->intent = t; }
+        } else if (r.kind == OrderKind::GroupForm) {
+            std::stringstream ss(r.str); std::string x;
+            while (std::getline(ss, x, ',')) if (Ship* s = ship(std::atoi(x.c_str()))) s->intent = t;
+        } else if (Ship* s = ship(r.unit)) s->intent = t;
+    }
+    return "";
+}
+
+// ---------------------------------------------------------------- event names
+namespace {
+struct EvN { Ev k; const char* n; };
+const EvN kEvNames[] = {
+    {Ev::NewContact, "new_contact"}, {Ev::NewForce, "new_force"}, {Ev::ContactIdentified, "contact_identified"},
+    {Ev::ContactLost, "contact_lost"}, {Ev::ContactReacquired, "contact_reacquired"}, {Ev::ContactDestroyed, "contact_destroyed"},
+    {Ev::Engaging, "engaging"}, {Ev::UnderFire, "under_fire"}, {Ev::SalvoResult, "salvo_result"}, {Ev::ShieldsDown, "shields_down"},
+    {Ev::ShieldsRestored, "shields_restored"}, {Ev::Component, "component_hit"}, {Ev::Repaired, "repaired"}, {Ev::ShipLost, "ship_lost"},
+    {Ev::ShipHeavyDamage, "heavy_damage"}, {Ev::TorpsLaunched, "torpedoes_launched"}, {Ev::TorpsInbound, "torpedo_inbound"},
+    {Ev::TorpHit, "torpedo_hit"}, {Ev::TorpsShotDown, "torpedo_shot_down"}, {Ev::SquadronLaunched, "squadron_launched"},
+    {Ev::SquadronOnTarget, "squadron_on_target"}, {Ev::StrikeReleased, "strike_released"}, {Ev::AirCombat, "air_combat"},
+    {Ev::SquadronDestroyed, "squadron_destroyed"}, {Ev::SquadronLanded, "squadron_landed"}, {Ev::AirKills, "air_kills"},
+    {Ev::Bingo, "bingo"}, {Ev::TargetNotFound, "target_not_found"}, {Ev::PingSent, "ping_sent"}, {Ev::EnemyPing, "enemy_ping"},
+    {Ev::CloakOn, "cloak_on"}, {Ev::CloakOff, "cloak_off"}, {Ev::BatteryLow, "battery_low"}, {Ev::JumpCharging, "jump_charging"},
+    {Ev::JumpedOut, "jumped_out"}, {Ev::JumpSignature, "jump_signature"}, {Ev::Reinforcement, "reinforcement"},
+    {Ev::AmmoLow, "ammo_low"}, {Ev::AmmoOut, "ammo_out"}, {Ev::OrderAck, "order_ack"}, {Ev::BattleOver, "battle_over"},
+    {Ev::Note, "note"}, {Ev::GroupReport, "group_report"}, {Ev::CrewReply, "crew_reply"}, {Ev::Override, "override"},
+};
+}
+const char* evName(Ev k) { for (auto& e : kEvNames) if (e.k == k) return e.n; return "unknown"; }
+bool evFromName(const std::string& name, Ev& out) {
+    std::string n = name; for (char& c : n) c = c == '-' ? '_' : char(std::tolower(static_cast<unsigned char>(c)));
+    for (auto& e : kEvNames) if (n == e.n) { out = e.k; return true; }
+    return false;
+}
+std::vector<std::string> evNames() { std::vector<std::string> v; for (auto& e : kEvNames) v.push_back(e.n); return v; }
 
 } // namespace sf

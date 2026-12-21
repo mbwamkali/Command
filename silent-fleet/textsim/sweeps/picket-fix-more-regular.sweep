@@ -1,0 +1,12 @@
+# Picket fix, EW on, seeds 32-95: regular defender commander for reference.
+# veteran defender, regular attacker commander, regular crews, EW on, near convoys, plan 6.
+engine = build/arena
+args = siege 1 10 6
+seed_env = SIEGE_FIRST
+seeds = 32-95
+set MIDWAY_EW = 1
+set MIDWAY_CONVOY = near
+set MIDWAY_CREW_D = regular
+set MIDWAY_CREW_A = regular
+set MIDWAY_CMD_A = regular
+set MIDWAY_CMD_D = regular

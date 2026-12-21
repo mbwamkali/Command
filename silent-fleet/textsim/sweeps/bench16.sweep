@@ -1,0 +1,11 @@
+# Benchmark: the desktop's 16-seed siege set (EW, near convoy, veteran command and crews both sides, plan 6).
+engine = build/arena
+args = siege 1 10 6
+seed_env = SIEGE_FIRST
+seeds = 0-15
+set MIDWAY_EW = 1
+set MIDWAY_CONVOY = near
+set MIDWAY_CMD_A = veteran
+set MIDWAY_CREW_A = veteran
+set MIDWAY_CMD_D = veteran
+set MIDWAY_CREW_D = veteran

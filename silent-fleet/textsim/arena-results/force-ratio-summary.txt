@@ -1,0 +1,32 @@
+Force ratio (Jared 2026-12-19): how big a fleet each grade of attacker needs to take a regular station.
+Leadership +0.2 is now the default. Defender regular (commander and crews); attacker green / regular / veteran.
+Attacking fleet scaled x0.75..x2 (MIDWAY_ATT_SCALE). Ratio = attacker cost / defender cost (station 1000 incl., 3960).
+Plan 6, near convoys, seeds 0-31: attacker wins out of 32.
+
+Jamming on   ratio  0.96   1.30   1.61   1.98   2.27   2.61
+  green              0      5      6      8      6     19
+  regular            0      7     23     10     16     31
+  veteran            2     14     29     29     27     31
+  (attacker losses %, veteran: 57 31 16 17 19 15; green: 69 50 37 36 37 22)
+
+Jamming off  ratio  0.89   1.19   1.47   1.82   2.08   2.39
+  green              0      1      1      3      3     10
+  regular            0      3      5     13     13     28
+  veteran            2      3      8     21     25     27
+
+Where each crosses half (16/32), roughly:
+  jamming on:  veteran ~1.4:1, regular ~2:1 (noisy), green ~2.5:1
+  jamming off: veteran ~1.7:1, regular ~2.1:1,       green  > 2.4:1 (10/32 at 2.4)
+Nobody takes the station at even odds (2 of 192 sieges). A veteran gets there with about two-thirds of the
+fleet a regular needs, and half to two-thirds of what a green one needs, and loses far fewer ships doing it.
+
+Puzzle to look at: regular and green attackers do better at x1.5 than at x1.75 (regular 23 vs 10, jamming on).
+The two fleets differ in mix as well as size (the scaling adds whole units); a larger fleet also takes longer
+to bring to bear. Not yet explained.
+
+Distraction hunch, sharpened (hunch-sharpen sweep, cells defender<-attacker, jamming on):
+                     vet<-green  green<-vet  reg<-reg  vet<-reg  reg<-vet
+  leadership +0.2        0          27          7         3        14
+  + hunch, hold home     0          27          7         5        14
+  + hunch, sharpened     0          28          7         3        14
+The sharpened hunch no longer hurts the veteran defender (the old one did), but adds nothing measurable.

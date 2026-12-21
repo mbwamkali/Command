@@ -1,0 +1,14 @@
+# Commander habits: veteran attacker with one habit off at a time.
+# hunt0 = no picket hunting (ships or fighters), baywin0 = no open-bay strike timing, doubt1 = waits for confirmation,
+# vector0 = no radar vectoring.
+engine = build/arena
+args = siege 1 10 6
+seed_env = SIEGE_FIRST
+seeds = 0-31
+set MIDWAY_EW = 1
+set MIDWAY_CONVOY = near
+set MIDWAY_CREW_D = regular
+set MIDWAY_CREW_A = regular
+set MIDWAY_CMD_D = regular
+set MIDWAY_CMD_A = veteran
+vary DATA = sweeps/data-variants/hunt0, sweeps/data-variants/baywin0, sweeps/data-variants/doubt1, sweeps/data-variants/vector0

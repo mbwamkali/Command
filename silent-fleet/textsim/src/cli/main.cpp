@@ -50,7 +50,13 @@ int main(int argc, char** argv) {
     Console con(w, ex.playerSide);
     con.rank = Rank(ex.rank);
     for (auto& [sd, lv] : ex.aiLevel) if (sd >= 0 && sd < int(con.battle.ais.size())) con.battle.ais[sd]->setLevel(lv);
+    for (auto& [sd, c] : ex.commander) if (sd >= 0 && sd < int(con.battle.ais.size())) { con.battle.ais[sd]->cmdSkill = c.skill; con.battle.ais[sd]->temper = AIController::temperFromName(c.temper); w.sides[sd].cmdSkill = c.skill; }
     con.scenarioPath = scen;
+    for (auto& [sd, lv] : ex.chatter) if (sd == ex.playerSide) { Chatter ch; if (chatterFromName(lv, ch)) con.reporter().chatter = ch; }
+    for (auto& [sd, names] : ex.stopOn) { std::string e; if (!con.battle.setStopOnNames(sd, names, e)) std::cerr << "warning: " << e << "\n"; }
+    // captain line banks sit beside classes.cfg; without the file crews keep their built-in words
+    static LineBank lineBank;
+    { std::string lp = dirOf(data) + "/lines.cfg", le; if (exists(lp)) { if (lineBank.load(lp, le)) con.reporter().lines = &lineBank; else std::cerr << "warning: " << le << "\n"; } }
     if (feed >= 0) con.verbosity = feed;
     if (spectate) { w.sides[ex.playerSide].ai = true; con.captains->flagship = -1; }
     if (!replay.empty()) {
@@ -93,7 +99,7 @@ int main(int argc, char** argv) {
                 std::string out = con.tick();
                 if (!out.empty()) std::cout << out << std::flush;
                 if (w.result().over) { running = false; std::cout << con.summary() << "> " << std::flush; }
-                else if (con.lastTickHadStopEvent) { running = false; std::cout << "-- clock paused (something needs your attention). 'live' to resume.\n> " << std::flush; }
+                else if (con.lastTickHadStopEvent) { running = false; std::cout << "-- clock paused (" << (con.stopReason.empty() ? std::string("something needs your attention") : con.stopReason) << "). 'live' to resume.\n> " << std::flush; }
             }
         }
     });

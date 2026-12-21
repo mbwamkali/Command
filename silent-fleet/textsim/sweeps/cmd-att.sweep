@@ -1,0 +1,11 @@
+# Commander habits: attacker commander regular vs veteran; defender commander regular.
+engine = build/arena
+args = siege 1 10 6
+seed_env = SIEGE_FIRST
+seeds = 0-31
+set MIDWAY_EW = 1
+set MIDWAY_CONVOY = near
+set MIDWAY_CREW_D = regular
+set MIDWAY_CREW_A = regular
+set MIDWAY_CMD_D = regular
+vary MIDWAY_CMD_A = regular, veteran

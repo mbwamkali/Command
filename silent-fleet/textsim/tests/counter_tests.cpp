@@ -1,6 +1,8 @@
 // Scripted battles that check the intended counters still hold after any tuning change.
 // Each case runs many seeds with AI on both sides and checks how often the expected side wins.
 #include "console.hpp"
+#include "json.hpp"
+#include "lines.hpp"
 #include "sf/ai.hpp"
 #include "sf/battle.hpp"
 #include "sf/world.hpp"
@@ -77,17 +79,29 @@ int main(int argc, char** argv) {
         }
         check("Lone battleship is crippled or sunk by a carrier", pass, N, 0.7);
     }
-    { // 2. Two AA cruisers turn a carrier strike into a slaughter.
+    { // 2. Two AA cruisers turn a one-squadron strike into a slaughter (Jared: one bomber squadron is no real risk).
         int pass = 0, bombersLost = 0, bombersSent = 0;
         for (int i = 0; i < N; ++i) {
             auto w = makeWorld(db, 200 + i, {{0, "battleship", "bb", 0, 0, 90}, {0, "aa_cruiser", "aa1", 2, 2, 90}, {0, "aa_cruiser", "aa2", 2, -2, 90},
                                             {1, "carrier", "cv", 220, 30, 270}, {1, "destroyer_escort", "de", 223, 33, 270}}, {1, 0}, {-1, 0});
+            { Ship* cv = const_cast<Ship*>(find(*w, "cv")); cv->hangar["bomber"] = 8; cv->airTorps = 32; }   // a single bomber squadron, one load
             runBattle(*w, 3); diag(*w, "case");
             for (auto& q : w->squads) if (q.side == 1 && q.cls->key == "bomber") { bombersSent += q.launched; bombersLost += q.launched - q.count; }
             if (!crippled(find(*w, "bb"))) ++pass;
         }
-        check("Battleship with two AA cruisers survives the carrier's strikes", pass, N, 0.7);
+        check("Battleship with two AA cruisers survives a one-squadron strike", pass, N, 0.7);
         std::printf("    (bombers lost %d of %d sorties)\n", bombersLost, bombersSent);
+    }
+    { // 2b. A full carrier air group (two bomber squadrons, escorted) breaks a battleship with two AA cruisers
+        // (Jared: against a large multi-squadron strike, a battleship with 2-3 cruisers loses; only air cover saves it).
+        int pass = 0;
+        for (int i = 0; i < N; ++i) {
+            auto w = makeWorld(db, 250 + i, {{0, "battleship", "bb", 0, 0, 90}, {0, "aa_cruiser", "aa1", 2, 2, 90}, {0, "aa_cruiser", "aa2", 2, -2, 90},
+                                            {1, "carrier", "cv", 220, 30, 270}, {1, "destroyer_escort", "de", 223, 33, 270}}, {1, 0}, {-1, 0});
+            runBattle(*w, 6); diag(*w, "case");
+            if (crippled(find(*w, "bb"))) ++pass;
+        }
+        check("Full carrier strike breaks a battleship with two AA cruisers", pass, N, 0.4);   // Jared: this fight should be about 50/50 (weapons v2, 2026-12-20)
     }
     { // 3. A carrier caught inside battleship gun range dies.
         int pass = 0;
@@ -330,6 +344,319 @@ int main(int argc, char** argv) {
         for (int i = 0; i < N; ++i) { int f; farHits += shoot(db, 45, 1500 + i, f); fF += f; farBlind += shoot(blind, 45, 1500 + i, f); fB += f; nearHits += shoot(db, 10, 1600 + i, f); fN += f; }
         if (verbose) std::printf("  [torps] far alert %d/%d far blind %d/%d near alert %d/%d\n", farHits, fF, farBlind, fB, nearHits, fN);
         check("Long torpedo shot is dodged by an alert crew, close shot is not", fF > 0 && fN > 0 && farBlind > 0 && farHits * 2 <= farBlind && double(nearHits) / fN > 0.3 ? 1 : 0, 1, 1.0);
+    }
+    { // 17. Jamming: an EW destroyer escorting a carrier hides it from the Outpost's long radar until much closer.
+        auto spotAt = [&](bool ew) {
+            std::vector<ShipSpec> sp = {{0, "outpost", "stn", 0, 0, 90}, {1, "carrier", "cv", 520, 0, 270}};
+            if (ew) sp.push_back({1, "ew_destroyer", "ew", 520, 6, 270});
+            auto w = makeWorld(db, 1700, sp, {1, 0}, {-1, 0}); w->timeLimit_s = 1e6;
+            const Ship* cv = find(*w, "cv"); const Ship* stn = find(*w, "stn"); bool blip = false;
+            for (auto* s : {cv, find(*w, "ew")}) if (s) { w->orderSpeed(s->id, SpeedSet::Cruise); w->orderMove(s->id, Vec2(0, 0)); }
+            w->orderFire(stn->id, FireMode::Hold);
+            for (int k = 0; k < 90000; ++k) {
+                w->step(); w->drainEvents();
+                if (ew) if (auto c = w->contact(0, find(*w, "ew")->id)) blip = true;
+                const Contact* c = w->contact(0, cv->id);
+                if (c && c->best >= ContactLevel::Contact) return std::make_pair(dist(cv->pos, stn->pos), blip);
+            }
+            if (verbose) std::printf("  [jam] end: cv (%.0f,%.0f) %s, ew (%.0f,%.0f)\n", cv->pos.x, cv->pos.y, cv->alive() ? "alive" : "lost", find(*w, "ew")->pos.x, find(*w, "ew")->pos.y);
+            return std::make_pair(0.0, blip);
+        };
+        auto plain = spotAt(false), jammed = spotAt(true);
+        if (verbose) std::printf("  [jam] carrier spotted at %.0f km plain, %.0f km jammed (jammer bearing known %d)\n", plain.first, jammed.first, int(jammed.second));
+        check("Jammer escort makes the Outpost spot a carrier much later", plain.first > 380 && jammed.first > 0 && jammed.first < plain.first * 0.5 && jammed.second ? 1 : 0, 1, 1.0);
+    }
+    { // 18. Radar-killers: two Shade artillery ships firing together wreck the Outpost's radar despite its point defence.
+        int pass = 0, oneShip = 0;
+        for (int i = 0; i < N; ++i) for (int n : {1, 2}) {
+            std::vector<ShipSpec> sp = {{0, "outpost", "stn", 0, 0, 90}, {1, "shade_artillery", "sa1", 240, -5, 270}};
+            if (n == 2) sp.push_back({1, "shade_artillery", "sa2", 240, 5, 270});
+            auto w = makeWorld(db, 1800 + i, sp, {1, 0}, {-1, 0});
+            const Ship* stn = find(*w, "stn"); w->orderFire(stn->id, FireMode::Hold);
+            std::vector<const Ship*> sas = {find(*w, "sa1")}; if (n == 2) sas.push_back(find(*w, "sa2"));
+            for (int k = 0; k < 3600; ++k) {
+                if (k == 10) for (auto* s : sas) w->orderArms(s->id, stn->id);
+                w->step(); w->drainEvents();
+            }
+            bool wrecked = stn->comp[size_t(Comp::Sensors)] == CompState::Destroyed;
+            (n == 2 ? pass : oneShip) += wrecked;
+        }
+        if (verbose) std::printf("  [arm] radar wrecked: one ship %d/%d, two ships %d/%d\n", oneShip, N, pass, N);
+        check("Two Shade artillery salvos wreck the Outpost radar", pass, N, 0.75);
+    }
+    { // 20. Card 5 (Jared 2026-12-18): while a carrier's bay shield is down, plain fighters (no disruptor) can shoot into the bays.
+        int openHurt = 0, closedHurt = 0;
+        for (int i = 0; i < N; ++i) for (int open = 0; open < 2; ++open) {
+            auto w = makeWorld(db, 2000 + i, {{0, "carrier", "cv", 0, 0, 90}, {1, "destroyer_escort", "de", 400, 0, 270}}, {1, 0}, {-1, 0});
+            Ship* cv = const_cast<Ship*>(find(*w, "cv")); cv->hangar.clear(); cv->airTorps = 0;   // nothing to launch: no fighter cover
+            if (open) cv->baysOpenUntil = 1e9;                                                      // caught launching or recovering
+            Squadron q; q.id = 90000; q.side = 1; q.cls = db.craft("multirole"); q.callsign = "F1"; q.count = q.launched = 8; q.home = -1;
+            q.pos = Vec2(1.5, 0); q.prevPos = q.pos; q.mission = Mission::Strike; q.target = cv->id; q.launchedT = 0; q.enduranceLeft_s = 3600;
+            w->squads.push_back(q);
+            { Contact c; c.obj = cv->id; c.desig = "K1"; c.level = c.best = ContactLevel::Contact; c.firstSeen = 0; c.lastSeen = 0; c.estPos = cv->pos; w->sides[1].contacts[cv->id] = c; }
+            double hull0 = cv->hull;
+            for (int t = 0; t < 600 && !w->result().over; ++t) { w->step(); w->drainEvents(); }
+            bool hurt = cv->comp[size_t(Comp::Bays)] != CompState::Ok || cv->hull < hull0 - 1;
+            (open ? openHurt : closedHurt) += hurt;
+            if (verbose && open) std::printf("    bays %d hull %.0f/%.0f fighters left %d\n", int(cv->comp[size_t(Comp::Bays)]), cv->hull, hull0, w->squads.back().count);
+        }
+        if (verbose) std::printf("  [bay] fighters hurt the carrier: bays open %d/%d, bays shut %d/%d\n", openHurt, N, closedHurt, N);
+        check("Fighters hurt a carrier only while its bay shield is down", openHurt >= N * 3 / 4 && closedHurt == 0 ? N : 0, N, 1.0);
+    }
+    { // 21. Card 6 (Jared 2026-12-18): the repair yard rebuilds parts between fights; advanced parts take longer; triage by experience.
+        auto run = [&](double cmd, bool yardWrecked, double hours) {
+            auto w = makeWorld(db, 2100, {{0, "outpost", "op", 0, 0, 90}, {1, "destroyer", "dd", 2000, 0, 90}}, {1, 0}, {-1, 0});
+            w->timeLimit_s = 1e7; w->sides[0].cmdSkill = cmd;
+            Ship* op = const_cast<Ship*>(find(*w, "op"));
+            int k = 0; for (Comp c : {Comp::Bays, Comp::Guns, Comp::ShieldGen}) { op->comp[size_t(c)] = CompState::Destroyed; op->compDmg[size_t(c)] = op->cls->station_comp_hp; op->compHitT[size_t(c)] = ++k; }
+            if (yardWrecked) op->comp[size_t(Comp::Yard)] = CompState::Destroyed;
+            for (int t = 0; t < hours * 3600 && !w->result().over; ++t) { w->step(); w->drainEvents(); }
+            return std::array<CompState, 3>{op->comp[size_t(Comp::Bays)], op->comp[size_t(Comp::Guns)], op->comp[size_t(Comp::ShieldGen)]};
+        };
+        auto vet = run(0.7, false, 7), green = run(0.2, false, 7), noYard = run(0.7, true, 48);
+        bool ok = vet[1] != CompState::Destroyed && vet[0] == CompState::Destroyed      // veteran: guns + shield gen first, bays wait
+               && green[0] != CompState::Destroyed && green[2] == CompState::Destroyed  // green: bays first (broke first), shield gen waits
+               && noYard[0] == CompState::Destroyed && noYard[1] == CompState::Destroyed && noYard[2] == CompState::Destroyed;
+        if (verbose) std::printf("  [yard] vet B%d G%d S%d  green B%d G%d S%d  no yard B%d G%d S%d\n", int(vet[0]), int(vet[1]), int(vet[2]), int(green[0]), int(green[1]), int(green[2]), int(noYard[0]), int(noYard[1]), int(noYard[2]));
+        check("Repair yard: triage by experience, none when wrecked", ok, 1, 1.0);
+    }
+    { // 22. Card 3 (Jared 2026-12-18): a lone distant report reaches the commander late, and only an experienced one acts on it unconfirmed.
+        auto seen = [&](double cmd, bool silence, double after_s) {
+            auto w = makeWorld(db, 2200, {{0, "battleship", "bb", 0, 0, 90}, {1, "destroyer", "dd", 280, 0, 270}}, {1, 0}, {-1, 0});
+            const Ship* dd = find(*w, "dd");
+            AIController ai(0); ai.cmdSkill = cmd; ai.radioSilence = silence;
+            for (int t = 0; t < after_s; ++t) {
+                Contact c; c.obj = dd->id; c.desig = "K1"; c.level = c.best = ContactLevel::Contact; c.firstSeen = 1; c.lastSeen = w->time(); c.estPos = dd->pos;
+                w->sides[0].contacts[dd->id] = c;   // a picket far out keeps reporting it, never identified
+                ai.update(*w); w->step(); w->drainEvents();
+            }
+            return ai.plot().count(dd->id) > 0;
+        };
+        bool vetEarly = seen(0.7, false, 30), vetLate = seen(0.7, false, 240), greenLate = seen(0.2, false, 240), greenConfirmed = seen(0.2, false, 1000), silent = seen(0.7, true, 240);
+        if (verbose) std::printf("  [report] vet 30s %d, vet 4min %d, green 4min %d, green 17min %d, vet under radio silence 4min %d\n", vetEarly, vetLate, greenLate, greenConfirmed, silent);
+        check("Reports arrive late; green commanders wait for confirmation", !vetEarly && vetLate && !greenLate && greenConfirmed && !silent, 1, 1.0);
+    }
+    { // 23. Card 8 (Jared 2026-12-18): marines need about 3 to 1 to take a sheltered section; fewer bog down and die.
+        auto board = [&](int marines, double hours) {
+            auto w = makeWorld(db, 2300, {{0, "outpost", "op", 0, 0, 90}, {1, "troop_transport", "ap", 3, 0, 270}}, {1, 0}, {-1, 0});
+            w->timeLimit_s = 1e7;
+            Ship* op = const_cast<Ship*>(find(*w, "op")); Ship* ap = const_cast<Ship*>(find(*w, "ap"));
+            op->comp[size_t(Comp::Guns)] = CompState::Destroyed; ap->marinesLeft = marines;
+            std::string r = w->orderLand(ap->id, op->id);
+            if (!r.empty()) { std::printf("    land refused: %s\n", r.c_str()); return -1; }
+            for (int t = 0; t < hours * 3600 && !w->result().over; ++t) { w->step(); w->drainEvents(); }
+            int held = 0; for (Comp c : {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores, Comp::Yard}) held += op->heldBy[size_t(c)] != op->side;
+            return held;
+        };
+        int big = board(900, 6), small = board(300, 6), all = board(4000, 48);
+        if (verbose) std::printf("  [board] sections taken: 900 marines %d, 300 marines %d, 4000 marines (48 h) %d\n", big, small, all);
+        check("Boarding: 3 to 1 takes a section, 1 to 1 doesn't", big >= 1 && small == 0 && all == 5, 1, 1.0);
+    }
+    { // 24. Card 2 (Jared 2026-12-18): an experienced commander vectors fighters onto a raid by radar, so fewer bombers reach the drop.
+        auto run = [&](double cmd, int seed) {
+            auto w = makeWorld(db, seed, {{0, "carrier", "cv", 0, 0, 90}, {1, "destroyer_escort", "de", 600, 0, 270}}, {1, 0}, {-1, 0});
+            Ship* cv = const_cast<Ship*>(find(*w, "cv")); cv->hangar.clear(); cv->hangar["interceptor"] = 16;
+            Squadron q; q.id = 90000; q.side = 1; q.cls = db.craft("bomber"); q.callsign = "B1"; q.count = q.launched = 8; q.home = -1;
+            q.pos = Vec2(150, 10); q.prevPos = q.pos; q.mission = Mission::Strike; q.target = cv->id; q.launchedT = 0; q.enduranceLeft_s = 7200; q.torpsEach = 0;
+            w->squads.push_back(q);
+            { Contact c; c.obj = cv->id; c.desig = "K1"; c.level = c.best = ContactLevel::Contact; c.lastSeen = 0; c.estPos = cv->pos; w->sides[1].contacts[cv->id] = c; }
+            AIController ai(0); ai.cmdSkill = cmd; ai.setLevel(2);
+            int alive = 8;
+            for (int t = 0; t < 3600; ++t) { ai.update(*w); w->step(); w->drainEvents();
+                const Squadron* b = nullptr; for (auto& x : w->squads) if (x.id == 90000) b = &x;
+                if (!b || !b->alive()) { alive = 0; break; }
+                if (dist(b->pos, cv->pos) < 20) { alive = b->count; break; } }
+            return alive;
+        };
+        int vet = 0, green = 0;
+        for (int i = 0; i < N; ++i) { vet += run(0.7, 2400 + i); green += run(0.2, 2400 + i); }
+        if (verbose) std::printf("  [vector] bombers reaching 20 km of the carrier: veteran %d, green %d (of %d)\n", vet, green, 8 * N);
+        check("Radar-vectored fighters thin a raid before it arrives", vet < green ? N : 0, N, 1.0);
+    }
+    { // 25. F2 (first-blow autopsy, Jared 2026-12-20): a veteran yard patches wrecked station guns in vet_patch_h; green crews take the full time.
+        auto run = [&](double cmd, double patch) {
+            const double keep = db.tuning.vet_patch_h; db.tuning.vet_patch_h = patch;
+            auto w = makeWorld(db, 2500, {{0, "outpost", "op", 0, 0, 90}, {1, "destroyer", "dd", 2000, 0, 90}}, {1, 0}, {-1, 0});
+            w->timeLimit_s = 1e7; w->sides[0].cmdSkill = cmd;
+            Ship* op = const_cast<Ship*>(find(*w, "op"));
+            op->comp[size_t(Comp::Guns)] = CompState::Destroyed; op->compDmg[size_t(Comp::Guns)] = op->cls->station_comp_hp; op->compHitT[size_t(Comp::Guns)] = 1;
+            for (int t = 0; t < 1.25 * 3600 && !w->result().over; ++t) { w->step(); w->drainEvents(); }
+            db.tuning.vet_patch_h = keep;
+            return op->comp[size_t(Comp::Guns)];
+        };
+        auto vet = run(0.7, 1), green = run(0.2, 1), off = run(0.7, 0);
+        if (verbose) std::printf("  [patch] guns after 1.25 h: veteran %d, green %d, switch off %d\n", int(vet), int(green), int(off));
+        check("Quick patch: veteran yard gets wrecked guns working within the hour", vet == CompState::Damaged && green == CompState::Destroyed && off == CompState::Destroyed, 1, 1.0);
+    }
+    { // 26. F1 (first-blow autopsy, Jared 2026-12-20): with the station's guns and bays wrecked (its own fighters can't launch), a veteran defender puts fighters over it; a green one doesn't.
+        auto run = [&](double cmd, double cover) {
+            const double keep = db.tuning.vet_cover; db.tuning.vet_cover = cover;
+            auto w = makeWorld(db, 2600, {{0, "outpost", "op", 0, 0, 90}, {0, "carrier", "cv", 0, 130, 90}, {1, "destroyer", "dd", 2000, 0, 90}}, {1, 0}, {-1, 0});
+            w->timeLimit_s = 1e7; w->sides[0].cmdSkill = cmd;
+            Ship* op = const_cast<Ship*>(find(*w, "op"));
+            for (Comp c : {Comp::Guns, Comp::Bays}) { op->comp[size_t(c)] = CompState::Destroyed; op->compDmg[size_t(c)] = op->cls->station_comp_hp; }   // the first blow: guns and bays
+            AIController ai(0); ai.cmdSkill = cmd; ai.setLevel(2); ai.holdObjective = op->id;
+            int over = 0;
+            for (int t = 0; t < 1800; ++t) { ai.update(*w); w->step(); w->drainEvents(); }
+            for (auto& q : w->squads) if (q.alive() && q.side == 0 && q.mission == Mission::CAP && q.guard == op->id && dist(q.pos, op->pos) < 40) over += q.count;
+            db.tuning.vet_cover = keep;
+            return over;
+        };
+        int vet = run(0.7, 16), green = run(0.2, 16), off = run(0.7, 0);
+        if (verbose) std::printf("  [cover] fighters over the wrecked station after 30 min: veteran %d, green %d, switch off %d\n", vet, green, off);
+        check("Station cover: veteran puts fighters over a station whose guns are down", vet >= 8 && green == 0 && off == 0, 1, 1.0);
+    }
+    // ---- view and voice features (2026-12-19): none of these may change what happens in a battle
+    std::string fcScn; readTextFile(dir + "/scenarios/first_contact.scn", fcScn);
+    auto fcWorld = [&](const std::string& extraLines, ScenarioExtras& ex) { auto w = std::make_unique<World>(db); std::string e;
+        if (!loadScenarioText(fcScn + "\n" + extraLines + "\n", "first_contact.scn", *w, ex, e)) { std::printf("    scenario: %s\n", e.c_str()); return std::unique_ptr<World>(); } return w; };
+    auto fingerprint = [](const World& w) { double h = w.time(); for (auto& s : w.ships) h = h * 1.000001 + s.hull + s.shield + s.pos.x * 7 + s.pos.y * 13; for (auto& q : w.squads) h += q.count * 3 + q.pos.x; return h; };
+    { // 25. Commander tag: name and temperament from the scenario, the old form still works, and replays carry them.
+        ScenarioExtras ex, ex2;
+        auto w = fcWorld("commander 1 veteran cautious Commodore Ilse Varrow", ex);
+        auto w2 = fcWorld("commander 1 0.4", ex2);
+        bool ok = w && w2 && w->sides[1].cmdName == "Commodore Ilse Varrow" && w->sides[1].cmdTemper == "cautious" && ex.commander[1].name == "Commodore Ilse Varrow"
+               && ex2.commander[1].skill == 0.4 && ex2.commander[1].name.empty() && ex2.commander[1].temper.empty();
+        auto w3 = std::unique_ptr<World>(); { ScenarioExtras e3; w3 = fcWorld("commander 0 green Rook Abernathy", e3); ok = ok && w3 && e3.commander[0].temper.empty() && e3.commander[0].name == "Rook Abernathy"; }
+        std::string path = dir + "/../build/.cmdtag_test.rep", e, scn; uint64_t sd; std::vector<OrderRecord> ord; ReplayInfo info;
+        if (ok) { w->sides[1].cmdSkill = ex.commander[1].skill; /* the frontend hands the skill on, as main.cpp does */ Battle b(*w, 0); b.tick(); ok = b.saveReplay(path, "x.scn", e) && Battle::loadReplay(path, scn, sd, ord, e, nullptr, &info); std::remove(path.c_str()); }
+        bool found = false; for (auto& c : info.commanders) if (c.side == 1 && c.name == "Commodore Ilse Varrow" && c.temper == "cautious" && c.grade == "veteran") found = true;
+        if (verbose) std::printf("  [commander] parsed %d, replay header %d %s\n", ok, found, e.c_str());
+        check("Commander name and temperament reach the side and the replay", ok && found ? 1 : 0, 1, 1.0);
+    }
+    { // 26. Intent: a reason typed after // rides on the order, shows on the ships, and survives a replay.
+        ScenarioExtras ex; auto w = fcWorld("", ex); bool ok = bool(w); double h1 = 0, h2 = 0; std::string shown, replayed;
+        std::string path = dir + "/../build/.intent_test.rep", e;
+        if (ok) {
+            Console c(*w, ex.playerSide); for (auto& cmd : ex.startCommands) c.exec(cmd);
+            for (int i = 0; i < 60; ++i) c.tick();
+            std::string ans = c.exec("move bb1 6 2 // draw them toward the escorts");
+            const Ship* bb = find(*w, "bb1"); shown = bb ? bb->intent : "";
+            ok = ans.find("Noted") != std::string::npos && w->orderLog.back().intent == "draw them toward the escorts";
+            ok = ok && c.exec("status // no order here").find("nothing to note") != std::string::npos;
+            for (int i = 0; i < 1800 && !w->result().over; ++i) c.tick();
+            h1 = fingerprint(*w);
+            ok = ok && c.battle.saveReplay(path, "first_contact.scn", e);
+        }
+        if (ok) {   // replay: same battle, and the intent comes back
+            std::string scn; uint64_t sd; std::vector<OrderRecord> ord; double end = 0;
+            ok = Battle::loadReplay(path, scn, sd, ord, e, &end); std::remove(path.c_str());
+            ScenarioExtras ex2; auto r = fcWorld("", ex2); r->seed = sd; r->start();
+            Battle b(*r, ex2.playerSide); b.startReplay(ord); while (r->time() < end) b.tick();
+            h2 = fingerprint(*r); if (const Ship* bb = find(*r, "bb1")) replayed = bb->intent;
+            for (auto& o : r->orderLog) if (!o.intent.empty()) replayed = o.intent;
+        }
+        // and the same battle with no intent typed is the same battle
+        double h0 = 0;
+        { ScenarioExtras ex3; auto w3 = fcWorld("", ex3); Console c(*w3, ex3.playerSide); for (auto& cmd : ex3.startCommands) c.exec(cmd);
+          for (int i = 0; i < 60; ++i) c.tick(); c.exec("move bb1 6 2"); for (int i = 0; i < 1800 && !w3->result().over; ++i) c.tick(); h0 = fingerprint(*w3); }
+        if (verbose) std::printf("  [intent] ok %d shown '%s' replayed '%s' same %d %d %s\n", ok, shown.c_str(), replayed.c_str(), h1 == h2, h0 == h1, e.c_str());
+        check("Intent notes ride on orders and replays without changing the battle", ok && shown == "draw them toward the escorts" && replayed == shown && h1 == h2 && h0 == h1 ? 1 : 0, 1, 1.0);
+    }
+    { // 27. Pause on chosen events: the stop list fires on the named event, names round-trip, and the battle is unchanged.
+        bool names = true; for (auto& n : evNames()) { Ev k; names = names && evFromName(n, k) && n == evName(k); }
+        Ev k; names = names && evFromName("Ship-Lost", k) && k == Ev::ShipLost && !evFromName("no_such_event", k);
+        ScenarioExtras ex; auto w = fcWorld("stopon 0 contact_identified strike_inbound", ex);
+        ScenarioExtras exb; auto wb = fcWorld("", exb);
+        bool ok = w && wb && ex.stopOn[0].size() == 2;
+        std::string firstStop; int stops = 0;
+        if (ok) {
+            Battle b(*w, 0), bb(*wb, 0); std::string e; ok = b.setStopOnNames(0, ex.stopOn[0], e) && !b.setStopOnNames(1, {"bogus"}, e);
+            for (int i = 0; i < 3 * 3600 && !w->result().over; ++i) {
+                b.tick(); bb.tick();
+                if (b.stopped()) { ++stops; if (firstStop.empty()) firstStop = b.stopName(); ok = ok && b.stopSide() == 0; }
+            }
+            ok = ok && fingerprint(*w) == fingerprint(*wb);
+        }
+        { ScenarioExtras e2; std::string err; World w2(db); ok = ok && !loadScenarioText(fcScn + "\nstopon 0 nonsense\n", "x", w2, e2, err) && err.find("nonsense") != std::string::npos; }
+        if (verbose) std::printf("  [stopon] names %d ok %d stops %d first %s\n", names, ok, stops, firstStop.c_str());
+        check("Stop lists pause on chosen events without changing the battle", names && ok && stops > 0 && (firstStop == "strike_inbound" || firstStop == "contact_identified") ? 1 : 0, 1, 1.0);
+    }
+    { // 28. Chatter: key drops routine reports, terse drops the crew voice, and the battle is unchanged.
+        ScenarioExtras ex; auto w = fcWorld("chatter 0 terse", ex);
+        bool ok = w && ex.chatter[0] == "terse";
+        int full = 0, key = 0, terse = 0; bool terseFlat = true, keyOnlyImportant = true; std::string sample;
+        if (ok) {
+            Battle b(*w, 0); Reporter rf(*w, 0), rk(*w, 0), rt(*w, 0); rk.chatter = Chatter::Key; rt.chatter = Chatter::Terse;
+            for (int i = 0; i < 3 * 3600 && !w->result().over; ++i) for (auto& e : b.tick()) {
+                if (e.side != 0 && e.side != -1) continue;
+                std::string a = rf.format(e), bk = rk.format(e), c = rt.format(e);
+                full += !a.empty(); key += !bk.empty(); terse += !c.empty();
+                if (!bk.empty() && e.prio < 2 && e.kind != Ev::BattleOver) keyOnlyImportant = false;
+                if (!c.empty() && (c.find('!') != std::string::npos || c.find(" sir") != std::string::npos)) terseFlat = false;
+                if (sample.empty() && e.kind == Ev::ContactIdentified) sample = c;
+            }
+        }
+        Chatter ch; ok = ok && chatterFromName("KEY", ch) && ch == Chatter::Key && !chatterFromName("loud", ch);
+        if (verbose) std::printf("  [chatter] full %d key %d terse %d flat %d sample '%s'\n", full, key, terse, terseFlat, sample.c_str());
+        check("Chatter levels thin and flatten the feed", ok && full > key && key == terse && terse > 0 && keyOnlyImportant && terseFlat ? 1 : 0, 1, 1.0);
+    }
+    { // 29. Captain line banks: conditions, placeholders, no repeats, real reasons, and the World's dice untouched.
+        LineBank bank; std::string e;
+        bool ok = bank.load(dir + "/lines.cfg", e);
+        for (auto& m : LineBank::knownMoments()) ok = ok && bank.count(m) >= 6;
+        LineBank bad; bool rejects = !bad.loadText("[refuse]\nNo.\n", "t", e) && !bad.loadText("[aye]\nfoo :: Aye.\n", "t", e) && !bad.loadText("[aye]\n{nope}\n", "t", e) && !bad.loadText("[nowhere]\nx\n", "t", e);
+        LineBank small; ok = ok && small.loadText("[refuse]\nveteran :: Old hand: {reason}\ngreen :: New hand: {reason}\nfaction=reach :: Reach: {reason}\n", "t", e);
+        LineSpeaker vet{0.8, 0.8, "Hearth Directorate"}, grn{0.8, 0.2, "Reach Assembly"};
+        auto fv = small.fitting("refuse", vet), fg = small.fitting("refuse", grn);
+        bool conds = fv.size() == 1 && *fv[0] == "Old hand: {reason}" && fg.size() == 2;
+        bool fill = fillLine("{ship} sees {target} at {bearing}, {x}", {{"ship", "Lark"}, {"target", "K3"}, {"bearing", "045"}}) == "Lark sees K3 at 045, {x}";
+        // the reporter's choice: never the World's random numbers; no immediate repeat; refusals keep the real reason
+        ScenarioExtras ex; auto w = fcWorld("", ex); bool noRepeat = true, reasonKept = true, rngUntouched = true;
+        if (w) {
+            Reporter r(*w, 0); r.lines = &bank; const Ship* bb = find(*w, "bb1");
+            Rng before = w->rng(); std::string last;
+            for (int i = 0; i < 40; ++i) {
+                std::string l = r.crewLine("refuse", bb->id, {{"reason", "The tubes are empty."}}, "fallback");
+                if (l == last) noRepeat = false; last = l;
+                if (l.find("The tubes are empty.") == std::string::npos) reasonKept = false;
+            }
+            Rng after = w->rng(); rngUntouched = before.next() == after.next();
+            Reporter r0(*w, 0); reasonKept = reasonKept && r0.crewLine("refuse", bb->id, {{"reason", "x"}}, "built-in") == "built-in";
+        }
+        // and a battle told through the bank is the same battle
+        double hA = 0, hB = 0;
+        for (int pass = 0; pass < 2; ++pass) { ScenarioExtras e2; auto w2 = fcWorld("", e2); Console c(*w2, e2.playerSide); if (pass) c.reporter().lines = &bank;
+            for (auto& cmd : e2.startCommands) c.exec(cmd); c.verbosity = 3; for (int i = 0; i < 2 * 3600 && !w2->result().over; ++i) c.tick(); (pass ? hB : hA) = fingerprint(*w2); }
+        if (verbose) std::printf("  [lines] load %d rejects %d conds %d fill %d norepeat %d reason %d rng %d same %d %s\n", ok, rejects, conds, fill, noRepeat, reasonKept, rngUntouched, hA == hB, e.c_str());
+        check("Captain line banks fit the speaker and never touch the battle", ok && rejects && conds && fill && noRepeat && reasonKept && rngUntouched && hA == hB ? 1 : 0, 1, 1.0);
+    }
+    { // 30. JSON side view and orders: fog of war kept, legal orders listed, orders go through the crews' checks.
+        ScenarioExtras ex; auto w = fcWorld("", ex); bool ok = bool(w); std::string view, r1, r2, r3, r4, r5;
+        bool fog = true, parsed = false;
+        if (ok) {
+            Console c(*w, ex.playerSide); for (auto& cmd : ex.startCommands) c.exec(cmd);
+            for (int i = 0; i < 2 * 3600 && !w->result().over; ++i) c.tick();
+            view = sideViewJson(*w, ex.playerSide, Rank::Admiral, c.captains->flagship);
+            for (auto& s : w->ships) if (s.side != ex.playerSide && view.find("\"" + s.name + "\"") != std::string::npos) fog = false;   // enemy names never leak
+            std::string hn; for (auto& sh : w->ships) if (sh.side == ex.playerSide && sh.alive()) { hn = hullNumber(*w, sh.id); break; }
+            ok = !hn.empty() && view.find("\"hull_number\":\"" + hn + "\"") != std::string::npos && view.find("\"orders\":[{") != std::string::npos && view.find("\"contacts\":[") != std::string::npos;
+            r1 = orderFromJson(*w, ex.playerSide, "{\"verb\":\"move\",\"unit\":\"dd1\",\"x\":4,\"y\":-2,\"intent\":\"scout the flank\"}", Rank::Admiral, c.captains);
+            r2 = orderFromJson(*w, ex.playerSide, "{\"verb\":\"attack\",\"unit\":\"bb1\",\"target\":\"ZZ9\"}", Rank::Admiral, c.captains);
+            r3 = orderFromJson(*w, ex.playerSide, "{\"verb\":\"move\",\"unit\":\"nosuch\",\"x\":1,\"y\":1}", Rank::Admiral, c.captains);
+            r4 = orderFromJson(*w, ex.playerSide, "{\"verb\":\"move\", \"unit\": [1,2]}", Rank::Admiral, c.captains);
+            r5 = orderFromJson(*w, ex.playerSide, "{\"verb\":\"move\",\"unit\":\"dd1\",\"x\":1,\"y\":1}", Rank::Captain, c.captains);
+            const Ship* dd = find(*w, "dd1");
+            ok = ok && r1.rfind("{\"ok\":true", 0) == 0 && dd && dd->intent == "scout the flank" && w->orderLog.back().intent == "scout the flank"
+                    && r2.find("\"ok\":false") != std::string::npos && r2.find("No contact ZZ9") != std::string::npos
+                    && r3.find("no ship called 'nosuch'") != std::string::npos && r4.find("nested") != std::string::npos
+                    && r5.find("outside your command") != std::string::npos;
+            std::map<std::string, json::Value> m; std::string e;
+            parsed = json::parseFlat("{\"a\":\"x\\\"y\",\"b\":-2.5,\"c\":true,\"d\":null}", m, e) && m["a"].str == "x\"y" && m["b"].num == -2.5 && m["c"].b && m["d"].kind == json::Value::Null;
+            // a refusal comes back with the crew's own reason, exactly as assess() gave it
+            int t = -1; for (auto& [id, ct] : w->sides[ex.playerSide].contacts) if (ct.kind == ObjKind::Ship && !ct.gone) t = id;
+            const Ship* aa = find(*w, "aa1");
+            if (t >= 0 && aa) {
+                CrewAnswer a = w->assess(aa->id, OrderKind::Attack, t);
+                std::string r = orderFromJson(*w, ex.playerSide, "{\"verb\":\"attack\",\"unit\":\"aa1\",\"target\":\"" + w->contact(ex.playerSide, t)->desig + "\"}", Rank::Admiral, c.captains);
+                if (verbose) std::printf("    assess %d '%s' -> %s (ok so far %d)\n", int(a.verdict), a.reason.c_str(), r.c_str(), ok);
+                if (a.verdict == Verdict::Refused) ok = ok && r.find("\"ok\":false") != std::string::npos && r.find(json::quote(a.reason).substr(1, 20)) != std::string::npos;
+                else ok = ok && r.find("\"ok\":true") != std::string::npos;
+            }
+        }
+        if (verbose) std::printf("    r3 %s\n    r4 %s\n", r3.c_str(), r4.c_str());
+        if (verbose) std::printf("  [json] ok %d fog %d parse %d view %zu bytes\n    %s\n    %s\n    %s\n", ok, fog, parsed, view.size(), r1.c_str(), r2.c_str(), r5.c_str());
+        check("JSON side view keeps fog of war; JSON orders use the crews' checks", ok && fog && parsed ? 1 : 0, 1, 1.0);
     }
     std::printf(failures ? "\n%d check(s) failed\n" : "\nall checks passed\n", failures);
     return failures ? 1 : 0;

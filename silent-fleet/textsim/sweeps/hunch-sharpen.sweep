@@ -1,0 +1,11 @@
+# Distraction hunch, sharpened (Jared 2026-12-19): "that's the decoy, so where's the main force?" vs the old "hold the deck home",
+# both on top of leadership +0.2 (now the default). Cells defender|attacker grades. Plan 6, near convoys, jamming on.
+engine = build/arena
+args = siege 1 10 6
+seed_env = SIEGE_FIRST
+seeds = 0-31
+show = hunch_ok_d, hunch_ok_a, def_lost_pct, att_lost_pct
+set MIDWAY_CONVOY = near
+set MIDWAY_EW = 1
+vary MIDWAY_CMD_D+MIDWAY_CREW_D|MIDWAY_CMD_A+MIDWAY_CREW_A = veteran|green, green|veteran, regular|regular, veteran|regular, regular|veteran
+vary DATA = data, sweeps/data-variants/hs-hold, sweeps/data-variants/hs-sharpen

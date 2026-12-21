@@ -70,6 +70,40 @@ while (running) {
   plot log (`addEvents` after each `tick`, returns the top priority so the view can drop time compression).
   The browser sketch in `silent-fleet/table/` shows the intended look.
 
+Added 2026-12-19 (views and voices; none of these change a battle: counter tests, golden seed and the example
+sweep are byte-identical before and after):
+
+- **Commander tag:** `SideState::cmdName` / `cmdTemper`. Scenario `commander <side> <grade> [temperament] [name...]`
+  (the old `commander <side> <grade> [temperament]` still works; `ScenarioExtras::commander` is now
+  `{skill, temper, name}`). Arena: `MIDWAY_CMD_D/A=grade[,temperament[,name]]`. Replays write
+  `commander <side> <grade> <temperament> <name|->` lines; `loadReplay(..., ReplayInfo*)` reads them back.
+- **Intent notes:** `World::noteIntent(text, since)` attaches a reason to the order(s) just given (the last order
+  at the current time, or every order logged since `since`) and to the ships or group as `Ship::intent` /
+  `Group::intent` until their next order. `OrderRecord::intent`; replays write `intent <order index> <text>`.
+  Console: end any command with `// reason`.
+- **Pause on chosen events:** `Battle::setStopOn(side, set<Ev>)` / `setStopOnNames(side, names, err)`;
+  after each `tick()` read `stopped()`, `stopEvent()`, `stopSide()`, `stopName()`. Event names: `evName`,
+  `evFromName`, `evNames()` (plus `strike_inbound` = an air raid contact). Scenario `stopon <side> <names...>`;
+  console `stopon <names...>|none`. The console's clock stops and says why.
+- **Chatter level:** `Reporter::chatter` = `Full` (as before), `Key` (priority 2+ only) or `Terse` (priority 2+
+  as plain facts: `BB-1: K3 identified as BB, 045, 12 spans`; `Reporter::terse(e)`). Scenario
+  `chatter <side> full|key|terse`; console `chatter <level>`. `hullNumber(world, id)` is now a free function.
+- **Captain line banks (`src/report/lines.hpp`, `data/lines.cfg`):** per-moment lines (refuse, adapt, aye, contact,
+  identified, ship_lost, low_ammo, torp_inbound, under_attack) with conditions (morale, skill, veteran/green,
+  faction) and placeholders ({reason} {target} {ship} {bearing} {range} {weapon} {count}). Set
+  `Reporter::lines`; `Reporter::crewLine(moment, speaker, vars, fallback)` picks one with the reporter's own
+  random numbers (seeded from the battle seed and side), never the World's, and doesn't repeat a speaker's last
+  line. Refuse/adapt lines must carry {reason}, so the real reason is always said. The console loads
+  `lines.cfg` from beside `classes.cfg`; without it crews use their built-in words.
+- **Side view and orders as JSON (`src/report/json.hpp`):** `sideViewJson(world, side, rank, flagship)` gives
+  time, commander, own ships (callsign, hull number, class, position in spans, heading, speed, hull/shield,
+  order + intent, group, role, legal orders from `menuFor`), groups, squadrons aloft and contacts (fog of war
+  kept). `orderFromJson(world, side, json, rank, crews)` applies one order
+  (`{"verb","unit","target","x","y","arg","n","dist","intent"}`) through the same checks as a typed order and
+  answers `{"ok":true,...}` or `{"ok":false,"reason":"..."}` with the crew's or the rules' own words. Small
+  writer and flat parser built in, no new libraries. Console: `json` and `json {...}`. This is the message format
+  for the engine service.
+
 ## Gaps to plan for (not built yet)
 
 Most important first.

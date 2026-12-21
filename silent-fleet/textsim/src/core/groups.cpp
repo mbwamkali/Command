@@ -41,8 +41,8 @@ int World::newGroup(int side, GroupLevel lv, int parent, const std::string& numb
     return g.id;
 }
 
-Group* World::group(int id) { for (auto& g : groups) if (g.id == id) return &g; return nullptr; }
-const Group* World::group(int id) const { for (auto& g : groups) if (g.id == id) return &g; return nullptr; }
+Group* World::group(int id) { int i = groupIdx_.find(groups, id); return i < 0 ? nullptr : &groups[size_t(i)]; }
+const Group* World::group(int id) const { int i = groupIdx_.find(groups, id); return i < 0 ? nullptr : &groups[size_t(i)]; }
 Group* World::groupByName(int side, const std::string& n) {
     std::string l = lowerName(n);
     for (auto& g : groups) if (g.alive && g.side == side && (lowerName(g.name) == l || g.number == n || "tu" + g.number == l || "tg" + g.number == l)) return &g;
@@ -203,7 +203,7 @@ std::string World::groupForm(int side, const std::vector<int>& ids) {
     int u = newGroup(side, GroupLevel::Unit, force, std::to_string(side + 1) + "." + std::to_string(n));
     Group* g = group(u); g->playerEdited = true; g->leader = ids.front();
     for (int id : ids) { g->ships.push_back(id); ship(id)->unit = u; }
-    OrderRecord r; r.t = t_; r.kind = OrderKind::GroupForm; r.n = side; r.str = joinIds(ids); orderLog.push_back(r);
+    OrderRecord r; r.t = t_; r.kind = OrderKind::GroupForm; r.n = side; r.str = joinIds(ids); logOrder(r);
     ev(side, 2, Ev::GroupReport, g->leader, -1, 0, 0, "task unit " + g->name + " formed (" + contents(u) + "), leading.");
     return "";
 }
@@ -214,7 +214,7 @@ std::string World::groupAdd(int gid, int id) {
     if (s->unit == gid) return "";
     groupRemove(id);
     g = group(gid); g->ships.push_back(id); s->unit = gid; g->playerEdited = true;
-    OrderRecord r; r.t = t_; r.kind = OrderKind::GroupAdd; r.target = gid; r.unit = id; orderLog.push_back(r);
+    OrderRecord r; r.t = t_; r.kind = OrderKind::GroupAdd; r.target = gid; r.unit = id; logOrder(r);
     return "";
 }
 std::string World::groupRemove(int id) {
@@ -223,14 +223,14 @@ std::string World::groupRemove(int id) {
     if (!g) return "";
     g->ships.erase(std::remove(g->ships.begin(), g->ships.end(), id), g->ships.end()); g->playerEdited = true;
     if (g->ships.empty()) g->alive = false; else if (g->leader == id) g->leader = g->ships.front();
-    OrderRecord r; r.t = t_; r.kind = OrderKind::GroupRemove; r.unit = id; orderLog.push_back(r);
+    OrderRecord r; r.t = t_; r.kind = OrderKind::GroupRemove; r.unit = id; logOrder(r);
     return "";
 }
 std::string World::groupLeader(int gid, int id) {
     Group* g = group(gid); if (!g || !g->alive) return "no such group";
     if (std::find(g->ships.begin(), g->ships.end(), id) == g->ships.end()) return "that ship is not in " + g->name;
     g->leader = id; g->playerEdited = true;
-    OrderRecord r; r.t = t_; r.kind = OrderKind::GroupLeader; r.target = gid; r.unit = id; orderLog.push_back(r);
+    OrderRecord r; r.t = t_; r.kind = OrderKind::GroupLeader; r.target = gid; r.unit = id; logOrder(r);
     return "";
 }
 std::string World::groupDisband(int gid) {
@@ -239,7 +239,7 @@ std::string World::groupDisband(int gid) {
     std::vector<int> ids = g->ships; int side = g->side;
     g->alive = false;
     for (int id : ids) if (Ship* s = ship(id)) { s->unit = -1; s->role = 0; }
-    OrderRecord r; r.t = t_; r.kind = OrderKind::GroupDisband; r.target = gid; orderLog.push_back(r);
+    OrderRecord r; r.t = t_; r.kind = OrderKind::GroupDisband; r.target = gid; logOrder(r);
     for (int id : ids) {
         int force = -1; for (auto& gg : groups) if (gg.alive && gg.side == side && gg.level == GroupLevel::Force) force = gg.id;
         int n = 1; for (auto& gg : groups) if (gg.side == side && gg.parent == force) ++n;
@@ -254,7 +254,7 @@ std::string World::setRole(int id, Role role, int cover) {
     if (role == Role::Gunfire && !s->cls->gun.present()) return "we have no guns worth the name";
     if (role == Role::Cover) { Ship* c = ship(cover); if (!c || !c->alive() || c->side != s->side || c->id == id) cover = -1; }
     s->role = int(role); s->roleTarget = cover;
-    OrderRecord r; r.t = t_; r.kind = OrderKind::SetRole; r.unit = id; r.n = int(role); r.target = cover; orderLog.push_back(r);
+    OrderRecord r; r.t = t_; r.kind = OrderKind::SetRole; r.unit = id; r.n = int(role); r.target = cover; logOrder(r);
     return "";
 }
 std::string World::orderGroup(int gid, GroupOrder o) {
@@ -266,7 +266,7 @@ std::string World::orderGroup(int gid, GroupOrder o) {
     if (g->level == GroupLevel::Unit) targets.push_back(g);
     else for (auto& u : groups) if (u.alive && u.level == GroupLevel::Unit) { const Group* p = group(u.parent); if (u.parent == gid || (p && p->parent == gid)) targets.push_back(&u); }
     for (auto* u : targets) u->order = o;
-    OrderRecord r; r.t = t_; r.kind = OrderKind::GroupOrd; r.target = gid; r.n = int(o.kind); r.m = o.target; r.p = o.dest; orderLog.push_back(r);
+    OrderRecord r; r.t = t_; r.kind = OrderKind::GroupOrd; r.target = gid; r.n = int(o.kind); r.m = o.target; r.p = o.dest; logOrder(r);
     return "";
 }
 
@@ -277,7 +277,7 @@ std::string World::orderAirTask(int id, AirTask task, int target, Vec2 point) {
     if (task == AirTask::Strike && !knows(s->side, target)) return "no such contact";
     if (task == AirTask::Cover) { Ship* c = ship(target); if (!c || !c->alive() || c->side != s->side) target = s->id; }
     s->airTask = int(task); s->airTaskTarget = target; s->airTaskPoint = point; s->airTaskSetT = t_;
-    OrderRecord r; r.t = t_; r.kind = OrderKind::AirTaskOrd; r.unit = id; r.n = int(task); r.target = target; r.p = point; orderLog.push_back(r);
+    OrderRecord r; r.t = t_; r.kind = OrderKind::AirTaskOrd; r.unit = id; r.n = int(task); r.target = target; r.p = point; logOrder(r);
     return "";
 }
 
@@ -291,7 +291,7 @@ std::string World::orderOverride(int sq, AirTask task, int target, bool& obeyed)
     double p = std::clamp(0.35 + 0.55 * morale, 0.1, 0.95);
     obeyed = rng_.chance(p);
     if (carrier) { carrier->morale = std::max(0.0, carrier->morale - 0.1); }
-    OrderRecord r; r.t = t_; r.kind = OrderKind::Override; r.unit = sq; r.n = int(task); r.target = target; orderLog.push_back(r);
+    OrderRecord r; r.t = t_; r.kind = OrderKind::Override; r.unit = sq; r.n = int(task); r.target = target; logOrder(r);
     Event e; e.side = q->side; e.prio = 2; e.kind = Ev::Override; e.actor = q->id; e.subject = target; e.count = obeyed; e.value = carrier ? carrier->morale : 0;
     e.text = task == AirTask::Recall ? "recall" : task == AirTask::Strike ? "strike" : "cover"; emit(e);
     if (obeyed) {

@@ -1,0 +1,36 @@
+Commander habits (Jared 2026-12-19, "let's track down commander veteran"). Measurement only: no rules changed.
+Siege, plan 6, 10 days, EW on, near convoys, regular crews both sides, seeds 0-31 (32 per config).
+The other side's commander is regular throughout. "Off" = that habit switched off for the veteran via a tuning
+variant in sweeps/data-variants (each changes one knob; every one of them only matters to an experienced commander).
+Desktop master + mb-linux-workstation worker, 85/87 C. 416 sieges, about 17 minutes including cool-down waits.
+
+DEFENDER (attacker wins; lower = better for the defender)
+  regular defender commander                     7/32   22%
+  veteran defender commander                    18/32   56%
+  veteran, picket screen off (picket_km 0)      10/32   31%   <- most of the harm
+  veteran, home fighter reserve off (0)         12/32   38%   <- second
+  veteran, radar vectoring off (vector_km 0)    14/32   44%   <- some
+  veteran, waits for confirmation (doubt 1)     20/32   62%   no help
+  veteran, HQ refuses extra pickets             20/32   62%   no help
+
+ATTACKER (attacker wins; higher = better for the attacker)
+  regular attacker commander                     7/32   22%   (attacker loses 41% of its points)
+  veteran attacker commander                     7/32   22%   (loses 48%)
+  veteran, picket hunting off (hunt 0)           7/32   22%
+  veteran, waits for confirmation (doubt 1)      7/32   22%
+  veteran, radar vectoring off (vector_km 0)     9/32   28%
+  veteran, open-bay strike timing off (0)       11/32   34%
+  With regular crews the veteran attacker is no worse at winning, only costlier. Bay-window and vectoring off look
+  a little better, but 7 vs 11 of 32 is within noise at this size.
+
+Veteran-commander branches in the code and whether a run above covered them:
+  src/core/ai.cpp  postPickets / runPicket (picket pairs picket_km out)     covered (picket0)
+  src/core/ai.cpp  requests(): extra picket ships asked of HQ (arena)       covered (MIDWAY_HQ=deny)
+  src/core/ai.cpp  vectorFighters (CAP sent up to vector_km)                covered (vector0)
+  src/core/ai.cpp  acts on lone unconfirmed reports                          covered (doubt1)
+  src/core/ai.cpp  home fighter reserve when striking (defender)            covered (reserve0)
+  src/core/ai.cpp  destroyers hunt pickets / fighter strikes on pickets      covered (hunt0)
+  src/core/ai.cpp  strikes timed for open bays (attacker)                    covered (baywin0)
+  src/core/ai.cpp  "maybe bait": half the bombers vs a non-carrier target    NOT covered (no knob)
+  src/core/sim.cpp station repair triage by commander skill                  NOT covered (no knob)
+  (picket_pairs exists in data.hpp but is not a tuning.cfg key, so it can't be varied without a code change.)

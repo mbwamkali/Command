@@ -16,7 +16,7 @@ enum class SpeedSet { Stop, Quiet, Cruise, Flank };
 enum class FireMode { Free, Return, Hold };
 enum class AmmoPick { Auto, AP, HE };
 enum class DmgType { Beam, HE, AP, Torp };
-enum class Comp { Engines, Sensors, Guns, ShieldGen, Bays, Count };
+enum class Comp { Engines, Sensors, Guns, ShieldGen, Bays, Stores, Yard, Count };   // Stores = a station's supply silos; Yard = a station's repair yard
 enum class CompState { Ok, Damaged, Destroyed };
 enum class Status { Active, Sunk, Jumped, Landed, Lost };
 const char* compName(Comp c);
@@ -55,17 +55,34 @@ struct Ship {
     double dodgeHeading = 0, dodgeUntil = -1;   // crew's turn to throw off a heard torpedo spread
     FireMode fire = FireMode::Free; AmmoPick ammo = AmmoPick::Auto;
     double shield = 0, hull = 0, lastHitT = -1e9;
+    double shellLeft = 0; bool emittersLost = false;   // tentative: physical shield shell (raw torpedo-equivalent points left)
     std::array<CompState, size_t(Comp::Count)> comp{};
-    double repairProgress = 0;
+    std::array<double, size_t(Comp::Count)> compDmg{};   // stations: damage taken by each part
+    double supplyLeft = 0, lastRebuildT = 0; bool rearming = false;
+    double lastPartWreckT = -1e9; int raidPart = -1; int raidWrecks = 0;   // stations: a raid wrecks only its target (Jared 2026-12-18)
+    int aimPart = -1;   // stations: the part the attacker's strikes are aimed at (-1 = any)
+    double repairProgress = 0; int lastRepairIdx = -1;
+    std::array<double, size_t(Comp::Count)> compHitT{};       // when each part last got worse (green crews repair in that order)
+    std::array<double, size_t(Comp::Count)> rebuildProgress{}; // stations: hours of yard work done on each part
     int salvosLeft = 0; double gunReadyT = 0; int gunTarget = -1;
     int torpsLeft = 0; double torpReadyT = 0;
+    int armsLeft = 0; double armReadyT = 0; bool jamming = true;   // anti-radiation missiles; jammer switched on (if fitted)
     bool cloaked = false; double battery_s = 0;
     double lastFiredT = -1e9, lastLaunchT = -1e9, pingReadyT = 0, pingLoudUntil = -1e9;
     double underFireReportT = -1e9;
     std::map<std::string, int> hangar; int airTorps = 0;
     std::deque<LaunchReq> launchQ; double baysOpenUntil = -1e9;
+    double bayLowerDoneT = -1e9;
+    // card 7 (Jared 2026-12-18): supply convoys. A convoy ship sails to its station, hands over stores and replacement
+    // fighters, then goes home and jumps out. Escorts carry no cargo.
+    // card 8 (Jared 2026-12-18): marines aboard; a station's garrison and boarders per section (its parts), and who holds each
+    int marinesLeft = 0;
+    std::array<double, size_t(Comp::Count)> garrison{}, boarders{}; std::array<int, size_t(Comp::Count)> heldBy{}; int boarderSide = -1;
+    bool captured() const { if (!cls->station) return false; for (Comp c : {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores, Comp::Yard}) if (heldBy[size_t(c)] == side) return false; return true; }
+    int convoyTo = -1; std::string cargoCraft; int cargoFighters = 0; bool delivered = false; Vec2 convoyHome;   // bay shield: lowering finishes at this time (launch and recovery wait for it)
     bool jumping = false; double jumpDoneT = 0;
     bool engagedReported = false; int lastEngagedTarget = -1;
+    std::string intent;   // the commander's note on why this ship has its current order (World::noteIntent); never read by the rules
     bool alive() const { return status == Status::Active; }
     double maxSpeed() const;
 };
@@ -91,6 +108,7 @@ struct Squadron {
     int engagedWith = -1; bool arrivedReported = false, bingoReported = false;
     double searchUntil = -1;
     int groupTag = 0;
+    int vectorTo = -1;    // CAP: enemy air contact the fighter controller vectored us onto by radar (card 2)
     double skill = 0.5;   // pilots: taken from the carrier's air group at launch
     bool alive() const { return status == Status::Active; }
 };
@@ -121,6 +139,9 @@ struct Contact {
     double firstSeen = 0, lastSeen = -1e9;
     Vec2 estPos, estVel;
     bool lost = false, gone = false; // gone: confirmed destroyed/jumped/landed
+    // What this side believes the ship is, from its crews' reports (report_err): may be wrong until a close look or a
+    // better crew corrects it. With report errors off it is always the true class. AI decisions read this.
+    const ShipClass* cls = nullptr;
 };
 
 struct SideState {
@@ -132,6 +153,10 @@ struct SideState {
     int startPoints = 0;
     bool retreating = false;
     double lastTorpWarnT = -1e9;
+    int reportsWrong = 0, reportsFixed = 0;   // crew report errors on this side (report_err): wrong classes reported, and corrected
+    double cmdSkill = 0.5;   // the side's commander (set with the AI's commander); decides repair triage
+    std::string cmdName;     // the commander's name, for reports and replays ("" = unnamed); flavour only
+    std::string cmdTemper;   // "aggressive", "balanced", "cautious" ("" = not set); the AI reads its own copy
 };
 
 enum class Ev {
@@ -142,6 +167,11 @@ enum class Ev {
     SquadronLanded, AirKills, Bingo, TargetNotFound, PingSent, EnemyPing, CloakOn, CloakOff, BatteryLow,
     JumpCharging, JumpedOut, JumpSignature, Reinforcement, AmmoLow, AmmoOut, OrderAck, BattleOver, Note, GroupReport, CrewReply, Override
 };
+
+// Event kinds by name ("new_contact", "ship_lost", "torpedo_inbound"...), for scenario files, stop lists and tools.
+const char* evName(Ev k);
+bool evFromName(const std::string& name, Ev& out);
+std::vector<std::string> evNames();
 
 struct Event {
     double t = 0;
@@ -190,6 +220,7 @@ struct Group {
     bool playerEdited = false;   // automatic organization leaves it alone
     int airDefence = -1, stealthHunt = -1, strike = -1; // duty holders (task groups)
     bool alive = true;
+    std::string intent;          // the commander's note on the current joint order (World::noteIntent); flavour only
 };
 
 enum class Verdict { Aye, Adapted, Refused };
@@ -197,14 +228,16 @@ struct CrewAnswer { Verdict verdict = Verdict::Aye; std::string reason; };
 
 // Orders as data: what the order API records, and what a replay or a network peer would send.
 enum class OrderKind { Move, Heading, Speed, Stop, Follow, Attack, Retreat, Fire, Ammo, Evade, Ping, Cloak, Torps, Launch, Recall, Jump,
-                       GroupForm, GroupAdd, GroupRemove, GroupLeader, GroupDisband, SetRole, GroupOrd, AirTaskOrd, Override };
+                       GroupForm, GroupAdd, GroupRemove, GroupLeader, GroupDisband, SetRole, GroupOrd, AirTaskOrd, Override, Arms, Vector, Land };
 struct OrderRecord {
     double t = 0; OrderKind kind = OrderKind::Stop;
     int unit = -1, target = -1, guard = -1, n = 0, m = 0, tag = 0;
     Vec2 p; double v = 0; std::string str;
+    std::string intent;   // why the order was given, in the commander's words (World::noteIntent); saved in replays
 };
 
-struct Reinforcement { double t; int side; std::string cls, callsign, name; Vec2 pos; double heading; double skill; bool done = false; };
+struct Reinforcement { double t; int side; std::string cls, callsign, name; Vec2 pos; double heading; double skill; bool done = false;
+    int convoyTo = -1; std::string cargoCraft; int cargoFighters = 0; };   // card 7: a convoy ship bound for this station
 
 struct BattleResult { bool over = false; int winner = -1; std::string reason; };
 
@@ -232,6 +265,9 @@ public:
     std::vector<Ship> ships; std::vector<Squadron> squads; std::vector<Torpedo> torps; std::vector<Salvo> salvos;
     Ship* ship(int id); const Ship* ship(int id) const;
     Squadron* squad(int id); const Squadron* squad(int id) const;
+    // positions in `squads` of squadrons still flying, in vector order. Finished squadrons stay in `squads`
+    // (reports and contacts refer to them) and never fly again, so hot loops can walk this short list instead.
+    std::vector<int> liveSquads() const;
     Ship* shipByCallsign(const std::string& cs);
     Squadron* squadByCallsign(const std::string& cs);
     bool objPos(int id, Vec2& p) const;
@@ -260,6 +296,16 @@ public:
     std::string orderLaunch(int carrier, const std::string& craft, int count, Mission m, int target, Vec2 point, int guard, int groupTag = 0);
     std::string orderRecall(int squad);
     std::string orderJump(int ship);
+    std::string orderArms(int ship, int enemyShip);       // anti-radiation missiles at a radar this ship can hear
+    std::string orderVector(int squad, int enemyAir);
+    std::string orderLand(int ship, int station);         // card 8: put this ship's marines aboard an enemy station whose guns are wrecked      // radar-guided interception: send a CAP squadron out to meet a raid (-1 = back to its ship)
+    void launchArms(Ship& s, int targetObj, int n = 0);
+    bool hearsRadar(const Ship& s, const Ship& emitter) const;
+    double cmdX(int side) const;                    // commander grade step from regular: green -1.5, regular 0, veteran +1
+    double crewSkill(int side, double skill) const; // crew skill with the commander's leadership lift (cmd_lift)
+    double dcMul(int side) const;                   // vet_dc: damage control / rebuild / shield regrowth speed by commander grade
+    double deckMul(int side) const;                 // carrier deck timing multiplier (cmd_deck)
+    double jamFactor(const Ship& sensor, const Ship* target) const;   // 1 = unjammed
     // command organization
     std::vector<Group> groups;
     void organize(int side);                         // build force/groups/units automatically
@@ -283,6 +329,15 @@ public:
 
     std::string apply(const OrderRecord& r);   // issue an order given as data (replay, network, UI)
     std::vector<OrderRecord> orderLog;          // every successful order, in issue order
+    // Commander's intent: a note on why an order was given ("draw their fighters north"). Call it right after the order:
+    // it attaches to the orders logged since `since` (an orderLog size taken before the order), or by default to the
+    // last order logged at the current time, and shows on the ship(s) or group as their current intent until their
+    // next order. Returns "" or why nothing was noted. Flavour only: the rules never read it.
+    std::string noteIntent(const std::string& text, size_t since = size_t(-1));
+    const Rng& rng() const { return rng_; }
+    // The commander's staff speaks up (hunches, doubts). text = "@moment|key=value|...|#default words"; views render it
+    // from the line bank (or the default words). Flavour only.
+    void staffNote(int side, const std::string& text) { ev(side, 2, Ev::Note, -1, -1, 0, 0, text); }   // read-only: tests check that views never draw from the battle's dice
 
     // helpers for views
     struct SensorRanges { double radarSurface_km = 0, radarAir_km = 0, hearing_km = 0, ping_km = 0, gun_km = 0, gunMax_km = 0, aa_km = 0, pd_km = 0, torp_km = 0; };
@@ -310,11 +365,40 @@ private:
     std::string impl_orderJump(int ship);
     const ClassDB& db_;
     double t_ = 0; int nextId_ = 1; Rng rng_{1};
+    Rng reportRng_{1}; bool reportSeeded_ = false;   // crew report errors roll on their own dice
+    void believe(int side, const Ship& e, ContactLevel level, double crewSk, double nearKm);
     std::vector<Event> events_;
     BattleResult result_;
     int nextSquadNum_[8] = {0};
 
+    // id -> position lookups for ships, squadrons and groups. Those vectors only ever grow (ids are
+    // unique), so the index catches up lazily; a stale or mismatched entry falls back to a full scan,
+    // so a lookup always answers exactly what the old linear search did.
+    struct IdIndex {
+        std::vector<int> at; size_t seen = 0;
+        template <class V> int find(const V& v, int id) {
+            if (v.size() < seen) { at.clear(); seen = 0; }
+            for (; seen < v.size(); ++seen) {
+                int k = v[seen].id; if (k < 0) continue;
+                if (size_t(k) >= at.size()) at.resize(size_t(k) + 1, -1);
+                if (at[size_t(k)] < 0) at[size_t(k)] = int(seen);   // first match wins, as in a linear scan
+            }
+            if (id >= 0 && size_t(id) < at.size()) { int i = at[size_t(id)]; if (i >= 0 && size_t(i) < v.size() && v[size_t(i)].id == id) return i; }
+            for (size_t i = 0; i < v.size(); ++i) if (v[i].id == id) return int(i);   // safety net (never taken in normal play)
+            return -1;
+        }
+    };
+    mutable IdIndex shipIdx_, squadIdx_, groupIdx_;
+    mutable std::vector<int> liveSq_; mutable size_t liveSqSeen_ = 0;
+    // A side's contact table as a flat list in the map's own (id) order. Walking a std::map costs a library
+    // call per entry; the hot loops (gun targets, torpedo dodging, screening) walk it every ship every step.
+    // Rebuilt whenever an entry is added or removed (map nodes don't move, so the pointers stay good).
+    struct FlatContacts { std::vector<std::pair<int, Contact*>> v; const void* of = nullptr; size_t n = size_t(-1); uint64_t ver = ~0ull; };
+    std::vector<FlatContacts> flat_; uint64_t contactsVer_ = 0;
+    const std::vector<std::pair<int, Contact*>>& contactList(int side);
+
     void emit(Event e) { e.t = t_; events_.push_back(std::move(e)); }
+    void logOrder(const OrderRecord& r);   // append to orderLog; a new order clears the old intent on its ship or group
     void ev(int side, int prio, Ev k, int actor, int subject = -1, int count = 0, double value = 0, std::string text = {}) {
         Event e; e.side = side; e.prio = prio; e.kind = k; e.actor = actor; e.subject = subject; e.count = count; e.value = value; e.text = std::move(text);
         emit(std::move(e));
@@ -331,6 +415,7 @@ private:
     void doAirCombat();
     void doAA();
     void doShieldsAndRepair();
+    void doSupply();
     void doJumps();
     void maintainGroups();
     int nextGroupName_[8] = {0};
@@ -338,7 +423,10 @@ private:
     int newGroup(int side, GroupLevel lv, int parent, const std::string& number);
     void checkVictory();
     // helpers
-    void applyDamage(Ship& s, double raw, DmgType type, int sourceSide, int sourceObj);
+    void applyDamage(Ship& s, double raw, DmgType type, int sourceSide, int sourceObj, bool fromAir = false);
+    bool baysDown(Ship& s);
+    void stationRepairs(Ship& x);
+    void doBoarding();   // bay shield is down and ready for launch or recovery; starts lowering it if it is up
     void destroyShip(Ship& s, int killerSide);
     void loseCraft(Squadron& q, int n, int killerSide);
     double noiseFactor(const Ship& s) const;

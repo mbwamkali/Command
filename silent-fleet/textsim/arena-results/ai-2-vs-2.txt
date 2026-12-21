@@ -1,8 +1,8 @@
 AI level 2 (A) vs level 2 (B), crews 0.50, 40 battles per matchup
 Battle line (BB, AA, 2 DD each)      A wins  57%  lost A  60% B  71%  draws 0
-Carrier duel (CV, AA, 2 DD each)     A wins  50%  lost A   0% B   0%  draws 40
+Carrier duel (CV, AA, 2 DD each)     A wins  46%  lost A  25% B  19%  draws 15
 Cruiser action (2 CA, DD each)       A wins  42%  lost A  66% B  60%  draws 0
 Destroyer action (3 DD, FF each)     A wins  52%  lost A  72% B  72%  draws 0
-Carrier group vs battle group        A wins  75%  lost A   3% B  36%  draws 20   | fleets swapped: A wins  21%  lost A  40% B   1%
+Carrier group vs battle group        A wins 100%  lost A   0% B  94%  draws 0   | fleets swapped: A wins   0%  lost A  94% B   0%
 Shade raid vs screened battleship    A wins  70%  lost A  30% B  75%  draws 0   | fleets swapped: A wins  38%  lost A  64% B  40%
-Overall: A wins 51%, A lost 42% of its points, B lost 45%
+Overall: A wins 51%, A lost 51% of its points, B lost 54%

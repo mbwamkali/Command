@@ -7,13 +7,7 @@ namespace sf {
 
 TableView::TableView(const World& w, int side) : w_(w), side_(side), rep_(w, side) {}
 
-std::string TableView::hullNumber(int shipId) const {
-    const Ship* s = w_.ship(shipId); if (!s) return "";
-    // numbered by type within the side, in setup order, so the same scenario always gives the same numbers
-    int n = 0;
-    for (auto& o : w_.ships) { if (o.side == s->side && o.cls->abbrev == s->cls->abbrev) ++n; if (o.id == shipId) break; }
-    return s->cls->abbrev + "-" + std::to_string(n);
-}
+std::string TableView::hullNumber(int shipId) const { return sf::hullNumber(w_, shipId); }
 
 static const char* contactWord(ContactLevel l) {
     switch (l) { case ContactLevel::Blip: return "faint return"; case ContactLevel::Contact: return "unknown contact"; default: return ""; }

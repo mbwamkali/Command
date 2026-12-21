@@ -1,0 +1,14 @@
+# Experience fix (Jared 2026-12-20): new weapons rules as the default (data/), with the first-blow fixes.
+# F1 = vet_cover 16 (a veteran defender keeps fighters over a station whose guns or bays are wrecked),
+# F2 = vet_patch_h 1 (a veteran yard patches wrecked station guns within the hour), F12 = both,
+# vec = vet_vector 0.5 (veteran defenders send fighters out further, bombers first). Baseline = data.
+engine = build/arena
+args = siege 1 10 6
+seed_env = SIEGE_FIRST
+seeds = 1-64
+show = def_lost_pct, att_lost_pct, waves_a
+set MIDWAY_EW = 1
+set MIDWAY_CONVOY = near
+vary MIDWAY_CMD_A+MIDWAY_CREW_A = green, regular, veteran
+vary MIDWAY_CMD_D+MIDWAY_CREW_D = green, regular, veteran
+vary DATA = data, data-fix-F1, data-fix-F2, data-fix-F12, data-fix-vec

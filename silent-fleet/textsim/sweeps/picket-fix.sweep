@@ -1,0 +1,13 @@
+# Picket-screen fixes (Jared 2026-12-19, "test three fixes, keep best"): veteran defender, regular attacker commander,
+# regular crews, EW on, near convoys, plan 6, seeds 0-31. data = today's screen (control).
+engine = build/arena
+args = siege 1 10 6
+seed_env = SIEGE_FIRST
+seeds = 0-31
+set MIDWAY_EW = 1
+set MIDWAY_CONVOY = near
+set MIDWAY_CREW_D = regular
+set MIDWAY_CREW_A = regular
+set MIDWAY_CMD_A = regular
+set MIDWAY_CMD_D = veteran
+vary DATA = data, sweeps/data-variants/pk-jamrecall, sweeps/data-variants/pk-cover120, sweeps/data-variants/pk-pairs1, sweeps/data-variants/pk-jam-cover

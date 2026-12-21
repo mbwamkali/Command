@@ -1,0 +1,23 @@
+# Example order script for carrier_duel.scn:  ./silentfleet data/scenarios/carrier_duel.scn --script data/scenarios/carrier_duel_demo.txt
+org
+cover cv1
+scout cv1 2 30
+until 60
+contacts
+sel cv1
+3
+2
+1
+0
+attack aa1 K1
+resupply aa1
+until 60
+air
+recall vt4
+override vf3 cover cv1
+screen Gamma cv1
+until 60
+until 60
+until 60
+status
+org

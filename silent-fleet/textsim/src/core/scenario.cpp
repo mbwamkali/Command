@@ -53,10 +53,33 @@ bool loadScenarioText(const std::string& text, const std::string& path, World& w
             }
         } else if (kw == "start") extra.startCommands.push_back(rest(ss));
         else if (kw == "ailevel") { int sd, lv; if (!(ss >> sd >> lv)) return fail("ailevel <side> <level>"); extra.aiLevel[sd] = lv; }
+        else if (kw == "commander") {
+            int sd; std::string g; if (!(ss >> sd >> g)) return fail("commander <side> <skill|grade> [aggressive|balanced|cautious] [name...]");
+            char* end; double v = std::strtod(g.c_str(), &end); double gv;
+            if (*end != 0) { if (!w.db().tuning.gradeSkill(g, gv)) return fail("unknown grade " + g); v = gv; }
+            CommanderSpec c; c.skill = v;
+            std::string tok; std::streampos pos = ss.tellg();
+            if (ss >> tok) { if (tok == "aggressive" || tok == "balanced" || tok == "cautious") c.temper = tok; else { ss.clear(); ss.seekg(pos); } }
+            c.name = rest(ss);
+            extra.commander[sd] = c;
+        }
+        else if (kw == "chatter") {
+            int sd; std::string lv; if (!(ss >> sd >> lv) || (lv != "full" && lv != "key" && lv != "terse")) return fail("chatter <side> full|key|terse");
+            extra.chatter[sd] = lv;
+        }
+        else if (kw == "stopon") {
+            int sd; if (!(ss >> sd)) return fail("stopon <side> <event names...>");
+            std::string n; std::vector<std::string> names;
+            while (ss >> n) { Ev k; if (n != "strike_inbound" && !evFromName(n, k)) return fail("unknown event '" + n + "' (names: strike_inbound, " + [] { std::string a; for (auto& x : evNames()) a += (a.empty() ? "" : ", ") + x; return a; }() + ")"); names.push_back(n); }
+            extra.stopOn[sd] = names;
+        }
         else if (kw == "rank") { std::string r; ss >> r; extra.rank = r == "captain" ? 0 : r == "commodore" ? 1 : 2; }
         else return fail("unknown directive '" + kw + "'");
     }
     if (w.sides.size() < 2) { err = "a scenario needs at least two sides"; return false; }
+    // a commander's name and temperament are labels views and replays show; the commander's skill still reaches the
+    // AI and the side through the frontend, as before
+    for (auto& [sd, c] : extra.commander) if (sd >= 0 && sd < int(w.sides.size())) { w.sides[sd].cmdName = c.name; w.sides[sd].cmdTemper = c.temper; }
     for (auto& p : pend) {
         if (w.addShip(p.side, p.cls, p.cs, p.name, p.p, p.h, p.skill, err) < 0) { err = path + ": " + err; return false; }
     }

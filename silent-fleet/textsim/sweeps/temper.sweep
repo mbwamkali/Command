@@ -1,0 +1,12 @@
+# Farm sweep 2 (Jared 2026-12-19): commander temperament on each side. Veteran commanders and crews both sides,
+# EW on, near convoys, attacker plan 6, 32 seeds per combination. "grade/temperament" ('/' = ',' for arena).
+engine = build/arena
+args = siege 1 10 6
+seed_env = SIEGE_FIRST
+seeds = 0-31
+set MIDWAY_EW = 1
+set MIDWAY_CONVOY = near
+set MIDWAY_CREW_D = veteran
+set MIDWAY_CREW_A = veteran
+vary MIDWAY_CMD_D = veteran/cautious, veteran/balanced, veteran/aggressive
+vary MIDWAY_CMD_A = veteran/cautious, veteran/balanced, veteran/aggressive

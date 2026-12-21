@@ -7,6 +7,9 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   add_compile_options(-Wall -Wextra -Wno-unused-parameter -Wno-misleading-indentation)
+  # sqrt/log never set errno here, so the compiler can use the CPU's sqrt instruction directly.
+  # Results are bit-identical (IEEE sqrt is exact); unlike -ffast-math this changes no arithmetic.
+  add_compile_options(-fno-math-errno)
 endif()
 find_package(Threads REQUIRED)
 
@@ -15,7 +18,7 @@ add_library(sfcore STATIC src/core/data.cpp src/core/world.cpp src/core/sim.cpp 
 target_include_directories(sfcore PUBLIC include)
 
 # Report feed wording, shared by any view (text, 2D, 3D)
-add_library(sfreport STATIC src/report/report.cpp src/report/table.cpp)
+add_library(sfreport STATIC src/report/report.cpp src/report/table.cpp src/report/lines.cpp src/report/json.cpp)
 target_link_libraries(sfreport PUBLIC sfcore)
 target_include_directories(sfreport PUBLIC src/report)
 
@@ -37,4 +40,4 @@ add_executable(frame_dump examples/frame_dump.cpp)
 target_link_libraries(frame_dump PRIVATE sfreport)
 
 add_executable(arena tools/arena.cpp)
-target_link_libraries(arena PRIVATE sfcore)
+target_link_libraries(arena PRIVATE sfcore sfreport)

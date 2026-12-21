@@ -26,6 +26,9 @@ struct ShipClass {
     std::string key, name, abbrev;
     Tier tier = Tier::Cruiser;
     bool carrier = false;
+    bool station = false; double station_comp_hp = 0;
+    int garrison = 0, marines = 0;   // card 8: a station's troops (spread over its sections); marines a ship can land   // fixed station: guns, bays, shield generator and silos are separate targets
+    int supply = 0;        // rearm stock carried for others (ammunition ship, station silos); 0 = none
     int cost = 0, crew = 0;
     double flank_kmh = 50, cruise_kmh = 28, quiet_kmh = 15;
     double turn_dps = 1.0, accel_kmhps = 0.2;
@@ -37,8 +40,20 @@ struct ShipClass {
     double aa_rating = 0, aa_range_km = 6, pd_rating = 0;
     std::string torp_type; int torp_tubes = 0, torp_count = 0; double torp_reload_s = 120;
     bool can_cloak = false; double cloak_battery_min = 0;
+    // electronic warfare: radar jamming. Enemy radars within jam_km of this ship (stand-in jamming), and enemy radars
+    // looking at any ship within jam_cover_km of it (escort jamming), work at jam_factor of their range. Jammed radars
+    // get a bearing on the jammer itself (a blip).
+    double jam_km = 0, jam_cover_km = 0, jam_factor = 1;
+    // anti-radiation missiles: fired at a radar the ship can hear (it sits inside that radar's reach)
+    std::string arm_type; int arm_count = 0, arm_salvo = 2; double arm_reload_s = 300;
     int bays = 0; std::vector<std::pair<std::string, int>> hangar; int air_torps = 0;
     double jump_charge_s = 300, repair_s = 180;
+    // tentative weapons rules (Jared 2026-12-20, used only when tuning wv2 = 1)
+    double torp_armor = 0;    // share of torpedo damage the hull structure soaks (capital torpedo bulkheads / layered hide)
+    double jink_g = 0;        // sideways thrust for jinking, in g; 0 = can't jink
+    double shell_t = 0;       // physical shield shell, in T (one T = tuning t_raw torpedo damage); 0 = none
+    std::string shell_kind;   // "aa" (gun pods on the shell: AA falls with it) or "block" (emitters: own shield halves past half)
+    double shell_cover = 0.7; // share of hits that land on the shell face
 };
 
 enum class CraftRole { Interceptor, Multirole, Superiority, Scout, Bomber, HeavyBomber };
@@ -61,6 +76,7 @@ struct TorpClass {
     double sprint_heard_km = -1;            // how far the sprint is heard (-1 = tuning.cfg sprint_heard_km)
     double turn_dps = 6;                    // homing turn rate (a fast torpedo needs a tight turn or it overshoots)
     double run_signature = 1;               // after the sprint: how visible it is (1 = as loud as an air-dropped torpedo; lower = runs cold)
+    bool seeks_radar = false;               // anti-radiation missile: homes on a radiating radar from launch and wrecks the sensors it hits
     bool sprinting(double travelled_km) const { return sprint_kmh > 0 && travelled_km < sprint_km; }
     // sprints at launch and again for the terminal run once its seeker has the target
     double speedAt(double travelled_km, bool homing = false) const { return sprint_kmh > 0 && (travelled_km < sprint_km || homing) ? sprint_kmh : speed_kmh; }
@@ -79,7 +95,87 @@ struct Tuning {
     int ai_level = 2;                // default AI doctrine for every crew
     double sprint_heard_km = 60;     // a torpedo's loud launch sprint is heard by any ship inside this range (bearing + warning)
     double torp_react_km = 30;       // crews turn away from a closing torpedo they can see inside this range (0 = never)
-    double launch_speed_kmh = 20;    // carriers are held to this speed while launching or recovering (0 = no limit)
+    double launch_speed_kmh = 20;
+    double experienced_at = 0.6;
+    // tentative weapons rules (Jared 2026-12-20). wv2 = 0 keeps the old rules and identical results.
+    double wv2 = 0, t_raw = 350, regen_quiet_frac = 0.25, regen_stop_kmh = 3, regen_fire_quiet_s = 30;
+    double small_part_chance = 0.01, overpen = 0.5, magazine_chance = 0.005, magazine_min_raw = 40;
+    double peck_chance = 0.02, peck_hull = 0.1, shell_threshold = 30, jink_skill = 0.3;
+    // card 6: repair time grows with how advanced a system is (x the ship's repair_s, or x rebuild_base_h for a station's yard)
+    double tech_engines = 1.5, tech_sensors = 3, tech_guns = 2, tech_shieldgen = 4, tech_bays = 2, tech_stores = 1, tech_yard = 1.5;
+    double rebuild_base_h = 3;      // station: hours of yard work per step (wrecked -> damaged -> working) for a tech-1 part
+    double techOf(int comp) const { const double t[] = {tech_engines, tech_sensors, tech_guns, tech_shieldgen, tech_bays, tech_stores, tech_yard}; return comp >= 0 && comp < 7 ? t[comp] : 1; }
+    // card 3: contact reports reach the commander late, and less experienced commanders doubt lone reports
+    double report_min_s = 60, report_max_s = 180, report_far_km = 300;   // radio: 1 min close to a command ship, 3 min at 300 km+
+    double silence_mult = 6;      // radio silence: reports go by lamp or courier (x6: about 6 to 18 min)
+    double doubt_s = 900;         // a commander who isn't experienced acts on a lone report only once it is identified or tracked this long
+    double local_km = 60;         // contacts this close to one of our ships are seen by its own crew: no delay, no doubt
+    // cards 1, 2, 4, 9: experienced commanders' habits
+    double picket_km = 250;       // an experienced base commander posts picket pairs this far out
+    double picket_pairs = 3;      // ... and asks HQ for enough ships to make this many pairs (up to 5)
+    double picket_cover_km = 0;   // > 0: picket posts no farther out than this (inside the station's air cover); 0 = picket_km
+    double picket_jam_recall = 0; // 1: a picket being jammed falls back to the station's cover until the jamming stops
+    double vector_km = 160;       // experienced: CAP is vectored onto raids this far from the ship it guards (green: only within 30 km)
+    // Commander edge (Jared 2026-12-19). Each scales with the commander's grade: x = (commander skill - 0.5) / 0.2,
+    // so regular = 0, veteran = +1, trained = -0.5, green = -1.5. All 0 = off (behaviour unchanged).
+    double cmd_lift = 0;          // leadership: crew skill + cmd_lift * x for every ship and squadron on the side
+    double cmd_jam_resist = 0;    // steady under jamming: the share of jamming loss removed = cmd_jam_resist * x (negative x: worse)
+    double cmd_deck = 0;          // faster deck: bay cycle, bay shield and launch times * (1 - cmd_deck * x)
+    double strike_leash_km = 0;   // > 0: an experienced commander's bombers only go at contacts this close (a known carrier excepted)
+    double strike_keep_frac = 0;  // experienced: this share of bombers stays aboard when a strike goes out
+    // Commander hunches (Jared 2026-12-19): pattern-recognition a commander has from experience. A hidden roll per
+    // hunch: chance hunch_skill * x for a commander above regular (x as for cmd_lift); a commander below regular
+    // sometimes gets a wrong hunch instead (chance hunch_wrong * -x). Regular commanders get none. 0 = off.
+    // Experience matters (Jared 2026-12-20). All 0 = off and identical results.
+    double regroup = 0;            // A: an attacker whose blow stalled regroups and strikes again. Veteran: pulls back to a new axis,
+                                   //    rearms, then the battle line and every aircraft go in together (up to regroup_tries_vet times);
+                                   //    regular: one more push on the same axis after rearming; green: gives up (withdraws)
+    double regroup_quiet_h = 8;    //    stalled = no hit on the station for this long, no strike in the air ...
+    double regroup_spent_frac = 0.2; //  ... or the air arm is spent (bombers left below this share of the start) and 1 h quiet
+    double regroup_tries_vet = 3, regroup_tries_reg = 1;
+    double regroup_h_vet = 3, regroup_h_reg = 2;   // time spent pulling back and rearming before the next push
+    double regroup_axis_deg = 60;  //    a veteran's next push comes in this far round from the last one
+    double vet_dc = 0;             // B: repairs, station rebuilds and shield regrowth x (1 + vet_dc x commander grade step), 0.4..2.5
+    double vet_vector = 0;         // B: experienced fighter direction reaches vector_km x (1 + vet_vector) and takes bombers first;
+                                   //    a regular commander vectors too, at the base reach
+    double vet_cover = 0;          // F1: an experienced defender keeps this many fighters on patrol over its station while the
+                                   //    station's guns or bays are wrecked (first-blow autopsy, 2026-12-20)
+    double vet_patch_h = 0;        // F2: an experienced defender's yard gets wrecked station guns back to damaged (half strength)
+                                   //    in this many hours instead of rebuild_base_h x tech
+    double vet_doctrine = 0;       // B: an experienced defender's destroyers hunt radar-killer and jammer ships near the station first
+    double vet_doctrine_km = 150;
+    double hunch_skill = 0;        // master switch and strength of the roll
+    double hunch_wrong = 0.2;      // below regular: chance per -x of a wrong hunch
+    double hunch_distract = 1;     // "too small, probably a distraction": 1 = hold the deck home while the visible enemy is small;
+                                   // 2 = sharpen: strike a carrier or battleship if one is on the plot, else send scouts after the main force
+    double hunch_small_frac = 0.5; //   small = visible enemy points below this share of the expected enemy (our own starting points)
+    double hunch_quiet = 1;        // "it's been too quiet": raise alert, double the fighter cover, scout the likely approach
+    double hunch_quiet_s = 5400;   //   quiet = no enemy ship seen for this long
+    // Crew report errors (Jared 2026-12-19): a contact's class is reported as fact but may be wrong. Chance of a wrong
+    // class on a first report = report_err * 2 * (1 - reporting crew skill); half that when seen well (identified).
+    // Corrected when a crew sees it within report_fix_km at identified level, or a veteran crew identifies it. 0 = off.
+    double report_err = 0;
+    double report_fix_km = 30;
+    double hunch_doubt = 1;        // commander's gut roll on a new ship report (hunch_skill): a veteran may suspect a wrong report
+    double reserve_fighters = 16; // experienced: fighters kept home when a strike goes out
+    double hunt_km = 400;
+    double hunt_ship_km = 80;     // experienced attacker: its destroyers go after enemy pickets this close
+    double skill_hit = 0.3;       // Jared 2026-12-19: skilled crews hit where it hurts: damage x (1 + skill_hit*(skill-0.5))
+    double skill_guard = 0.3;     // ...and keep their weak spots covered: damage taken x (1 - skill_guard*(skill-0.5))
+    double skill_crit = 1.0;      // part-hit chance x (1 + skill_crit*(attacker skill - target skill))
+    double doubt_expert = 0;      // 1 = experienced commanders also wait for confirmation (test switch)         // experienced attacker: hunts enemy light ships this close to the enemy station before the main strike
+    double bay_window_s = 900;    // experienced attacker: a raid seen heading home means its carrier will have its bays open within this
+    // card 8: garrisons and boarding
+    double bombard_kill = 0.05;    // share of a section's garrison killed each time its part is knocked down a step (most shelter)
+    double board_rate = 0.002;     // troops killed per minute, per enemy troop fighting in the section
+    double defend_mult = 2;        // defenders in their own shelters fight this much better (about 3 to 1 needed)
+    double land_km = 5;            // marines land from this close, once the station's guns are wrecked
+    // Jared 2026-12-18: a raid wrecks only the part it was aimed at. After a part is wrecked, further hits on the
+    // station's parts do nothing for raid_lock_s (that raid is spent); the next part needs another raid.
+    double raid_focus = 1, raid_lock_s = 600, raid_parts = 1;   // raid_parts: how many parts one raid can wreck before it is spent
+    double bay_lower_s = 20, bay_raise_s = 20;   // carrier bay shield: time to lower before launch/recovery and to raise after (open the whole time)
+    double bay_strafe_frac = 0.1;                // share of an aircraft's strafing fire that goes in through an open bay shield (any fighter, no disruptor)
+    double bay_comp_chance = 0.004;              // chance per strafing hit through the open bay that the launch bays are damaged a step     // a commander at or above this skill knows the veteran tricks (history lessons, 2026-12-18)    // carriers are held to this speed while launching or recovering (0 = no limit)
     double sk(double coef, double skill) const { return 1 + coef * skill_weight * (skill - 0.5); }
     bool gradeSkill(const std::string& name, double& out) const;
     std::string gradeName(double skill) const;    // nearest grade

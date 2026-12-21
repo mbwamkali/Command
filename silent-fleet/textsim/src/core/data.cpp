@@ -85,7 +85,7 @@ bool Tuning::loadText(const std::string& text, const std::string& path, std::vec
     std::istringstream in(text);
     std::map<std::string, double*> keys = {{"skill_weight", &skill_weight}, {"gun_scatter", &gun_scatter}, {"gun_reload", &gun_reload}, {"repair", &repair},
         {"aa_dealt", &aa_dealt}, {"aa_taken", &aa_taken}, {"air_dealt", &air_dealt}, {"air_taken", &air_taken}, {"bomber_aim", &bomber_aim},
-        {"sensors", &sensors}, {"reaction", &reaction}, {"reaction_base_s", &reaction_base_s}, {"grade_cost_pct", &grade_cost_pct}, {"launch_speed_kmh", &launch_speed_kmh}, {"torp_react_km", &torp_react_km}, {"sprint_heard_km", &sprint_heard_km}};
+        {"sensors", &sensors}, {"reaction", &reaction}, {"reaction_base_s", &reaction_base_s}, {"grade_cost_pct", &grade_cost_pct}, {"launch_speed_kmh", &launch_speed_kmh}, {"torp_react_km", &torp_react_km}, {"sprint_heard_km", &sprint_heard_km}, {"experienced_at", &experienced_at}, {"bay_lower_s", &bay_lower_s}, {"raid_focus", &raid_focus}, {"raid_lock_s", &raid_lock_s}, {"raid_parts", &raid_parts}, {"bombard_kill", &bombard_kill}, {"board_rate", &board_rate}, {"defend_mult", &defend_mult}, {"land_km", &land_km}, {"picket_km", &picket_km}, {"picket_pairs", &picket_pairs}, {"picket_cover_km", &picket_cover_km}, {"picket_jam_recall", &picket_jam_recall}, {"cmd_lift", &cmd_lift}, {"cmd_jam_resist", &cmd_jam_resist}, {"cmd_deck", &cmd_deck}, {"strike_leash_km", &strike_leash_km}, {"strike_keep_frac", &strike_keep_frac}, {"hunch_skill", &hunch_skill}, {"hunch_wrong", &hunch_wrong}, {"hunch_distract", &hunch_distract}, {"hunch_small_frac", &hunch_small_frac}, {"hunch_quiet", &hunch_quiet}, {"hunch_quiet_s", &hunch_quiet_s}, {"report_err", &report_err}, {"report_fix_km", &report_fix_km}, {"hunch_doubt", &hunch_doubt}, {"vector_km", &vector_km}, {"reserve_fighters", &reserve_fighters}, {"hunt_km", &hunt_km}, {"hunt_ship_km", &hunt_ship_km}, {"doubt_expert", &doubt_expert}, {"skill_hit", &skill_hit}, {"skill_guard", &skill_guard}, {"skill_crit", &skill_crit}, {"bay_window_s", &bay_window_s}, {"report_min_s", &report_min_s}, {"report_max_s", &report_max_s}, {"report_far_km", &report_far_km}, {"silence_mult", &silence_mult}, {"doubt_s", &doubt_s}, {"local_km", &local_km}, {"tech_engines", &tech_engines}, {"tech_sensors", &tech_sensors}, {"tech_guns", &tech_guns}, {"tech_shieldgen", &tech_shieldgen}, {"tech_bays", &tech_bays}, {"tech_stores", &tech_stores}, {"tech_yard", &tech_yard}, {"rebuild_base_h", &rebuild_base_h}, {"bay_raise_s", &bay_raise_s}, {"bay_strafe_frac", &bay_strafe_frac}, {"bay_comp_chance", &bay_comp_chance}, {"wv2", &wv2}, {"t_raw", &t_raw}, {"regen_quiet_frac", &regen_quiet_frac}, {"regen_stop_kmh", &regen_stop_kmh}, {"regen_fire_quiet_s", &regen_fire_quiet_s}, {"small_part_chance", &small_part_chance}, {"overpen", &overpen}, {"magazine_chance", &magazine_chance}, {"magazine_min_raw", &magazine_min_raw}, {"peck_chance", &peck_chance}, {"peck_hull", &peck_hull}, {"shell_threshold", &shell_threshold}, {"jink_skill", &jink_skill}, {"regroup", &regroup}, {"regroup_quiet_h", &regroup_quiet_h}, {"regroup_spent_frac", &regroup_spent_frac}, {"regroup_tries_vet", &regroup_tries_vet}, {"regroup_tries_reg", &regroup_tries_reg}, {"regroup_h_vet", &regroup_h_vet}, {"regroup_h_reg", &regroup_h_reg}, {"regroup_axis_deg", &regroup_axis_deg}, {"vet_dc", &vet_dc}, {"vet_vector", &vet_vector}, {"vet_doctrine", &vet_doctrine}, {"vet_cover", &vet_cover}, {"vet_patch_h", &vet_patch_h}, {"vet_doctrine_km", &vet_doctrine_km}};
     std::string line; bool gradesReset = false;
     while (std::getline(in, line)) {
         auto h = line.find('#'); if (h != std::string::npos) line = line.substr(0, h);
@@ -129,7 +129,10 @@ bool ClassDB::loadText(const std::string& text, const std::string& path, std::st
             ShipClass c; c.key = key;
             c.name = r.str("name", key); c.abbrev = r.str("abbrev", "??");
             c.tier = parseTier(r.str("tier", "cruiser")); c.carrier = r.inum("carrier", 0) != 0;
+            c.station = r.inum("station", 0) != 0; c.station_comp_hp = r.num("station_comp_hp", 1500); c.supply = r.inum("supply", 0);
+            c.garrison = r.inum("garrison", 0);
             c.cost = r.inum("cost", 0); c.crew = r.inum("crew", 0);
+            c.marines = r.inum("marines", c.station ? 0 : c.tier <= Tier::Capital ? 40 : c.tier == Tier::Cruiser ? 20 : 0);   // big ships carry a small detachment
             c.flank_kmh = r.num("flank_kmh", 50); c.cruise_kmh = r.num("cruise_kmh", c.flank_kmh / 2);
             c.quiet_kmh = r.num("quiet_kmh", c.flank_kmh / 4);
             c.turn_dps = r.num("turn_dps", 1); c.accel_kmhps = r.num("accel_kmhps", 0.2);
@@ -146,6 +149,8 @@ bool ClassDB::loadText(const std::string& text, const std::string& path, std::st
             c.torp_type = r.str("torp_type", ""); c.torp_tubes = r.inum("torp_tubes", 0);
             c.torp_count = r.inum("torp_count", 0); c.torp_reload_s = r.num("torp_reload_s", 120);
             c.can_cloak = r.inum("can_cloak", 0) != 0; c.cloak_battery_min = r.num("cloak_battery_min", 0);
+            c.jam_km = r.num("jam_km", 0); c.jam_cover_km = r.num("jam_cover_km", 0); c.jam_factor = r.num("jam_factor", 1);
+            c.arm_type = r.str("arm_type", ""); c.arm_count = r.inum("arm_count", 0); c.arm_salvo = r.inum("arm_salvo", 2); c.arm_reload_s = r.num("arm_reload_s", 300);
             c.bays = r.inum("bays", 0); c.air_torps = r.inum("air_torps", 0);
             std::string hg = r.str("hangar", "");
             std::stringstream ss(hg); std::string item;
@@ -154,6 +159,7 @@ bool ClassDB::loadText(const std::string& text, const std::string& path, std::st
                 c.hangar.push_back({trim(item.substr(0, colon)), std::atoi(item.substr(colon + 1).c_str())});
             }
             c.jump_charge_s = r.num("jump_charge_s", 300); c.repair_s = r.num("repair_s", 180);
+            c.torp_armor = r.num("torp_armor", 0); c.jink_g = r.num("jink_g", 0); c.shell_t = r.num("shell_t", 0); c.shell_kind = r.str("shell_kind", ""); c.shell_cover = r.num("shell_cover", 0.7);
             r.finish(); ships_[key] = c;
         } else if (kind == "craft") {
             CraftClass c; c.key = key;
@@ -170,6 +176,7 @@ bool ClassDB::loadText(const std::string& text, const std::string& path, std::st
             t.speed_kmh = r.num("speed_kmh", 120); t.range_km = r.num("range_km", 40); t.damage = r.num("damage", 300);
             t.hp = r.num("hp", 3); t.seeker_km = r.num("seeker_km", 8);
             t.sprint_kmh = r.num("sprint_kmh", 0); t.sprint_km = r.num("sprint_km", 0); t.run_signature = r.num("run_signature", 1); t.turn_dps = r.num("turn_dps", 6); t.sprint_heard_km = r.num("sprint_heard_km", -1);
+            t.seeks_radar = r.inum("seeks_radar", 0) != 0;
             r.finish(); torps_[key] = t;
         } else {
             warnings.push_back("unknown section [" + name + "]");
@@ -177,6 +184,7 @@ bool ClassDB::loadText(const std::string& text, const std::string& path, std::st
     }
     for (auto& [k, s] : ships_) {
         if (!s.torp_type.empty() && !torps_.count(s.torp_type)) warnings.push_back("ship." + k + ": unknown torp_type " + s.torp_type);
+        if (!s.arm_type.empty() && !torps_.count(s.arm_type)) warnings.push_back("ship." + k + ": unknown arm_type " + s.arm_type);
         for (auto& h : s.hangar) if (!crafts_.count(h.first)) warnings.push_back("ship." + k + ": unknown craft " + h.first);
     }
     for (auto& [k, c] : crafts_)

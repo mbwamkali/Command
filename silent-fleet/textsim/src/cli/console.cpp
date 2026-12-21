@@ -1,4 +1,5 @@
 #include "console.hpp"
+#include "json.hpp"
 #include "report.hpp"
 #include <sstream>
 #include <algorithm>
@@ -32,7 +33,15 @@ bool Console::feedPasses(const Event& e) const {
 std::string Console::tick() {
     rep_.flagship = captains->flagship;
     auto events = battle.tick();
-    std::string out; lastTickHadStopEvent = false;
+    std::string out; lastTickHadStopEvent = false; stopReason.clear();
+    // the side's own stop list (scenario 'stopon', or the 'stopon' command): pauses whenever the clock may pause
+    if (battle.stopped() && (battle.stopSide() == playerSide) && autoPausePrio <= 3) {
+        lastTickHadStopEvent = true;
+        std::string what = rep_.terse(battle.stopEvent());
+        size_t colon = what.find(": "); if (colon != std::string::npos && colon < 24) what = what.substr(colon + 2);
+        if (what.empty()) { what = battle.stopEvent().text; }
+        stopReason = battle.stopName() + (what.empty() ? "" : ": " + what);
+    }
     for (auto& e : events) {
         if (e.side != -1 && e.side != playerSide) continue;
         if (e.prio >= autoPausePrio) {
@@ -53,7 +62,7 @@ std::string Console::runFor(double seconds, int stopPrio) {
     int keep = autoPausePrio; autoPausePrio = stopPrio;
     while (w_.time() < end && !w_.result().over) {
         out += tick();
-        if (lastTickHadStopEvent) { out += fmt("-- paused at %s (something needs your attention)\n", clock(w_.time()).c_str()); break; }
+        if (lastTickHadStopEvent) { out += fmt("-- paused at %s (%s)\n", clock(w_.time()).c_str(), stopReason.empty() ? "something needs your attention" : stopReason.c_str()); break; }
     }
     autoPausePrio = keep;
     if (w_.result().over) out += summary();
@@ -78,6 +87,20 @@ int Console::resolveContact(const std::string& d) const { return w_.contactByDes
 void Console::noteManual(const std::vector<Ship*>& us) { for (auto s : us) captains->manualOrder(s->id, w_.time()); }
 
 std::string Console::exec(const std::string& line) {
+    size_t cut = line.find(" //");
+    if (cut == std::string::npos && line.rfind("//", 0) == 0) cut = 0;
+    if (cut == std::string::npos) return execOne(line);
+    std::string intent = line.substr(cut + (line[cut] == ' ' ? 3 : 2));
+    size_t mark = w_.orderLog.size();
+    std::string out = execOne(line.substr(0, cut));
+    size_t b = intent.find_first_not_of(' '); intent = b == std::string::npos ? "" : intent.substr(b);
+    if (intent.empty()) return out;
+    if (w_.orderLog.size() == mark) return out + "(No order was given, so there was nothing to note the reason on.)\n";
+    std::string e = w_.noteIntent(intent, mark);
+    return out + (e.empty() ? "Noted: " + intent + "\n" : e + "\n");
+}
+
+std::string Console::execOne(const std::string& line) {
     auto a = split(line);
     if (a.empty()) return "";
     std::string c = lower(a[0]);
@@ -106,6 +129,29 @@ std::string Console::exec(const std::string& line) {
     if (c == "time") return "Battle clock " + clock(w_.time()) + "\n";
     if (c == "feed") { if (a.size() > 1) verbosity = std::clamp(std::atoi(a[1].c_str()), 0, 3); return fmt("Feed detail %d (0 = only critical, 3 = everything).\n", verbosity); }
     if (c == "autopause") { if (a.size() > 1) autoPausePrio = lower(a[1]) == "off" ? 4 : std::clamp(std::atoi(a[1].c_str()), 1, 4); return fmt("Live mode pauses on events of priority %d+%s.\n", autoPausePrio, autoPausePrio > 3 ? " (never)" : ""); }
+    if (c == "chatter") {
+        if (a.size() > 1) { Chatter ch; if (!chatterFromName(a[1], ch)) return "chatter full|key|terse\n"; rep_.chatter = ch; }
+        return std::string("Crew chatter: ") + chatterName(rep_.chatter) + (rep_.chatter == Chatter::Full ? " (everything, in their own words).\n" : rep_.chatter == Chatter::Key ? " (only what matters).\n" : " (only what matters, as plain facts).\n");
+    }
+    if (c == "stopon") {
+        if (a.size() > 1) {
+            std::vector<std::string> names(a.begin() + 1, a.end());
+            if (names.size() == 1 && (lower(names[0]) == "none" || lower(names[0]) == "off")) names.clear();
+            std::string e; if (!battle.setStopOnNames(playerSide, names, e)) {
+                std::string all = "strike_inbound"; for (auto& n : evNames()) all += ", " + n;
+                return e + ". Events: " + all + "\n";
+            }
+        }
+        std::string cur; for (Ev k : battle.stopOn(playerSide)) cur += std::string(cur.empty() ? "" : " ") + evName(k);
+        return "The clock stops on: " + (cur.empty() ? std::string("(nothing extra; autopause still applies)") : cur) + "\n";
+    }
+    if (c == "json") {
+        // json            -> this side's picture and legal orders, as the engine service will send it
+        // json {...}      -> one order as JSON, e.g. json {"verb":"attack","unit":"bb1","target":"K3"}
+        size_t brace = line.find('{');
+        if (brace == std::string::npos) return sideViewJson(w_, playerSide, rank, flagship()) + "\n";
+        return orderFromJson(w_, playerSide, line.substr(brace), rank, captains) + "\n";
+    }
     if (c == "captains") {
         if (a.size() > 1) captains->enabled = lower(a[1]) == "on";
         return std::string("AI captains are ") + (captains->enabled ? "on: every crew, your flagship's included, acts on its own judgement when you haven't ordered that ship in the last 10 minutes.\n" : "off: ships only do what you order.\n");
@@ -122,8 +168,8 @@ std::string Console::exec(const std::string& line) {
         std::vector<Ship*> keep, adapted;
         for (auto s : us) {
             CrewAnswer ans = w_.assess(s->id, k, target);
-            if (ans.verdict == Verdict::Refused) { out += s->callsign + " (" + s->name + "): \"" + ans.reason + "\" Not carried out.\n"; continue; }
-            if (ans.verdict == Verdict::Adapted) { out += s->callsign + " (" + s->name + "): \"" + ans.reason + "\"\n"; adapted.push_back(s); quietAck.insert(s); }
+            if (ans.verdict == Verdict::Refused) { out += s->callsign + " (" + s->name + "): \"" + rep_.crewLine("refuse", s->id, {{"reason", ans.reason}}, ans.reason) + "\" Not carried out.\n"; continue; }
+            if (ans.verdict == Verdict::Adapted) { out += s->callsign + " (" + s->name + "): \"" + rep_.crewLine("adapt", s->id, {{"reason", ans.reason}}, ans.reason) + "\"\n"; adapted.push_back(s); quietAck.insert(s); }
             keep.push_back(s);
         }
         us = keep; return adapted;
@@ -250,6 +296,9 @@ std::string Console::help() const {
 "           live [rate] (clock keeps running while you type; 'p' pauses) | time\n"
 "Look:      status [ship] | org (task force > group > unit) | contacts | air | map [spans] | classes [name] | brief\n"
 "Feed:      feed <0-3> (detail) | autopause <1-4|off> | captains on|off | flag <ship> | rank\n"
+"           chatter full|key|terse (how much crews say) | stopon <events...>|none (extra reasons to stop the clock)\n"
+"Why:       end any order with // <reason> to note your intent on it (shown in views, kept in replays)\n"
+"Data:      json (your side's picture and legal orders as JSON) | json {\"verb\":..,\"unit\":..,...} (an order as JSON)\n"
 "Who:       a ship callsign, a comma list, 'all', or a task unit/group by name or number (Alpha, 1.1.2, tu1.1.2)\n"
 "           An order to a unit is one joint order: the leader shares out the work and roles.\n"
 "Move:      move <who> <x> <y> | screen <who> <ship> [spans] | hold <who> | retreat <who>\n"

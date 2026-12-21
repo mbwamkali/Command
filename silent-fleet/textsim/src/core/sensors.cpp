@@ -31,7 +31,7 @@ void World::see(int side, int obj, ObjKind kind, ContactLevel lvl, Vec2 pos, Vec
         if (kind == ObjKind::Ship) c.desig = "K" + std::to_string(sd.nextDesig++);
         else if (kind == ObjKind::Air) c.desig = "A" + std::to_string(sd.nextAirDesig++);
         else c.desig = "T";
-        it = sd.contacts.emplace(obj, c).first;
+        it = sd.contacts.emplace(obj, c).first; ++contactsVer_;
         fresh.push_back(obj);
     } else if (it->second.gone) {
         return;
@@ -61,51 +61,85 @@ void World::doSensors() {
             std::vector<int>& fr = k == ObjKind::Ship ? freshShips : k == ObjKind::Air ? freshAir : freshTorps;
             see(S, obj, k, l, p, v, fr); seen.insert(obj);
         };
+        // enemy jammers switched on (usually none or a few)
+        std::vector<const Ship*> jammers;
+        for (auto& j : ships) if (j.alive() && j.side != S && j.jamming && !j.cloaked && (j.cls->jam_km > 0 || j.cls->jam_cover_km > 0)) jammers.push_back(&j);
+        const double jamResist = db_.tuning.cmd_jam_resist * cmdX(S);
+        auto jam = [&](const Ship& o, const Ship* tgt) {
+            if (jammers.empty()) return 1.0;
+            double f = 1; int n = 0;
+            for (auto* j : jammers) if (dist(j->pos, o.pos) <= j->cls->jam_km || (tgt && dist(j->pos, tgt->pos) <= j->cls->jam_cover_km)) { f = std::min(f, j->cls->jam_factor); n++; }
+            f = n >= 2 ? f * 0.85 : f;
+            if (jamResist != 0 && f < 1) f = std::clamp(1 - (1 - f) * (1 - jamResist), 0.02, 1.0);   // steady under jamming (cmd_jam_resist)
+            return f;
+        };
+        // this side's own sensors, worked out once per step (they don't depend on what is being looked at)
+        struct Own { const Ship* o; double sensSurf, sensAir, skSens, jamAir, skSensRaw; };
+        std::vector<Own> own;
+        for (auto& o : ships) {
+            if (!o.alive() || o.side != S) continue;
+            double sk = db_.tuning.sk(db_.tuning.sensors, crewSkill(o.side, o.skill));
+            CompState cs = o.comp[size_t(Comp::Sensors)];
+            own.push_back({&o, (cs == CompState::Ok ? 1.0 : cs == CompState::Damaged || o.cls->station ? 0.5 : 0.2) * sk,   // stations keep backup arrays
+                           (cs == CompState::Ok ? 1.0 : 0.5) * sk, sk, 1.0, crewSkill(o.side, o.skill)});
+        }
+        for (auto& ow : own) ow.jamAir = jam(*ow.o, nullptr);   // jamming against air search depends on the sensor ship only
+        std::vector<const Squadron*> ownAir;
+        const std::vector<int> live = liveSquads();
+        for (int i : live) { auto& f = squads[size_t(i)]; if (f.alive() && f.side == S) ownAir.push_back(&f); }
         // --- enemy ships
         for (auto& e : ships) {
             if (!e.alive() || e.side == S) continue;
             ContactLevel best = ContactLevel::None;
+            double repSk = 0, repKm = 1e18;   // the best crew that reported it, and the closest look
             double sig = sigFactor(e), noise = noiseFactor(e);
-            for (auto& o : ships) {
-                if (!o.alive() || o.side != S) continue;
-                double sens = (o.comp[size_t(Comp::Sensors)] == CompState::Ok ? 1.0 : o.comp[size_t(Comp::Sensors)] == CompState::Damaged ? 0.5 : 0.2) * db_.tuning.sk(db_.tuning.sensors, o.skill);
-                double d = dist(o.pos, e.pos);
+            // a jammer gives itself away: every radar it jams gets a bearing on it
+            if (e.jamming && !e.cloaked && e.cls->jam_km > 0) for (auto& o : ships) if (o.alive() && o.side == S && dist(o.pos, e.pos) <= e.cls->jam_km) { best = ContactLevel::Blip; break; }
+            for (auto& ow : own) {
+                const Ship& o = *ow.o;
+                double sens = ow.sensSurf;
+                double d = dist(o.pos, e.pos); bool saw = false;
                 if (!e.cloaked) {
-                    double r = o.cls->radar_surface_km * sens * sig;
+                    // jamming only ever shrinks radar range (factor <= 1), so a target beyond the unjammed range
+                    // can't be seen: skip the jammer check for it. Same answer, fewer sums.
+                    double r0 = o.cls->radar_surface_km * sens * sig;
+                    double r = d > r0 ? r0 : r0 * jam(o, &e); saw = d <= r;
                     if (d <= r * 0.6) best = std::max(best, ContactLevel::Identified);
                     else if (d <= r) best = std::max(best, ContactLevel::Contact);
                 } else {
-                    double h = o.cls->hearing_km * sens * noise;
+                    double h = o.cls->hearing_km * sens * noise; saw = d <= h;
                     if (d <= h * 0.5) best = std::max(best, ContactLevel::Identified);
                     else if (d <= h) best = std::max(best, ContactLevel::Contact);
                     else if (noise > 1.0 && d <= o.cls->radar_surface_km * sens * 0.04 * noise) best = std::max(best, ContactLevel::Blip);
                 }
                 if (e.pingLoudUntil > t_ && d <= e.cls->ping_km * 4) best = std::max(best, ContactLevel::Contact);
+                if (saw) { repSk = std::max(repSk, ow.skSensRaw); repKm = std::min(repKm, d); }
             }
-            for (auto& q : squads) {
-                if (!q.alive() || q.side != S) continue;
+            for (auto* qp : ownAir) {
+                const Squadron& q = *qp;
                 double d = dist(q.pos, e.pos);
                 double r = q.cls->sensor_km * (e.cloaked ? 0.1 : e.cls->signature);
                 if (d <= r * 0.5) best = std::max(best, ContactLevel::Identified);
                 else if (d <= r) best = std::max(best, ContactLevel::Contact);
+                if (d <= r) { repSk = std::max(repSk, crewSkill(q.side, q.skill)); repKm = std::min(repKm, d); }
             }
             if (sd.pingRevealUntil > t_ && dist(sd.pingPos, e.pos) <= sd.pingRadius) best = ContactLevel::Identified;
-            if (best != ContactLevel::None) mark(e.id, ObjKind::Ship, best, e.pos, objVel(e.id));
+            if (best != ContactLevel::None) { mark(e.id, ObjKind::Ship, best, e.pos, objVel(e.id)); believe(S, e, best, repSk, repKm); }
         }
         // --- enemy squadrons
-        for (auto& q : squads) {
+        for (int qi : live) { auto& q = squads[size_t(qi)];
             if (!q.alive() || q.side == S) continue;
             ContactLevel best = ContactLevel::None;
             double sigScale = std::sqrt(std::max(0.01, q.cls->signature / 0.1));
-            for (auto& o : ships) {
-                if (!o.alive() || o.side != S) continue;
-                double sens = (o.comp[size_t(Comp::Sensors)] == CompState::Ok ? 1.0 : 0.5) * db_.tuning.sk(db_.tuning.sensors, o.skill);
-                double d = dist(o.pos, q.pos), r = o.cls->radar_air_km * sens * sigScale;
+            for (auto& ow : own) {
+                const Ship& o = *ow.o;
+                double sens = ow.sensAir;
+                double d = dist(o.pos, q.pos), r = o.cls->radar_air_km * sens * sigScale * ow.jamAir;
                 if (d <= r * 0.4) best = std::max(best, ContactLevel::Identified);
                 else if (d <= r) best = std::max(best, ContactLevel::Contact);
             }
-            for (auto& f : squads) {
-                if (!f.alive() || f.side != S) continue;
+            for (auto* fp : ownAir) {
+                const Squadron& f = *fp;
                 double d = dist(f.pos, q.pos), r = f.cls->sensor_km * sigScale;
                 if (d <= r * 0.5) best = std::max(best, ContactLevel::Identified);
                 else if (d <= r) best = std::max(best, ContactLevel::Contact);
@@ -120,16 +154,17 @@ void World::doSensors() {
             // After it the torpedo runs cold (run_signature), so only nearby or sharp-eyed sensors keep the track.
             bool loud = t.cls->sprinting(t.cls->range_km - t.rangeLeft) || (t.homing && t.cls->sprint_kmh > 0);
             double sig = t.cls->run_signature;   // the sprint is caught by the "heard" rule above, not by brighter radar returns
-            for (auto& o : ships) if (o.alive() && o.side == S) {
+            for (auto& ow : own) {
+                const Ship& o = *ow.o;
                 double d = dist(o.pos, t.pos);
                 if (loud && d <= (t.cls->sprint_heard_km >= 0 ? t.cls->sprint_heard_km : db_.tuning.sprint_heard_km)) det = true;
-                if (d <= std::min(o.cls->radar_air_km, 30.0) * 0.5 * sig * o.cls->torp_track * db_.tuning.sk(db_.tuning.sensors, o.skill)) det = true;
+                if (d <= std::min(o.cls->radar_air_km, 30.0) * 0.5 * sig * o.cls->torp_track * ow.skSens) det = true;
             }
-            for (auto& f : squads) if (f.alive() && f.side == S && dist(f.pos, t.pos) <= f.cls->sensor_km * 0.5 * sig) det = true;
+            for (auto* fp : ownAir) if (dist(fp->pos, t.pos) <= fp->cls->sensor_km * 0.5 * sig) det = true;
             if (det) mark(t.id, ObjKind::Torp, ContactLevel::Contact, t.pos, objVel(t.id));
         }
         // --- contacts not seen this step
-        for (auto& [id, c] : sd.contacts) {
+        for (auto& [id, cp] : contactList(S)) { Contact& c = *cp;
             if (seen.count(id) || c.gone) continue;
             c.level = ContactLevel::None;
             if (!c.lost && t_ - c.lastSeen > 60) {
@@ -143,7 +178,7 @@ void World::doSensors() {
         auto nearestOwn = [&](Vec2 p) {
             int best = -1; double bd = 1e18;
             for (auto& o : ships) if (o.alive() && o.side == S) { double d = dist(o.pos, p); if (d < bd) { bd = d; best = o.id; } }
-            for (auto& f : squads) if (f.alive() && f.side == S) { double d = dist(f.pos, p) * 1.5; if (d < bd) { bd = d; best = f.id; } }
+            for (auto* fp : ownAir) { const auto& f = *fp; double d = dist(f.pos, p) * 1.5; if (d < bd) { bd = d; best = f.id; } }
             return best;
         };
         if (!freshShips.empty()) {
@@ -166,3 +201,42 @@ void World::doSensors() {
 }
 
 } // namespace sf
+
+namespace sf {
+double World::jamFactor(const Ship& o, const Ship* tgt) const {
+    double f = 1; int n = 0;
+    for (auto& j : ships) if (j.alive() && j.side != o.side && j.jamming && !j.cloaked && (dist(j.pos, o.pos) <= j.cls->jam_km || (tgt && dist(j.pos, tgt->pos) <= j.cls->jam_cover_km))) { f = std::min(f, j.cls->jam_factor); n++; }
+    f = n >= 2 ? f * 0.85 : f;
+    if (db_.tuning.cmd_jam_resist != 0 && f < 1) f = std::clamp(1 - (1 - f) * (1 - db_.tuning.cmd_jam_resist * cmdX(o.side)), 0.02, 1.0);
+    return f;
+}
+// Crew report errors: the class a side believes a ship to be. A first report may name the wrong class (a lookalike
+// within one size tier), more often from a green crew and at long range; a close look or a veteran crew corrects it.
+void World::believe(int side, const Ship& e, ContactLevel level, double crewSk, double nearKm) {
+    auto it = sides[size_t(side)].contacts.find(e.id); if (it == sides[size_t(side)].contacts.end()) return;
+    Contact& c = it->second; const auto& T = db_.tuning;
+    if (T.report_err <= 0) { c.cls = e.cls; return; }
+    if (!reportSeeded_) { reportRng_ = Rng(seed * 2654435761ull + 97); reportSeeded_ = true; }
+    if (level < ContactLevel::Contact) return;   // a blip says nothing about what it is
+    if (!c.cls) {
+        double p = T.report_err * 2 * (1 - std::clamp(crewSk, 0.0, 1.0)) * (level >= ContactLevel::Identified ? 0.5 : 1);
+        c.cls = e.cls;
+        if (reportRng_.chance(p)) {
+            std::vector<const ShipClass*> look;
+            for (auto& [k, sc] : db_.ships()) if (&sc != e.cls && !sc.station && sc.flank_kmh > 0 && std::abs(int(sc.tier) - int(e.cls->tier)) <= 1) look.push_back(&sc);
+            if (!look.empty()) { c.cls = look[size_t(reportRng_.below(int(look.size())))]; ++sides[size_t(side)].reportsWrong; }
+        }
+    } else if (c.cls != e.cls && level >= ContactLevel::Identified && (nearKm <= T.report_fix_km || crewSk >= T.experienced_at)) {
+        c.cls = e.cls; ++sides[size_t(side)].reportsFixed;
+    }
+}
+double World::cmdX(int side) const { return side < 0 || side >= int(sides.size()) ? 0 : std::clamp((sides[side].cmdSkill - 0.5) / 0.2, -1.5, 1.5); }
+double World::crewSkill(int side, double skill) const { return db_.tuning.cmd_lift == 0 ? skill : std::clamp(skill + db_.tuning.cmd_lift * cmdX(side), 0.0, 1.0); }
+double World::dcMul(int side) const { return db_.tuning.vet_dc == 0 ? 1 : std::clamp(1 + db_.tuning.vet_dc * cmdX(side), 0.4, 2.5); }
+double World::deckMul(int side) const { return db_.tuning.cmd_deck == 0 ? 1 : std::clamp(1 - db_.tuning.cmd_deck * cmdX(side), 0.3, 2.5); }
+// Passive listening: a radar is heard well beyond the range at which it can see you.
+bool World::hearsRadar(const Ship& s, const Ship& e) const {
+    if (!e.alive() || e.side == s.side || e.cloaked || e.comp[size_t(Comp::Sensors)] == CompState::Destroyed) return false;
+    return dist(s.pos, e.pos) <= std::max(e.cls->radar_surface_km, e.cls->radar_air_km) * 1.2;
+}
+}

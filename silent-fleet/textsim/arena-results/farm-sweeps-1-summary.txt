@@ -1,0 +1,180 @@
+Farm sweeps 1 (2026-12-19, Jared's go 10:30 CT). Desktop master + mb-linux-workstation worker, --temp-soft 85 --temp-max 87, 2 cores reserved.
+Siege, plan 6, 10 days, near convoys. Win = attacker took the outpost. Tables: python3 tools/farm/summarize.py
+
+=== Sweep 1: experience (commander grade x crew grade, both sides), EW off and on, 16 seeds each
+1152 runs from arena-results/farm-exp-ew0.csv, arena-results/farm-exp-ew1.csv; settings that vary: cmd_d, cmd_a, crew_d, crew_a, ew
+
+by cmd_d (all other settings pooled)
+  cmd_d       att wins     rate  draws  def lost  att lost
+  green        89/384    23.2%      0     17.2%     41.3%
+  regular      89/384    23.2%      0     17.2%     41.3%
+  veteran     146/384    38.0%      0     21.8%     35.4%
+
+by cmd_a (all other settings pooled)
+  cmd_a       att wins     rate  draws  def lost  att lost
+  green       116/384    30.2%      0     18.2%     37.4%
+  regular     116/384    30.2%      0     18.2%     37.4%
+  veteran      92/384    24.0%      0     19.8%     43.1%
+
+by crew_d (all other settings pooled)
+  crew_d      att wins     rate  draws  def lost  att lost
+  green       230/576    39.9%      0     19.3%     34.6%
+  veteran      94/576    16.3%      0     18.1%     44.1%
+
+by crew_a (all other settings pooled)
+  crew_a      att wins     rate  draws  def lost  att lost
+  green        88/576    15.3%      0     16.2%     43.2%
+  veteran     236/576    41.0%      0     21.2%     35.5%
+
+by ew (all other settings pooled)
+  ew          att wins     rate  draws  def lost  att lost
+  0            75/576    13.0%      0     24.4%     42.7%
+  1           249/576    43.2%      0     13.1%     36.0%
+
+attacker win rate per combination
+  ew         crew_d     crew_a      att wins     rate  draws  def lost  att lost
+  0          green      green        12/144     8.3%      0     22.3%     43.1%
+  0          green      veteran      54/144    37.5%      0     25.3%     36.2%
+  0          veteran    green         0/144     0.0%      0     19.2%     45.8%
+  0          veteran    veteran       9/144     6.2%      0     30.7%     45.6%
+  1          green      green        60/144    41.7%      0     12.5%     34.7%
+  1          green      veteran     104/144    72.2%      0     17.3%     24.3%
+  1          veteran    green        16/144    11.1%      0     10.9%     49.0%
+  1          veteran    veteran      69/144    47.9%      0     11.7%     35.9%
+
+attacker win rate per combination
+  ew         cmd_d      cmd_a       att wins     rate  draws  def lost  att lost
+  0          green      green         7/64     10.9%      0     22.7%     40.9%
+  0          green      regular       7/64     10.9%      0     22.7%     40.9%
+  0          green      veteran       2/64      3.1%      0     23.2%     51.4%
+  0          regular    green         7/64     10.9%      0     22.7%     40.9%
+  0          regular    regular       7/64     10.9%      0     22.7%     40.9%
+  0          regular    veteran       2/64      3.1%      0     23.2%     51.4%
+  0          veteran    green        15/64     23.4%      0     27.6%     36.5%
+  0          veteran    regular      15/64     23.4%      0     27.6%     36.5%
+  0          veteran    veteran      13/64     20.3%      0     26.8%     44.7%
+  1          green      green        26/64     40.6%      0     11.3%     36.9%
+  1          green      regular      26/64     40.6%      0     11.3%     36.9%
+  1          green      veteran      21/64     32.8%      0     12.1%     40.6%
+  1          regular    green        26/64     40.6%      0     11.3%     36.9%
+  1          regular    regular      26/64     40.6%      0     11.3%     36.9%
+  1          regular    veteran      21/64     32.8%      0     12.1%     40.6%
+  1          veteran    green        35/64     54.7%      0     13.7%     32.3%
+  1          veteran    regular      35/64     54.7%      0     13.7%     32.3%
+  1          veteran    veteran      33/64     51.6%      0     21.1%     30.0%
+
+attacker win rate per combination
+  cmd_d      cmd_a      crew_d     crew_a     ew          att wins     rate  draws  def lost  att lost
+  green      green      green      green      0             1/16      6.2%      0     21.6%     41.6%
+  green      green      green      green      1             6/16     37.5%      0      9.1%     33.1%
+  green      green      green      veteran    0             6/16     37.5%      0     19.8%     31.5%
+  green      green      green      veteran    1            11/16     68.8%      0     13.5%     25.4%
+  green      green      veteran    green      0             0/16      0.0%      0     17.6%     41.3%
+  green      green      veteran    green      1             2/16     12.5%      0     11.7%     51.1%
+  green      green      veteran    veteran    0             0/16      0.0%      0     31.7%     49.2%
+  green      green      veteran    veteran    1             7/16     43.8%      0     10.6%     38.2%
+  green      regular    green      green      0             1/16      6.2%      0     21.6%     41.6%
+  green      regular    green      green      1             6/16     37.5%      0      9.1%     33.1%
+  green      regular    green      veteran    0             6/16     37.5%      0     19.8%     31.5%
+  green      regular    green      veteran    1            11/16     68.8%      0     13.5%     25.4%
+  green      regular    veteran    green      0             0/16      0.0%      0     17.6%     41.3%
+  green      regular    veteran    green      1             2/16     12.5%      0     11.7%     51.1%
+  green      regular    veteran    veteran    0             0/16      0.0%      0     31.7%     49.2%
+  green      regular    veteran    veteran    1             7/16     43.8%      0     10.6%     38.2%
+  green      veteran    green      green      0             0/16      0.0%      0     13.8%     48.1%
+  green      veteran    green      green      1             4/16     25.0%      0     10.3%     44.4%
+  green      veteran    green      veteran    0             1/16      6.2%      0     27.1%     47.3%
+  green      veteran    green      veteran    1             9/16     56.2%      0     19.5%     23.7%
+  green      veteran    veteran    green      0             0/16      0.0%      0     18.6%     55.2%
+  green      veteran    veteran    green      1             1/16      6.2%      0      8.6%     52.2%
+  green      veteran    veteran    veteran    0             1/16      6.2%      0     33.5%     55.0%
+  green      veteran    veteran    veteran    1             7/16     43.8%      0      9.9%     42.2%
+  regular    green      green      green      0             1/16      6.2%      0     21.6%     41.6%
+  regular    green      green      green      1             6/16     37.5%      0      9.1%     33.1%
+  regular    green      green      veteran    0             6/16     37.5%      0     19.8%     31.5%
+  regular    green      green      veteran    1            11/16     68.8%      0     13.5%     25.4%
+  regular    green      veteran    green      0             0/16      0.0%      0     17.6%     41.3%
+  regular    green      veteran    green      1             2/16     12.5%      0     11.7%     51.1%
+  regular    green      veteran    veteran    0             0/16      0.0%      0     31.7%     49.2%
+  regular    green      veteran    veteran    1             7/16     43.8%      0     10.6%     38.2%
+  regular    regular    green      green      0             1/16      6.2%      0     21.6%     41.6%
+  regular    regular    green      green      1             6/16     37.5%      0      9.1%     33.1%
+  regular    regular    green      veteran    0             6/16     37.5%      0     19.8%     31.5%
+  regular    regular    green      veteran    1            11/16     68.8%      0     13.5%     25.4%
+  regular    regular    veteran    green      0             0/16      0.0%      0     17.6%     41.3%
+  regular    regular    veteran    green      1             2/16     12.5%      0     11.7%     51.1%
+  regular    regular    veteran    veteran    0             0/16      0.0%      0     31.7%     49.2%
+  regular    regular    veteran    veteran    1             7/16     43.8%      0     10.6%     38.2%
+  regular    veteran    green      green      0             0/16      0.0%      0     13.8%     48.1%
+  regular    veteran    green      green      1             4/16     25.0%      0     10.3%     44.4%
+  regular    veteran    green      veteran    0             1/16      6.2%      0     27.1%     47.3%
+  regular    veteran    green      veteran    1             9/16     56.2%      0     19.5%     23.7%
+  regular    veteran    veteran    green      0             0/16      0.0%      0     18.6%     55.2%
+  regular    veteran    veteran    green      1             1/16      6.2%      0      8.6%     52.2%
+  regular    veteran    veteran    veteran    0             1/16      6.2%      0     33.5%     55.0%
+  regular    veteran    veteran    veteran    1             7/16     43.8%      0      9.9%     42.2%
+  veteran    green      green      green      0             2/16     12.5%      0     27.6%     39.6%
+  veteran    green      green      green      1            10/16     62.5%      0     15.6%     31.0%
+  veteran    green      green      veteran    0            10/16     62.5%      0     31.2%     33.8%
+  veteran    green      green      veteran    1            14/16     87.5%      0     17.8%     22.8%
+  veteran    green      veteran    green      0             0/16      0.0%      0     23.5%     41.6%
+  veteran    green      veteran    green      1             0/16      0.0%      0     12.0%     48.6%
+  veteran    green      veteran    veteran    0             3/16     18.8%      0     28.2%     31.2%
+  veteran    green      veteran    veteran    1            11/16     68.8%      0      9.4%     26.8%
+  veteran    regular    green      green      0             2/16     12.5%      0     27.6%     39.6%
+  veteran    regular    green      green      1            10/16     62.5%      0     15.6%     31.0%
+  veteran    regular    green      veteran    0            10/16     62.5%      0     31.2%     33.8%
+  veteran    regular    green      veteran    1            14/16     87.5%      0     17.8%     22.8%
+  veteran    regular    veteran    green      0             0/16      0.0%      0     23.5%     41.6%
+  veteran    regular    veteran    green      1             0/16      0.0%      0     12.0%     48.6%
+  veteran    regular    veteran    veteran    0             3/16     18.8%      0     28.2%     31.2%
+  veteran    regular    veteran    veteran    1            11/16     68.8%      0      9.4%     26.8%
+  veteran    veteran    green      green      0             4/16     25.0%      0     31.7%     46.2%
+  veteran    veteran    green      green      1             8/16     50.0%      0     23.8%     28.6%
+  veteran    veteran    green      veteran    0             8/16     50.0%      0     31.9%     37.7%
+  veteran    veteran    green      veteran    1            14/16     87.5%      0     26.8%     23.9%
+  veteran    veteran    veteran    green      0             0/16      0.0%      0     18.0%     53.9%
+  veteran    veteran    veteran    green      1             6/16     37.5%      0     10.0%     35.4%
+  veteran    veteran    veteran    veteran    0             1/16      6.2%      0     25.6%     40.9%
+  veteran    veteran    veteran    veteran    1             5/16     31.2%      0     23.9%     32.1%
+
+=== Sweep 2: temperament, veteran commanders and crews, EW on, 32 seeds each
+
+attacker win rate per combination
+  cmd_d      cmd_a       att wins     rate  draws  def lost  att lost
+  veteran/aggressive  veteran/aggressive    13/32     40.6%      0     10.8%     35.3%
+  veteran/aggressive  veteran/balanced     9/32     28.1%      0     12.9%     41.6%
+  veteran/aggressive  veteran/cautious    16/32     50.0%      0      9.1%     35.7%
+  veteran/balanced  veteran/aggressive    15/32     46.9%      0     15.6%     30.8%
+  veteran/balanced  veteran/balanced    11/32     34.4%      0     19.1%     33.7%
+  veteran/balanced  veteran/cautious    13/32     40.6%      0     21.0%     37.3%
+  veteran/cautious  veteran/aggressive    15/32     46.9%      0     14.8%     33.9%
+  veteran/cautious  veteran/balanced    14/32     43.8%      0     15.8%     33.7%
+  veteran/cautious  veteran/cautious    14/32     43.8%      0     17.7%     39.5%
+
+by cmd_d (all other settings pooled)
+  cmd_d       att wins     rate  draws  def lost  att lost
+  veteran/aggressive    38/96     39.6%      0     10.9%     37.5%
+  veteran/balanced    39/96     40.6%      0     18.5%     34.0%
+  veteran/cautious    43/96     44.8%      0     16.1%     35.7%
+
+by cmd_a (all other settings pooled)
+  cmd_a       att wins     rate  draws  def lost  att lost
+  veteran/aggressive    43/96     44.8%      0     13.7%     33.4%
+  veteran/balanced    34/96     35.4%      0     15.9%     36.4%
+  veteran/cautious    43/96     44.8%      0     15.9%     37.5%
+
+=== Sweep 3: arena ladder, 100 battles per cell (arena data ladder 100)
+skill_hit 0.30 skill_guard 0.30 skill_crit 1.00. Win rate of the first-named grade (draws count half); 100 battles each, sides swapped half the time.
+                                                          veteran v green veteran v regular regular v regular
+Light craft (2 torpedo corvettes, gunboat)                     72% (d 1)       62% (d 3)       48% (d 5)
+Frigates (3 FF)                                                73% (d 0)       70% (d 0)       49% (d 0)
+Destroyers (3 DD, FF)                                          96% (d 0)       69% (d 0)       44% (d 0)
+Cruisers (2 CA, DD)                                            74% (d 0)       59% (d 0)       50% (d 0)
+Shades (killer, hunter)                                        62% (d21)       46% (d57)       48% (d58)
+Battle line (BB, AA, 2 DD)                                    100% (d 0)       72% (d 0)       62% (d 0)
+Light carriers (CVL, 2 DD): scouts, fighters, bombers          50% (d100)       50% (d100)       50% (d100)
+Carriers (CV, AA, 2 DD)                                        66% (d39)       62% (d42)       53% (d38)
+Carrier group vs battle group (CV side skilled)               100% (d 0)      100% (d 0)      100% (d 0)
+Battle group vs carrier group (BB side skilled)                 0% (d 0)        0% (d 0)        0% (d 0)
+Carrier group vs BB, 2 AA, 2 DD (CV side skilled)              96% (d 8)       74% (d51)       54% (d93)

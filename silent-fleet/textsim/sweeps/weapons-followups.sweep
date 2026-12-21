@@ -1,0 +1,20 @@
+# Weapons follow-ups A/B (Jared 2026-12-20 "go"): today's default (data) against each follow-up switched on alone, and all five together.
+# wf-sec: secondary batteries (BB, CV 8 x 30 dmg to 18 km; CA 4 x 20 to 12 km; fire only at destroyers and smaller; a little AA)
+# wf-bays: a part hit on the bays wrecks one bay on the face that was hit; repairs bring bays back one at a time
+# wf-recharge: captains stop on purpose to recharge shields when nothing is within 45 km
+# wf-interpose: shield-wall escorts (destroyer escorts) turn into torpedoes running at a carrier
+# wf-refit: drones fit spare shell modules between fights (1 T per shell ship, 3 T per ammunition ship, ~1 h per 0.5 T)
+# MIDWAY_DE = 2 adds two destroyer escorts to each side's carriers (the siege has none otherwise, so interpose would never fire).
+engine = build/arena
+args = siege 1 10 6
+seed_env = SIEGE_FIRST
+seeds = 1-64
+show = def_lost_pct, att_lost_pct, waves_a, pushes_a
+set MIDWAY_EW = 1
+set MIDWAY_CONVOY = near
+set MIDWAY_DE = 2
+set MIDWAY_CMD_D = regular
+set MIDWAY_CMD_A = regular
+set MIDWAY_CREW_D = regular
+set MIDWAY_CREW_A = regular
+vary DATA = data, sweeps/data-variants/wf-sec, sweeps/data-variants/wf-bays, sweeps/data-variants/wf-recharge, sweeps/data-variants/wf-interpose, sweeps/data-variants/wf-refit, sweeps/data-variants/wf-all

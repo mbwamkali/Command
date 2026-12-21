@@ -42,7 +42,7 @@ int World::addShip(int side, const std::string& cls, const std::string& callsign
     if (shipByCallsign(callsign)) { err = "duplicate callsign " + callsign; return -1; }
     Ship s; s.id = nextId_++; s.side = side; s.cls = c; s.callsign = callsign; s.name = name;
     s.pos = pos; s.prevPos = pos; s.heading = heading; s.prevHeading = heading; s.wantHeading = heading; s.skill = skill;
-    s.shield = c->shield; s.hull = c->hull; s.shellLeft = c->shell_t * db_.tuning.t_raw; s.salvosLeft = c->gun.salvos; s.torpsLeft = c->torp_count; s.armsLeft = c->arm_count; s.marinesLeft = c->marines;
+    s.shield = c->shield; s.hull = c->hull; s.shellLeft = c->shell_t * db_.tuning.t_raw; s.shellSpare = db_.tuning.shell_refit > 0 ? c->shell_spare_t * db_.tuning.t_raw : 0; s.secLeft = c->sec.salvos; s.salvosLeft = c->gun.salvos; s.torpsLeft = c->torp_count; s.armsLeft = c->arm_count; s.marinesLeft = c->marines;
     for (auto& h : s.heldBy) h = side;
     if (c->station && c->garrison > 0) for (Comp p : {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores, Comp::Yard}) s.garrison[size_t(p)] = c->garrison / 5.0;
     s.battery_s = c->cloak_battery_min * 60; s.airTorps = c->air_torps; s.supplyLeft = c->supply;
@@ -240,7 +240,7 @@ std::string World::impl_orderLaunch(int id, const std::string& craft, int count,
     const CraftClass* cc = db_.craft(craft);
     // Bays cycle 8 fighter slots per bay every 30 s (a bomber takes 4 slots).
     int slots = count * cc->slot_size;
-    int bays = s->cls->bays; if (s->comp[size_t(Comp::Bays)] == CompState::Damaged) bays = std::max(1, bays / 2);
+    int bays = baysWorking(*s);
     double cycles = std::ceil(double(slots) / (8.0 * bays));
     double startAt = std::max(t_, s->launchQ.empty() ? t_ : s->launchQ.back().readyAt);
     LaunchReq r; r.craft = craft; r.count = count; r.mission = int(m); r.target = target; r.point = point;

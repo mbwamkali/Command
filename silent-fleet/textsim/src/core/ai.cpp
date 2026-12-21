@@ -580,10 +580,16 @@ void AIController::runCarrier(World& w, Ship& s) {
     double reach = 350;
     int tgt = bestTarget(w, s, reach, true);
     const auto& FT = w.db().tuning;
-    // fleet battles: until the enemy carriers are found, part of the deck stays aboard and the rest goes only at capital ships
-    // (Japanese doctrine 1942: half of each deck in one package, half held back)
-    const bool reserveDeck = FT.deck_reserve > 0 && openSpace() && !enemyCarriersKnown(w);
-    if (reserveDeck && tgt >= 0) { const Ship* rt = w.ship(tgt); if (!rt || !(cl(rt, tgt)->carrier || cl(rt, tgt)->tier <= Tier::Capital)) tgt = -1; }
+    // fleet battles: until the enemy carriers are found (or deck_reserve_h has passed), a share of the fleet's carriers holds
+    // its whole deck back, and the rest strike only capital ships (Japanese doctrine 1942: half in one package, half held back).
+    // Whole decks, not half decks: a lone carrier still strikes with everything (half a deck can't break a screened battleship).
+    const bool reserveDeck = FT.deck_reserve > 0 && openSpace() && !enemyCarriersKnown(w) && now < FT.deck_reserve_h * 3600;
+    if (reserveDeck) {
+        std::vector<int> cvs; for (auto& o : w.ships) if (o.alive() && o.side == side_ && o.cls->carrier && o.cls->flank_kmh > 0) cvs.push_back(o.id);
+        int k = int(std::find(cvs.begin(), cvs.end(), s.id) - cvs.begin()), held = int(cvs.size() * FT.deck_reserve);
+        if (k >= int(cvs.size()) - held) tgt = -1;   // a reserve carrier: its deck waits for the enemy carriers
+        if (tgt >= 0) { const Ship* rt = w.ship(tgt); if (!rt || !(cl(rt, tgt)->carrier || cl(rt, tgt)->tier <= Tier::Capital)) tgt = -1; }
+    }
     const bool expert = experienced(w);
     // hunch "too small, probably a distraction", sharpened (Jared 2026-12-19): "that's the decoy, so where's the main force?"
     // Strike a carrier or battleship if one is on the plot; otherwise send scouts off the decoy's bearing to find it.
@@ -650,7 +656,6 @@ void AIController::runCarrier(World& w, Ship& s) {
         if (bombers > 0) {
             int nb = maybeBait ? std::max(1, aboard("bomber") / 2) : keepF > 0 ? std::max(1, int(aboard("bomber") * (1 - keepF))) : 0;
             int nh = maybeBait ? std::max(1, aboard("heavy_bomber") / 2) : 0;
-            if (reserveDeck) { nb = std::max(1, int(aboard("bomber") * (1 - FT.deck_reserve))); nh = std::max(1, int(aboard("heavy_bomber") * (1 - FT.deck_reserve))); }
             if (FT.strike_coord > 0) {   // tell the rest of the fleet what is on its way, and send no more than the cap
                 int room = strikeCap(w, tgt) - committed_[tgt];
                 int sendB = nb > 0 ? std::min(nb, aboard("bomber")) : aboard("bomber"), sendH = nh > 0 ? std::min(nh, aboard("heavy_bomber")) : aboard("heavy_bomber");

@@ -423,7 +423,7 @@ int main(int argc, char** argv) {
         // FLEET_TG = n (2026-12-21, WWII lesson: separate task groups, not one box): the carriers form n task groups spread
         // FLEET_TG_GAP km apart (default 90) across the front, each with its share of the battle groups; default 1 = one line
         const int nb = (N + 1) / 2;
-        const int ntg = std::clamp(std::getenv("FLEET_TG") ? std::atoi(std::getenv("FLEET_TG")) : 1, 1, N);
+        const int ntg = std::clamp(std::getenv("FLEET_TG") ? std::atoi(std::getenv("FLEET_TG")) : 3, 1, N);
         if (ntg <= 1) {
             for (int k = 0; k < N; ++k) { double y = across(k, N, 30);
                 F.push_back({"carrier", 0, y}); F.push_back({"aa_cruiser", 3, y + 3}); F.push_back({"destroyer", 5, y - 4}); F.push_back({"destroyer", 5, y + 4}); }

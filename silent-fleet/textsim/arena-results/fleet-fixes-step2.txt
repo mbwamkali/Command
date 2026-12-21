@@ -22,3 +22,9 @@ tg3       rr   8    56%    37%    40%   0.8/1.4     5.0/5.0     5.5/5.5    24.0
 tg3       vg   8   100%    32%    51%   0.0/2.2     5.0/5.0     5.5/5.5    24.0
 all       rr   8    56%    18%    19%   3.1/2.8     0.0/0.2     0.6/0.6    24.0
 all       vg   8   100%     9%    28%   0.9/5.0     0.0/0.2     0.6/0.6    24.0
+
+Defaults on (2026-12-21 20:31Z, Jared: all but break-off; FLEET_TG default 3). deck_reserve changed to whole carriers held back
+(a lone carrier strikes with its full deck; counter check 2b failed with half decks). 8 seeds each:
+  fleet rr: A win 56%, lost 18/19%, CV sunk 3.1/2.8, BB sunk 0.0/0.2, carriers found 0.6 h
+  fleet vg: vet win 100%, lost 9/28%, CV sunk 0.9/5.0
+  siege plan 6, EW on, 10 days: strike_coord on 3/8 attacker wins (def lost 17%, att 31%); off 2/8 (10%, 35%) - within noise at 8 seeds

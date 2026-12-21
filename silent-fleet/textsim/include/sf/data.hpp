@@ -37,6 +37,9 @@ struct ShipClass {
     double torp_track = 1;   // how well this ship tracks a cold-running torpedo (escort pickets are better)
     double shield = 0, shield_threshold = 0, shield_regen = 0, hull = 100;
     GunSpec gun;
+    GunSpec sec;              // secondary battery (follow-up 1): fires on its own at destroyers and smaller
+    double sec_aa = 0;        // AA the secondary battery adds
+    double shell_spare_t = 0; // spare shell modules carried, in T (follow-up 5)
     double aa_rating = 0, aa_range_km = 6, pd_rating = 0;
     std::string torp_type; int torp_tubes = 0, torp_count = 0; double torp_reload_s = 120;
     bool can_cloak = false; double cloak_battery_min = 0;
@@ -101,6 +104,12 @@ struct Tuning {
     double wv2 = 0, t_raw = 350, regen_quiet_frac = 0.25, regen_stop_kmh = 3, regen_fire_quiet_s = 30;
     double small_part_chance = 0.01, overpen = 0.5, magazine_chance = 0.005, magazine_min_raw = 40;
     double peck_chance = 0.02, peck_hull = 0.1, shell_threshold = 30, jink_skill = 0.3;
+    // weapons follow-ups (Jared 2026-12-20 "go"): each a switch, 0 = off (results byte-identical to the rules before them)
+    double secondary = 0;                                                    // 1: secondary batteries fire and add AA
+    double bay_share = 0;                                                    // 1: a part hit on the bays wrecks one bay on the face that was hit
+    double recharge_ai = 0, recharge_low = 0.3, recharge_resume = 0.9, recharge_safe_km = 45, recharge_air_km = 30;   // 1: captains stop to recharge
+    double interpose = 0, interpose_km = 12, interpose_catch_km = 0.3;      // 1: shield-wall escorts move into torpedoes aimed at a carrier
+    double shell_refit = 0, refit_h_per_halfT = 1, refit_clear_km = 100;    // 1: spare shell modules fitted between fights
     // card 6: repair time grows with how advanced a system is (x the ship's repair_s, or x rebuild_base_h for a station's yard)
     double tech_engines = 1.5, tech_sensors = 3, tech_guns = 2, tech_shieldgen = 4, tech_bays = 2, tech_stores = 1, tech_yard = 1.5;
     double rebuild_base_h = 3;      // station: hours of yard work per step (wrecked -> damaged -> working) for a tech-1 part

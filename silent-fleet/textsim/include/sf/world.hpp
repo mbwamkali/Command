@@ -55,7 +55,11 @@ struct Ship {
     double dodgeHeading = 0, dodgeUntil = -1;   // crew's turn to throw off a heard torpedo spread
     FireMode fire = FireMode::Free; AmmoPick ammo = AmmoPick::Auto;
     double shield = 0, hull = 0, lastHitT = -1e9;
-    double shellLeft = 0; bool emittersLost = false;   // tentative: physical shield shell (raw torpedo-equivalent points left)
+    double shellLeft = 0; bool emittersLost = false;
+    double shellSpare = 0;                    // spare shell modules aboard (raw points, follow-up 5)
+    int secLeft = 0; double secReadyT = 0;    // secondary battery magazine and reload (follow-up 1)
+    std::array<int, 2> baysLost{};            // bays wrecked on each face (follow-up 2)
+    bool recharging = false; double interposeUntil = -1e9;   // follow-ups 3 and 4   // tentative: physical shield shell (raw torpedo-equivalent points left)
     std::array<CompState, size_t(Comp::Count)> comp{};
     std::array<double, size_t(Comp::Count)> compDmg{};   // stations: damage taken by each part
     double supplyLeft = 0, lastRebuildT = 0; bool rearming = false;
@@ -271,6 +275,7 @@ public:
     Ship* shipByCallsign(const std::string& cs);
     Squadron* squadByCallsign(const std::string& cs);
     bool objPos(int id, Vec2& p) const;
+    int baysWorking(const Ship& s) const;   // launch bays still in service (bay_share: per face that was hit)
     bool objAlive(int id) const;
     Vec2 objVel(int id) const;
     const Contact* contact(int side, int obj) const;
@@ -416,6 +421,9 @@ private:
     void doAA();
     void doShieldsAndRepair();
     void doSupply();
+    void doShellRefit();
+    void doSecondaries();
+    void hitBays(Ship& s, int srcObj);
     void doJumps();
     void maintainGroups();
     int nextGroupName_[8] = {0};
@@ -433,14 +441,14 @@ private:
     double sigFactor(const Ship& s) const;
     void see(int side, int obj, ObjKind kind, ContactLevel lvl, Vec2 pos, Vec2 vel, std::vector<int>& fresh);
     int pickGunTarget(Ship& s);
-    void fireSalvo(Ship& s, int targetObj, const Contact& c);
+    void fireSalvo(Ship& s, int targetObj, const Contact& c, bool secondary = false);
     void launchTorps(Ship& s, int targetObj, int n);
     void spawnTorp(int side, int launcher, const TorpClass* tc, Vec2 pos, double heading, int target);
     void landSquadron(Squadron& q, Ship& carrier);
     Ship* nearestFriendlyCarrier(int side, Vec2 p);
     std::string checkOwn(int shipId, Ship*& s);
     bool knows(int side, int obj) const;
-    double gunAimError(const Ship& s, const Contact& c, double rangeKm) const;
+    double gunAimError(const Ship& s, const Contact& c, double rangeKm, double dispersion = -1) const;
 };
 
 } // namespace sf

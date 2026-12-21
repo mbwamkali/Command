@@ -269,7 +269,9 @@ public:
 
     // state access
     std::vector<Ship> ships; std::vector<Squadron> squads; std::vector<Torpedo> torps; std::vector<Salvo> salvos;
-    Ship* ship(int id); const Ship* ship(int id) const;
+    // inline (speed-up 2026-12-21): the AI looks ships up by id millions of times a battle
+    Ship* ship(int id) { int i = shipIdx_.find(ships, id); return i < 0 ? nullptr : &ships[size_t(i)]; }
+    const Ship* ship(int id) const { int i = shipIdx_.find(ships, id); return i < 0 ? nullptr : &ships[size_t(i)]; }
     Squadron* squad(int id); const Squadron* squad(int id) const;
     // positions in `squads` of squadrons still flying, in vector order. Finished squadrons stay in `squads`
     // (reports and contacts refer to them) and never fly again, so hot loops can walk this short list instead.
@@ -407,8 +409,12 @@ private:
     // call per entry; the hot loops (gun targets, torpedo dodging, screening) walk it every ship every step.
     // Rebuilt whenever an entry is added or removed (map nodes don't move, so the pointers stay good).
     struct FlatContacts { std::vector<std::pair<int, Contact*>> v; const void* of = nullptr; size_t n = size_t(-1); uint64_t ver = ~0ull; };
-    std::vector<FlatContacts> flat_; uint64_t contactsVer_ = 0;
+    std::vector<FlatContacts> flat_, flatShips_, flatTorps_; uint64_t contactsVer_ = 0;
+    struct FollowCentre { Vec2 at, c; int n; };
+    std::map<std::pair<int, int>, FollowCentre> followCentre_;   // doShipMovement: threat centre per (side, leader) this step
     const std::vector<std::pair<int, Contact*>>& contactList(int side);
+    const std::vector<std::pair<int, Contact*>>& shipContactList(int side);   // the same, ship contacts only (same order)
+    const std::vector<std::pair<int, Contact*>>& torpContactList(int side);   // the same, torpedo contacts only (same order)
 
     void emit(Event e) { e.t = t_; events_.push_back(std::move(e)); }
     void logOrder(const OrderRecord& r);   // append to orderLog; a new order clears the old intent on its ship or group
@@ -463,6 +469,7 @@ private:
     double sigFactor(const Ship& s) const;
     void see(int side, int obj, ObjKind kind, ContactLevel lvl, Vec2 pos, Vec2 vel, std::vector<int>& fresh);
     int pickGunTarget(Ship& s);
+    std::vector<std::vector<std::pair<int, const Contact*>>> gunCands_; bool gunCandsOn_ = false;   // doGunnery's per-side shortlist (speed-up)
     void fireSalvo(Ship& s, int targetObj, const Contact& c, bool secondary = false);
     void launchTorps(Ship& s, int targetObj, int n);
     void spawnTorp(int side, int launcher, const TorpClass* tc, Vec2 pos, double heading, int target);

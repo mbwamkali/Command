@@ -1,5 +1,6 @@
 // Command organization (task force > task group > task unit), group orders, carrier tasking,
 // admiral overrides and crew answers.
+#include <unordered_map>
 #include "sf/world.hpp"
 #include <algorithm>
 #include <map>
@@ -170,10 +171,17 @@ void World::maintainGroups() {
             ev(g.side, 2, Ev::GroupReport, best, -1, 0, 0, "taking command of " + g.name + ".");
         }
     }
-    // task groups with no ships left stand down; a lost flagship or duty holder is replaced
+    // task groups with no ships left stand down; a lost flagship or duty holder is replaced.
+    // Members of every task group gathered in one pass over the units (2026-12-21 speed-up): the same ships in the same
+    // order as membersOf(g), which walks every unit once per group.
+    std::unordered_map<int, std::vector<int>> under;
+    for (auto& u : groups) if (u.alive && u.level == GroupLevel::Unit) {
+        auto& a = under[u.parent]; a.insert(a.end(), u.ships.begin(), u.ships.end());
+        if (const Group* p = group(u.parent)) { auto& b = under[p->parent]; b.insert(b.end(), u.ships.begin(), u.ships.end()); }
+    }
     for (auto& g : groups) {
         if (!g.alive || g.level != GroupLevel::Group) continue;
-        std::vector<int> m = membersOf(g.id);
+        std::vector<int> m; if (auto it = under.find(g.id); it != under.end()) for (int id : it->second) if (auto s = ship(id)) if (s->alive()) m.push_back(id);
         if (m.empty()) { g.alive = false; continue; }
         auto gone = [&](int id) { auto s = ship(id); return id >= 0 && (!s || !s->alive()); };
         if (gone(g.leader)) { int best = m.front(); for (int id : m) if (ship(id)->cls->cost > ship(best)->cls->cost) best = id; g.leader = best; }

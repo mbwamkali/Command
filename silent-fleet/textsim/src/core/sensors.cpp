@@ -1,10 +1,14 @@
 // Detection: radar, passive hearing of cloaked ships, pings, and the contact ladder
 // (blip -> contact -> identified). Each side only ever acts on its own contact table.
 #include "sf/world.hpp"
+#include "sf/grid.hpp"
 #include <algorithm>
+#include <cmath>
 #include <set>
 
 namespace sf {
+
+// Every detection loop below folds its results with max/min, so the order SensorGrid hands sensors back in can't change the answer.
 
 double World::noiseFactor(const Ship& s) const {
     double n = 1.0;
@@ -81,19 +85,26 @@ void World::doSensors() {
             return f;
         };
         // this side's own sensors, worked out once per step (they don't depend on what is being looked at)
-        struct Own { const Ship* o; double sensSurf, sensAir, skSens, jamAir, skSensRaw; };
+        struct Own { const Ship* o; double sensSurf, sensAir, skSens, jamAir, skSensRaw; Vec2 pos; double radarSurf; };   // pos, radarSurf: copies kept close together (speed-up)
         std::vector<Own> own;
         for (auto& o : ships) {
             if (!o.alive() || o.side != S) continue;
             double sk = db_.tuning.sk(db_.tuning.sensors, crewSkill(o.side, o.skill));
             CompState cs = o.comp[size_t(Comp::Sensors)];
             own.push_back({&o, (cs == CompState::Ok ? 1.0 : cs == CompState::Damaged || o.cls->station ? 0.5 : 0.2) * sk,   // stations keep backup arrays
-                           (cs == CompState::Ok ? 1.0 : 0.5) * sk, sk, 1.0, crewSkill(o.side, o.skill)});
+                           (cs == CompState::Ok ? 1.0 : 0.5) * sk, sk, 1.0, crewSkill(o.side, o.skill), o.pos, 0});
+            own.back().radarSurf = o.cls->radar_surface_km * own.back().sensSurf;
         }
         for (auto& ow : own) ow.jamAir = jam(*ow.o, nullptr);   // jamming against air search depends on the sensor ship only
         std::vector<const Squadron*> ownAir;
         const std::vector<int> live = liveSquads();
         for (int i : live) { auto& f = squads[size_t(i)]; if (f.alive() && f.side == S) ownAir.push_back(&f); }
+        SensorGrid shipGrid, airGrid; std::vector<int> near;
+        shipGrid.build(own.size(), [&](size_t i) { return own[i].pos; });
+        airGrid.build(ownAir.size(), [&](size_t i) { return ownAir[i]->pos; });
+        double maxRadarSurf = 0, maxRadarAir = 0, maxCraftEye = 0;
+        for (auto& ow : own) { maxRadarSurf = std::max(maxRadarSurf, ow.radarSurf); maxRadarAir = std::max(maxRadarAir, ow.o->cls->radar_air_km * ow.sensAir * ow.jamAir); }
+        for (auto* f : ownAir) maxCraftEye = std::max(maxCraftEye, f->cls->sensor_km);
         // --- enemy ships
         for (auto& e : ships) {
             if (!e.alive() || e.side == S) continue;
@@ -104,9 +115,16 @@ void World::doSensors() {
             if (terr) { sig *= terrain.coverSig(e.pos, TT); if (e.cls->can_cloak && terrain.at(e.pos, ZoneKind::Nebula)) { shade = TT.nebula_shade; sig *= shade; } }
             // a jammer gives itself away: every radar it jams gets a bearing on it
             if (e.jamming && !e.cloaked && e.cls->jam_km > 0) for (auto& o : ships) if (o.alive() && o.side == S && dist(o.pos, e.pos) <= e.cls->jam_km) { best = ContactLevel::Blip; break; }
-            for (auto& ow : own) {
+            const bool pingOn = e.pingLoudUntil > t_;
+            if (!e.cloaked && !pingOn) shipGrid.query(e.pos, maxRadarSurf * sig, near);
+            else { near.clear(); for (size_t i = 0; i < own.size(); ++i) near.push_back(int(i)); }
+            for (int oi : near) { auto& ow = own[size_t(oi)];
                 const Ship& o = *ow.o;
                 double sens = ow.sensSurf;
+                if (!e.cloaked && !pingOn) {   // speed-up (2026-12-21): out of plain radar range, nothing below can change
+                    Vec2 v = ow.pos - e.pos; double d2 = v.x * v.x + v.y * v.y, r0 = ow.radarSurf * sig;
+                    if (d2 > r0 * r0 * (1 + 1e-9)) continue;
+                }
                 double d = dist(o.pos, e.pos); bool saw = false;
                 if (!e.cloaked) {
                     // jamming only ever shrinks radar range (factor <= 1), so a target beyond the unjammed range
@@ -123,13 +141,15 @@ void World::doSensors() {
                     else if (d <= h) best = std::max(best, ContactLevel::Contact);
                     else if (noise > 1.0 && d <= o.cls->radar_surface_km * sens * 0.04 * noise) best = std::max(best, ContactLevel::Blip);
                 }
-                if (e.pingLoudUntil > t_ && d <= e.cls->ping_km * 4) best = std::max(best, ContactLevel::Contact);
+                if (pingOn && d <= e.cls->ping_km * 4) best = std::max(best, ContactLevel::Contact);
                 if (saw) { repSk = std::max(repSk, ow.skSensRaw); repKm = std::min(repKm, d); }
             }
-            for (auto* qp : ownAir) {
-                const Squadron& q = *qp;
-                double d = dist(q.pos, e.pos);
+            airGrid.query(e.pos, maxCraftEye * (e.cloaked ? 0.1 : e.cls->signature), near);
+            for (int ai : near) {
+                const Squadron& q = *ownAir[size_t(ai)];
                 double r = q.cls->sensor_km * (e.cloaked ? 0.1 : e.cls->signature);
+                { Vec2 v = q.pos - e.pos; if (v.x * v.x + v.y * v.y > r * r * (1 + 1e-9)) continue; }   // out of range (terrain only shortens it)
+                double d = dist(q.pos, e.pos);
                 if (terr && d <= r) r *= terrain.sensorFactor(q.pos, e.pos, TT) * terrain.coverSig(e.pos, TT) * shade * craftEyes(q);
                 if (d <= r * 0.5) best = std::max(best, ContactLevel::Identified);
                 else if (d <= r) best = std::max(best, ContactLevel::Contact);
@@ -143,17 +163,23 @@ void World::doSensors() {
             if (!q.alive() || q.side == S) continue;
             ContactLevel best = ContactLevel::None;
             double sigScale = std::sqrt(std::max(0.01, q.cls->signature / 0.1));
-            for (auto& ow : own) {
+            shipGrid.query(q.pos, maxRadarAir * sigScale, near);
+            for (int oi : near) { auto& ow = own[size_t(oi)];
                 const Ship& o = *ow.o;
                 double sens = ow.sensAir;
-                double d = dist(o.pos, q.pos), r = o.cls->radar_air_km * sens * sigScale * ow.jamAir;
+                double r = o.cls->radar_air_km * sens * sigScale * ow.jamAir;
+                { Vec2 v = o.pos - q.pos; if (v.x * v.x + v.y * v.y > r * r * (1 + 1e-9)) continue; }   // out of range
+                double d = dist(o.pos, q.pos);
                 if (terr && d <= r) r *= terrain.sensorFactor(o.pos, q.pos, TT);
                 if (d <= r * 0.4) best = std::max(best, ContactLevel::Identified);
                 else if (d <= r) best = std::max(best, ContactLevel::Contact);
             }
-            for (auto* fp : ownAir) {
-                const Squadron& f = *fp;
-                double d = dist(f.pos, q.pos), r = f.cls->sensor_km * sigScale;
+            airGrid.query(q.pos, maxCraftEye * sigScale, near);
+            for (int ai : near) {
+                const Squadron& f = *ownAir[size_t(ai)];
+                double r = f.cls->sensor_km * sigScale;
+                { Vec2 v = f.pos - q.pos; if (v.x * v.x + v.y * v.y > r * r * (1 + 1e-9)) continue; }   // out of range
+                double d = dist(f.pos, q.pos);
                 if (terr && d <= r) r *= terrain.sensorFactor(f.pos, q.pos, TT) * craftEyes(f);
                 if (d <= r * 0.5) best = std::max(best, ContactLevel::Identified);
                 else if (d <= r) best = std::max(best, ContactLevel::Contact);

@@ -1,0 +1,23 @@
+Step 3: speed-ups round 2 (2026-12-21). Rule: identical results for every seed.
+
+Identity check: main fb3df39 vs this branch, byte-for-byte compare (cmp) of
+  counter_tests output; fleet 10 2 24 (+ replay JSON); fleet 10 vet v green; fleet 6 with all fleet switches off;
+  midway 2x scale 2 12; siege with jammers 2 10 6 (+ replay JSON); ladder 2; midway 3 12 with all four terrain kinds.
+  All identical.
+
+Work (valgrind instruction count, fleet 10 carriers, 1 seed, 4 h):  main 35.87 B   new 19.97 B   (-44%)
+
+Wall time, one cloud core each, main and new run side by side:
+  fleet 10 carriers, 24 h          17.9 s -> 13.6 s   (-24%)
+  Midway 4x scale (~240 ships) 12 h 28.3 s -> 23.4 s   (-17%)
+  Midway 8x scale (~480 ships) 12 h 80.9 s -> 56.1 s   (-31%)
+  siege 2x scale, 10 days           7.0 s ->  5.6 s   (-20%)
+
+What changed (none of it changes a decision, only how much work it takes to reach it):
+  - sensors: a coarse bucket grid of each side's ships and squadrons; each target only checks sensors in reach
+    (results fold with max/min, so visiting order can't matter); squared-distance prefilter before the real test
+  - AA: one grid of the squadrons per step; candidates put back in list order so ties go the same way
+  - task group upkeep: members gathered in one pass instead of a scan per group
+  - gun targets: per-step shortlist of fresh ship contacts (no contact turns fresh between sensor sweeps)
+  - torpedo dodging / interposing: torpedo-only contact list; follow orders: threat centre cached per leader per step
+  - AI: focusTarget hash map, capital/cruiser index lists for nearestCapital, ship(id) inlined

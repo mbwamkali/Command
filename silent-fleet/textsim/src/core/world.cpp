@@ -66,8 +66,6 @@ void World::start() {
     }
 }
 
-Ship* World::ship(int id) { int i = shipIdx_.find(ships, id); return i < 0 ? nullptr : &ships[size_t(i)]; }
-const Ship* World::ship(int id) const { int i = shipIdx_.find(ships, id); return i < 0 ? nullptr : &ships[size_t(i)]; }
 Squadron* World::squad(int id) { int i = squadIdx_.find(squads, id); return i < 0 ? nullptr : &squads[size_t(i)]; }
 const Squadron* World::squad(int id) const { int i = squadIdx_.find(squads, id); return i < 0 ? nullptr : &squads[size_t(i)]; }
 const std::vector<std::pair<int, Contact*>>& World::contactList(int side) {
@@ -76,6 +74,26 @@ const std::vector<std::pair<int, Contact*>>& World::contactList(int side) {
     if (f.of != &m || f.n != m.size() || f.ver != contactsVer_) {
         f.v.clear(); f.v.reserve(m.size());
         for (auto& [id, c] : m) f.v.emplace_back(id, &c);
+        f.of = &m; f.n = m.size(); f.ver = contactsVer_;
+    }
+    return f.v;
+}
+const std::vector<std::pair<int, Contact*>>& World::shipContactList(int side) {
+    if (flatShips_.size() < sides.size()) flatShips_.resize(sides.size());
+    auto& m = sides[size_t(side)].contacts; auto& f = flatShips_[size_t(side)];
+    if (f.of != &m || f.n != m.size() || f.ver != contactsVer_) {
+        f.v.clear();
+        for (auto& [id, c] : m) if (c.kind == ObjKind::Ship) f.v.emplace_back(id, &c);
+        f.of = &m; f.n = m.size(); f.ver = contactsVer_;
+    }
+    return f.v;
+}
+const std::vector<std::pair<int, Contact*>>& World::torpContactList(int side) {
+    if (flatTorps_.size() < sides.size()) flatTorps_.resize(sides.size());
+    auto& m = sides[size_t(side)].contacts; auto& f = flatTorps_[size_t(side)];
+    if (f.of != &m || f.n != m.size() || f.ver != contactsVer_) {
+        f.v.clear();
+        for (auto& [id, c] : m) if (c.kind == ObjKind::Torp) f.v.emplace_back(id, &c);
         f.of = &m; f.n = m.size(); f.ver = contactsVer_;
     }
     return f.v;

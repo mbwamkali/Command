@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cctype>
+#include <unordered_map>
 
 namespace sf {
 
@@ -22,13 +23,20 @@ bool AIController::isManual(int id, double now) const {
 }
 
 Ship* AIController::nearestCapital(World& w, const Ship& s, bool carriersFirst) {
+    if (capShips_ != w.ships.size() || capData_ != w.ships.data()) {   // the lists only change when a ship joins the battle
+        capIdx_.clear(); cruIdx_.clear();
+        for (size_t i = 0; i < w.ships.size(); ++i) { const Ship& o = w.ships[i]; if (o.side != side_) continue;
+            if (isCapital(o)) capIdx_.push_back(i);
+            if (o.cls->tier == Tier::Cruiser && !isAAEscort(o)) cruIdx_.push_back(i); }
+        capShips_ = w.ships.size(); capData_ = w.ships.data();
+    }
     Ship* best = nullptr; double bd = 1e18;
-    for (auto& o : w.ships) {
+    for (size_t i : capIdx_) { Ship& o = w.ships[i];
         if (!o.alive() || o.side != side_ || o.id == s.id || !isCapital(o) || o.jumping) continue;
         double d = dist(o.pos, s.pos) - (carriersFirst && o.cls->carrier ? 1000 : 0);
         if (d < bd) { bd = d; best = &o; }
     }
-    if (!best) for (auto& o : w.ships) {
+    if (!best) for (size_t i : cruIdx_) { Ship& o = w.ships[i];
         if (!o.alive() || o.side != side_ || o.id == s.id || o.cls->tier != Tier::Cruiser || isAAEscort(o)) continue;
         double d = dist(o.pos, s.pos); if (d < bd) { bd = d; best = &o; }
     }
@@ -283,8 +291,9 @@ static bool gunsCanHurt(const Ship& s, const Ship& t) { return s.cls->gun.presen
 
 int AIController::focusTarget(World& w, const Ship& s, double maxKm) {
     // pick the target the whole side should pile onto: one we can hurt, already hurt, valuable, close
-    std::map<int, int> friendsOn;
+    std::unordered_map<int, int> friendsOn;   // speed-up (2026-12-21): a hash map, read with find (same counts as before)
     for (auto& o : w.ships) if (o.alive() && o.side == side_ && o.order.kind == ShipOrder::Attack) friendsOn[o.order.target]++;
+    auto friendsAt = [&](int id) { auto it = friendsOn.find(id); return it == friendsOn.end() ? 0 : it->second; };
     int best = -1; double bs = -1e18;
     for (auto& [id, c] : plot_) {
         if (c.kind != ObjKind::Ship || c.gone || c.best < ContactLevel::Contact || w.time() - c.lastSeen > 900) continue;
@@ -293,7 +302,7 @@ int AIController::focusTarget(World& w, const Ship& s, double maxKm) {
         bool canHurt = gunsCanHurt(s, *t) || (s.torpsLeft > 0);
         if (s.cls->bays == 0 && outsideHold(w, c.estPos)) continue;
         if (plan > 0 && stationGunsUp(w)) { const Ship* st = enemyStation(w); if (st && dist(c.estPos, st->pos) < 45) continue; }
-        double score = -d * 0.5 + targetValue(t->cls) * 25 + friendsOn[id] * 30 + (id == takeObjective ? 300 : 0);
+        double score = -d * 0.5 + targetValue(t->cls) * 25 + friendsAt(id) * 30 + (id == takeObjective ? 300 : 0);
         if (c.best >= ContactLevel::Identified) score += (1 - t->hull / t->cls->hull) * 120 + (t->shield <= 0 ? 60 : 0);
         if (!canHurt) score -= 400;
         if (score > bs) { bs = score; best = id; }

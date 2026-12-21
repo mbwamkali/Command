@@ -2,6 +2,7 @@
 #include <cctype>
 #include <algorithm>
 #include <map>
+#include <cmath>
 
 namespace sf {
 
@@ -29,6 +30,8 @@ TableFrame TableView::frame(double foldKm) const {
                 m.hullFrac = s->cls->hull > 0 ? s->hull / s->cls->hull : 1;
                 m.shieldFrac = s->cls->shield > 0 ? s->shield / s->cls->shield : 0;
                 m.speed = speedName(s->speedSet);
+                m.lengthKm = 2 * s->cls->radius_km;
+                orderedAndDoing(m, *s);
                 shipMarker[s->id] = f.markers.size();
             } else {
                 const ShipClass* c = v.classKey.empty() ? nullptr : w_.db().ship(v.classKey);
@@ -36,6 +39,11 @@ TableFrame TableView::frame(double foldKm) const {
                 m.label = c ? v.desig + " · " + c->abbrev : v.desig;
                 m.className = c ? c->name : "";
                 m.subLabel = v.lost ? "last known" : c ? c->name : contactWord(v.level);
+                if (c) {
+                    m.lengthKm = 2 * c->radius_km;
+                    if (c->gun.present()) { m.gunKm = c->gun.range_km; m.gunMaxKm = c->gun.max_range_km; }
+                }
+                enemyStatus(m);
             }
         } else if (v.kind == ObjKind::Air) {
             const CraftClass* c = v.classKey.empty() ? nullptr : w_.db().craft(v.classKey);
@@ -77,6 +85,15 @@ TableFrame TableView::frame(double foldKm) const {
             std::sort(v.begin(), v.end());
             for (auto& e : v) f.markers[size_t(mi)].foldedTypes.push_back(e.second);
         }
+    }
+    // wrecks, newest first
+    for (auto it = sunk_.rbegin(); it != sunk_.rend(); ++it) {
+        const Ship* s = w_.ship(it->first); if (!s) continue;
+        TableWreck k; k.id = s->id; k.pos = s->pos; k.heading = s->heading; k.sunkT = it->second; k.own = s->side == side_;
+        if (k.own) { k.typeCode = s->cls->abbrev; k.label = hullNumber(s->id); }
+        else if (const Contact* c = w_.contact(side_, s->id)) { k.typeCode = c->cls ? c->cls->abbrev : "?"; k.label = c->desig; }
+        else { k.typeCode = "?"; k.label = "wreck"; }
+        f.wrecks.push_back(std::move(k));
     }
     // shell tracers: own salvos, and enemy salvos falling on our ships
     for (auto& sv : w_.salvos) {
@@ -120,6 +137,13 @@ int TableView::addEvents(const std::vector<Event>& events) {
     int top = -1;
     for (auto& e : events) {
         if (e.side != side_ && e.side != -1) continue;
+        // remember where ships died: our own losses, and enemy ships we saw destroyed
+        if (e.side == side_ && (e.kind == Ev::ShipLost || e.kind == Ev::ContactDestroyed)) {
+            const int id = e.kind == Ev::ShipLost ? e.actor : e.subject;
+            const Ship* s = w_.ship(id);
+            if (s && s->status == Status::Sunk && std::none_of(sunk_.begin(), sunk_.end(), [&](auto& p) { return p.first == id; }))
+                sunk_.push_back({id, e.t});
+        }
         std::string line = rep_.format(e); if (line.empty()) continue;
         // the log keeps the time separately, so drop the "[hh:mm:ss] " the console prints
         if (line.size() > 2 && line[0] == '[') { auto close = line.find("] "); if (close != std::string::npos) line = line.substr(close + 2); }
@@ -128,6 +152,75 @@ int TableView::addEvents(const std::vector<Event>& events) {
     }
     while (log_.size() > maxLog) log_.pop_back();
     return top;
+}
+
+static std::string pct(double f) { return std::to_string(int(std::lround(std::clamp(f, 0.0, 1.0) * 100))) + "%"; }
+
+void TableView::enemyStatus(TableMarker& m) const {
+    if (m.v.kind != ObjKind::Ship || m.v.lost || m.v.level < ContactLevel::Contact) return;
+    const Ship* s = w_.ship(m.v.id);
+    if (!s || !s->alive()) return;
+    // how good a look we have: the nearest own ship, against its radar range
+    double best = 1e18;
+    for (auto& o : w_.ships) {
+        if (o.side != side_ || !o.alive()) continue;
+        const double r = w_.sensorRanges(o).radarSurface_km;
+        if (r > 0) best = std::min(best, dist(o.pos, s->pos) / r);
+    }
+    const bool identified = m.v.level >= ContactLevel::Identified;
+    int lvl = 0;
+    if (exactEnemyStatus && identified) lvl = 3;
+    else if (identified && best <= 0.4) lvl = 2;
+    else if (best <= 1.0) lvl = 1;
+    m.statusLevel = lvl;
+    if (lvl == 0) return;
+    const double h = s->cls->hull > 0 ? s->hull / s->cls->hull : 1;
+    const bool hasShield = s->cls->shield > 0;
+    const double sh = hasShield ? s->shield / s->cls->shield : 0;
+    if (lvl == 3) {
+        m.hullEst = h; m.shieldEst = hasShield ? sh : -1;
+        m.status = "hull " + pct(h) + (hasShield ? ", shields " + pct(sh) : "") + " (exact)";
+    } else if (lvl == 2) {
+        auto ten = [](double f) { return std::round(std::clamp(f, 0.0, 1.0) * 10) / 10; };
+        m.hullEst = ten(h); m.shieldEst = hasShield ? ten(sh) : -1;
+        m.status = "hull about " + pct(m.hullEst) + (hasShield ? ", shields about " + pct(m.shieldEst) : "");
+    } else {
+        const char* hw = h > 0.9 ? "undamaged" : h > 0.6 ? "damaged" : h > 0.3 ? "heavily damaged" : "crippled";
+        m.hullEst = h > 0.9 ? 0.95 : h > 0.6 ? 0.75 : h > 0.3 ? 0.45 : 0.15;
+        m.status = hw;
+        if (hasShield) {
+            const char* sw = sh > 0.66 ? "shields strong" : sh > 0.33 ? "shields weakened" : sh > 0.05 ? "shields failing" : "shields down";
+            m.shieldEst = sh > 0.66 ? 0.83 : sh > 0.33 ? 0.5 : sh > 0.05 ? 0.2 : 0;
+            m.status += std::string(", ") + sw;
+        }
+    }
+}
+
+void TableView::orderedAndDoing(TableMarker& m, const Ship& s) const {
+    auto desig = [&](int obj) { const Contact* c = w_.contact(side_, obj); return c ? c->desig : std::string("a contact"); };
+    const double now = w_.time();
+    switch (s.order.kind) {
+    case ShipOrder::Move: m.ordered = fmt("move to %.1f, %.1f", s.order.dest.x / SPAN_KM, s.order.dest.y / SPAN_KM); break;
+    case ShipOrder::Follow: m.ordered = "follow " + hullNumber(s.order.target); break;
+    case ShipOrder::Attack: m.ordered = "attack " + desig(s.order.target); break;
+    case ShipOrder::Retreat: m.ordered = "retreat"; break;
+    case ShipOrder::None: {
+        const Group* g = w_.group(s.unit);
+        static const char* gk[] = {"", "unit: move", "unit: attack", "unit: hold", "unit: retreat", "unit: screen"};
+        m.ordered = g && g->order.kind != GroupOrder::None ? gk[int(g->order.kind)] : "no order (captain's choice)";
+        break;
+    }
+    }
+    m.ordered += std::string(" at ") + speedName(s.speedSet);
+    if (s.evade) m.ordered += ", weaving";
+    const bool firing = s.gunTarget >= 0 && now - s.lastFiredT < 60;
+    if (s.jumping) m.doing = "charging the jump drive";
+    else if (s.crewAct == 1) { m.doing = fmt("turning away from a torpedo track, course %03d", int(std::lround(s.heading)) % 360); m.offOrders = true; }
+    else if (s.crewAct == 2) { m.doing = fmt("dodging a torpedo spread it heard, course %03d", int(std::lround(s.heading)) % 360); m.offOrders = true; }
+    else if (s.order.kind == ShipOrder::Attack && firing && s.gunTarget != s.order.target) { m.doing = "firing on " + desig(s.gunTarget) + " instead"; m.offOrders = true; }
+    else if (firing) m.doing = "firing on " + desig(s.gunTarget);
+    else if (s.speed < 1) m.doing = "stopped";
+    else m.doing = fmt("under way, course %03d", int(std::lround(s.heading)) % 360);
 }
 
 } // namespace sf

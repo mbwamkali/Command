@@ -30,7 +30,17 @@ struct TableMarker {
     World::SensorRanges ranges;     // own ships: current radar, gun, hearing... ranges in km
     double hullFrac = 1, shieldFrac = 1; // own ships, 0..1
     std::string speed;              // own ships: "cruise", "flank"...
+    double lengthKm = 0;            // ships of known class: hull length, for silhouettes drawn to scale up close
+    double gunKm = 0, gunMaxKm = 0; // identified enemy ships: their class's effective and maximum gun range
+    // own ships: what was ordered, and what the captain is actually doing; offOrders when the two differ
+    std::string ordered, doing; bool offOrders = false;
+    // enemy ships: what our sensors make of their state. statusLevel: 0 nothing yet, 1 rough bands, 2 close look
+    // (bands of 10%), 3 exact (testing). hullEst/shieldEst are 0..1 midpoints, -1 unknown; status is the words.
+    int statusLevel = 0; double hullEst = -1, shieldEst = -1; std::string status;
 };
+
+// A ship destroyed during the battle, where it died (own losses, and enemy ships this side saw go).
+struct TableWreck { int id = -1; Vec2 pos; bool own = false; std::string typeCode, label; double heading = 0, sunkT = 0; };
 
 struct TableShell { Vec2 pos; Vec2 origin; Vec2 aim; bool own = true; }; // one shell in flight (tracer)
 
@@ -42,6 +52,7 @@ struct TableFrame {
     std::vector<TableShell> shells;
     std::vector<Impact> impacts;     // landings during the last step that this side can see
     const std::deque<TableLogLine>* log = nullptr; // newest first
+    std::vector<TableWreck> wrecks;  // newest first
 };
 
 class TableView {
@@ -59,10 +70,14 @@ public:
     std::string speaker(const std::string& line) const;
     const Reporter& reporter() const { return rep_; }
     size_t maxLog = 200;
+    bool exactEnemyStatus = false; // testing: show enemy hull and shields exactly once identified
 private:
     const World& w_; int side_;
     Reporter rep_;
     std::deque<TableLogLine> log_;
+    std::vector<std::pair<int, double>> sunk_; // ship id, time this side learned it was destroyed
+    void enemyStatus(TableMarker& m) const;
+    void orderedAndDoing(TableMarker& m, const Ship& s) const;
 };
 
 } // namespace sf

@@ -30,6 +30,7 @@ private:
 	TArray<FButton> Buttons;
 	void Button(float X, float Y, float W, float H, const FString& Text, bool bOn, EButton Kind, int32 Index, float Rate = 0.f, UFont* Font = nullptr, bool bLeft = false);
 	float DrawMenu(float X, float Y, float W);
+	void DrawGameMenu(float W, float H);
 	TArray<FBox2D> Placed; // label boxes drawn this frame, to keep labels from landing on each other
 
 	void Line(double X0, double Y0, double X1, double Y1, const FLinearColor& Col, float Thick = 1.f);

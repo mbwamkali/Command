@@ -16,7 +16,7 @@ class SILENTFLEET_API ASFTableHUD : public AHUD
 
 public:
 	virtual void DrawHUD() override;
-	enum class EButton : uint8 { Rate, Fit, Scope, Category, Item, Cancel, Collapse };
+	enum class EButton : uint8 { Rate, Fit, Scope, Category, Item, Cancel, Collapse, GameMenu, MenuAction };
 	struct FButton { FBox2D Box; EButton Kind = EButton::Rate; int32 Index = 0; float Rate = 0.f; };
 	// the button under the point, if any
 	const FButton* HitButton(const FVector2D& P) const;

@@ -37,12 +37,16 @@ and spawns the battle manager, an orthographic top-down camera, the controller a
 - Mouse: drag pans, wheel zooms at the cursor, click selects, right-click is a quick course order.
   Keys: Space pause, 1-6 rates, Q/C/F quiet/cruise/flank, R/G all radar/gun rings, N names, O orders panel, Home fit.
 
-Run it windowed (uses the GPU):
+Play it (uses the GPU): `./play.sh` opens Cruiser Clash in a normal window (`./play.sh first_contact` for another
+scenario). In the game the Menu button or Esc opens the menu (Resume, Restart, Screenshot, Exit; Save, Load and
+Settings are placeholders); Ctrl+Q quits at once.
+
+Or run it by hand:
 
 ```sh
 ~/UnrealEngine/Engine/Binaries/Linux/UnrealEditor "$PWD/SilentFleet.uproject" -game -windowed -ResX=1600 -ResY=900 -log
 # options: -SFScenario=carrier_duel  -SFRate=60  -SFShot=20 (save Saved/Screenshots/.../SFTable.png after 20 s, then quit)
-# test hooks: -SFSelect=bb1  -SFOpen=Move  -SFOrder="move bb1 5 2"  -SFFold (start with the orders panel folded)
+# test hooks: -SFSelect=bb1  -SFOpen=Move  -SFOrder="move bb1 5 2"  -SFFold (start with the orders panel folded)  -SFMenu (start with the game menu open)
 ```
 
 ## Build and test on Linux

@@ -327,12 +327,13 @@ void ASFTableHUD::DrawHUD()
 
 	// top bar: title, rate buttons, clock
 	Panel(0, 0, W, 48);
-	DrawText(TEXT("Command table"), Ink, 16, 10, GEngine->GetLargeFont(), 0.9f);
 	Buttons.Reset();
+	Button(12, 7, 74, 34, TEXT("Menu"), PC->bGameMenu, EButton::GameMenu, 0);
+	DrawText(TEXT("Command table"), Ink, 98, 10, GEngine->GetLargeFont(), 0.9f);
 	{
 		static const float Rates[] = {0.f, 1.f, 10.f, 60.f, 300.f, 600.f, -1.f};
 		static const TCHAR* Names[] = {TEXT("Pause"), TEXT("1x"), TEXT("10x"), TEXT("60x"), TEXT("300x"), TEXT("600x"), TEXT("Fit all")};
-		float X = 260;
+		float X = 330;
 		for (int32 i = 0; i < 7; ++i)
 		{
 			float TW, TH; GetTextSize(Names[i], TW, TH, GEngine->GetMediumFont(), 0.85f);
@@ -398,6 +399,47 @@ void ASFTableHUD::DrawHUD()
 			DrawText(Log[i].Clock + TEXT("  ") + Log[i].Text, Log[i].Priority >= 2 ? Ink : Dim, 26, H - LH - 12 + i * 22, GEngine->GetSmallFont());
 	}
 	Panel(0, H - 32, W, 32);
-	DrawText(TEXT("Drag to pan, wheel to zoom, click to select, right-click to set course.  Space pause  1-6 rates  R radar  G guns  N names  O orders panel  Home fit"),
+	DrawText(TEXT("Drag to pan, wheel to zoom, click to select, right-click to set course.  Space pause  1-6 rates  R radar  G guns  N names  O orders panel  Home fit  Esc menu  Ctrl+Q quit"),
 	         Dim, 16, H - 28, GEngine->GetSmallFont());
+	if (PC->bGameMenu) DrawGameMenu(W, H);
+}
+
+void ASFTableHUD::DrawGameMenu(float W, float H)
+{
+	ASFTableController* PC = Cast<ASFTableController>(GetOwningPlayerController());
+	Buttons.Reset(); // while the menu is open, only its own buttons answer clicks
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.55f), 0, 0, W, H);
+	const float PW = 360, X = (W - PW) * 0.5f;
+	if (PC->bConfirmExit)
+	{
+		const float PH = 150, Y = (H - PH) * 0.4f;
+		Panel(X, Y, PW, PH);
+		DrawText(TEXT("Exit to desktop?"), Ink, X + 24, Y + 20, GEngine->GetLargeFont(), 0.8f);
+		DrawText(TEXT("The battle is not saved."), Dim, X + 24, Y + 56, GEngine->GetSmallFont());
+		Button(X + 24, Y + 92, 150, 36, TEXT("Exit"), false, EButton::MenuAction, int32(ASFTableController::EMenu::ExitYes));
+		Button(X + PW - 174, Y + 92, 150, 36, TEXT("Cancel"), false, EButton::MenuAction, int32(ASFTableController::EMenu::ExitNo));
+		return;
+	}
+	struct FEntry { const TCHAR* Label; ASFTableController::EMenu Action; bool bLater; };
+	static const FEntry Entries[] = {
+		{TEXT("Resume"), ASFTableController::EMenu::Resume, false},
+		{TEXT("Restart battle"), ASFTableController::EMenu::Restart, false},
+		{TEXT("Save battle"), ASFTableController::EMenu::Save, true},
+		{TEXT("Load battle"), ASFTableController::EMenu::Load, true},
+		{TEXT("Screenshot"), ASFTableController::EMenu::Screenshot, false},
+		{TEXT("Settings"), ASFTableController::EMenu::Settings, true},
+		{TEXT("Exit to desktop"), ASFTableController::EMenu::Exit, false},
+	};
+	const int32 N = UE_ARRAY_COUNT(Entries);
+	const float PH = 70 + N * 46 + (PC->MenuNote.IsEmpty() ? 0 : 34), Y = (H - PH) * 0.4f;
+	Panel(X, Y, PW, PH);
+	DrawText(TEXT("Paused"), Ink, X + 24, Y + 16, GEngine->GetLargeFont(), 0.8f);
+	float RY = Y + 58;
+	for (int32 i = 0; i < N; ++i)
+	{
+		Button(X + 24, RY, PW - 48, 38, Entries[i].Label, false, EButton::MenuAction, int32(Entries[i].Action));
+		if (Entries[i].bLater) DrawText(TEXT("coming later"), Dim, X + PW - 128, RY + 12, GEngine->GetSmallFont());
+		RY += 46;
+	}
+	if (!PC->MenuNote.IsEmpty()) DrawText(PC->MenuNote, Unknown, X + 24, RY + 6, GEngine->GetSmallFont());
 }

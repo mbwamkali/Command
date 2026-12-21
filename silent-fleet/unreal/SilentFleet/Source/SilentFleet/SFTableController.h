@@ -5,6 +5,7 @@
 //   a target wait for a click on a contact, one of your ships or a point on the table.
 //   Space: pause / run.  1-6: pause, 1x, 10x, 60x, 300x, 600x.  Q / C / F: quiet, cruise, flank.
 //   R: all radar rings.  G: all gun rings.  N: names.  O: fold / unfold the orders panel.  Home: fit everything.
+//   Esc: cancel a waiting order, else open / close the game menu (pauses the battle).  Ctrl+Q: quit at once.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -36,6 +37,14 @@ public:
 	FString OpenCategory;
 	bool bPending = false; FSFMenuItem PendingItem; FString PendingSpec; // order waiting for its target
 
+	// game menu (Menu button or Esc): pauses the battle while open
+	enum class EMenu : uint8 { Resume, Restart, Save, Load, Screenshot, Settings, Exit, ExitYes, ExitNo };
+	bool bGameMenu = false, bConfirmExit = false;
+	FString MenuNote; // "coming later" answers inside the menu
+	void OpenGameMenu();
+	void CloseGameMenu();
+	void MenuAction(EMenu Action);
+
 	ASFBattleManager* Battle() const;
 	void FitAll();
 	void SetRate(float Rate);
@@ -45,6 +54,10 @@ private:
 	double UnitsPerPixel = 600.0;
 	bool bPressed = false, bDragging = false, bFitted = false;
 	FVector2D PressPos, LastPos;
+	float RateBeforeMenu = 1.f;
+	FString ShotPath;
+	int32 ShotInFrames = -1; // screenshot a couple of frames after the menu closes, so the menu isn't in it
+	void Quit();
 	void UpdateMap();
 	void ZoomAt(const FVector2D& Screen, double Factor);
 	int32 Pick(const FVector2D& Screen) const;

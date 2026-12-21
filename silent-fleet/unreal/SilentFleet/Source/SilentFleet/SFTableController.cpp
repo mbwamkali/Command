@@ -7,6 +7,9 @@
 #include "SFBattleManager.h"
 #include "SFTableHUD.h"
 #include "SFTablePawn.h"
+#include "Misc/DateTime.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
 
 ASFTableController::ASFTableController()
 {
@@ -105,6 +108,48 @@ void ASFTableController::ClickTable(const FVector2D& Mouse)
 	Say(PendingItem.Target == ESFTargetKind::Contact ? TEXT("No contact there. Click a contact, or Esc to cancel.") : TEXT("No ship there. Click one of your ships, or Esc to cancel."));
 }
 
+void ASFTableController::OpenGameMenu()
+{
+	if (bGameMenu) return;
+	bGameMenu = true; bConfirmExit = false; MenuNote.Reset(); bPending = false;
+	if (ASFBattleManager* B = Battle()) { RateBeforeMenu = B->TimeRate; B->SetTimeRate(0.f); }
+}
+
+void ASFTableController::CloseGameMenu()
+{
+	if (!bGameMenu) return;
+	bGameMenu = false; bConfirmExit = false; MenuNote.Reset();
+	SetRate(RateBeforeMenu);
+}
+
+void ASFTableController::Quit()
+{
+	FPlatformMisc::RequestExit(false, TEXT("Silent Fleet: exit from the table"));
+}
+
+void ASFTableController::MenuAction(EMenu Action)
+{
+	switch (Action)
+	{
+	case EMenu::Resume: CloseGameMenu(); break;
+	case EMenu::Restart:
+		if (ASFBattleManager* B = Battle())
+		{
+			FString Error;
+			if (B->StartBattle(Error)) { SelectedId = -1; OpenCategory.Reset(); bFitted = false; CloseGameMenu(); Say(TEXT("Battle restarted.")); }
+			else MenuNote = TEXT("Could not restart: ") + Error;
+		}
+		break;
+	case EMenu::Save: MenuNote = TEXT("Saving battles is coming later."); break;
+	case EMenu::Load: MenuNote = TEXT("Loading battles is coming later."); break;
+	case EMenu::Settings: MenuNote = TEXT("Settings are coming later."); break;
+	case EMenu::Screenshot: CloseGameMenu(); SetRate(0.f); ShotInFrames = 3; break; // stays paused for the picture; resume with Space
+	case EMenu::Exit: bConfirmExit = true; break;
+	case EMenu::ExitYes: Quit(); break;
+	case EMenu::ExitNo: bConfirmExit = false; break;
+	}
+}
+
 void ASFTableController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
@@ -120,9 +165,43 @@ void ASFTableController::PlayerTick(float DeltaTime)
 			for (const FSFTableMarker& M : B->GetMarkers()) if (M.bOwn && M.Desig == Arg) SelectedId = M.Id;
 		if (FParse::Value(FCommandLine::Get(), TEXT("SFOpen="), Arg)) OpenCategory = Arg;
 		if (FParse::Param(FCommandLine::Get(), TEXT("SFFold"))) bPanelOpen = false;
+		if (FParse::Param(FCommandLine::Get(), TEXT("SFMenu"))) OpenGameMenu();
 		if (FParse::Value(FCommandLine::Get(), TEXT("SFOrder="), Arg, false)) Say(B->ExecCommand(Arg));
 	}
 	if (ToastLeft > 0.f) ToastLeft -= DeltaTime;
+	if (ShotInFrames > 0 && --ShotInFrames == 0)
+	{
+		ShotPath = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ScreenShotDir(),
+			TEXT("SilentFleet_") + FDateTime::Now().ToString(TEXT("%Y%m%d_%H%M%S")) + TEXT(".png")));
+		FScreenshotRequest::RequestScreenshot(ShotPath, true, false);
+	}
+	else if (ShotInFrames == 0 && !ShotPath.IsEmpty())
+	{
+		// a frame later, so the note isn't in the picture
+		Say(TEXT("Screenshot saved: ") + ShotPath + TEXT("  (paused; Space to resume)"));
+		ShotPath.Reset(); ShotInFrames = -1;
+	}
+
+	// quit and menu keys work in every state
+	const bool bCtrl = IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl);
+	if (bCtrl && WasInputKeyJustPressed(EKeys::Q)) { Quit(); return; }
+	if (WasInputKeyJustPressed(EKeys::Escape))
+	{
+		if (bGameMenu) { if (bConfirmExit) bConfirmExit = false; else CloseGameMenu(); }
+		else if (bPending) bPending = false;
+		else OpenGameMenu();
+	}
+	if (bGameMenu)
+	{
+		// the menu is modal: only its buttons answer
+		float MX = 0, MY = 0;
+		if (GetMousePosition(MX, MY) && WasInputKeyJustReleased(EKeys::LeftMouseButton))
+			if (ASFTableHUD* Hud = TableHUD())
+				if (const ASFTableHUD::FButton* Btn = Hud->HitButton(FVector2D(MX, MY)))
+					if (Btn->Kind == ASFTableHUD::EButton::MenuAction) MenuAction(EMenu(uint8(Btn->Index)));
+		bPressed = false;
+		return;
+	}
 	B->FoldKm = 40.0 * UnitsPerPixel / B->UnitsPerKm; // escorts within ~40 px of their leader fold into it
 
 	float MX = 0, MY = 0;
@@ -141,7 +220,7 @@ void ASFTableController::PlayerTick(float DeltaTime)
 	if (WasInputKeyJustPressed(EKeys::Home)) FitAll();
 	const TPair<FKey, ESFSpeed> SpeedKeys[] = {{EKeys::Q, ESFSpeed::Quiet}, {EKeys::C, ESFSpeed::Cruise}, {EKeys::F, ESFSpeed::Flank}};
 	for (const auto& SK : SpeedKeys)
-		if (WasInputKeyJustPressed(SK.Key) && SelectedId >= 0)
+		if (!bCtrl && WasInputKeyJustPressed(SK.Key) && SelectedId >= 0)
 		{
 			const FString Why = B->OrderSpeed(SelectedId, SK.Value);
 			if (!Why.IsEmpty()) Say(Why);
@@ -193,10 +272,11 @@ void ASFTableController::PlayerTick(float DeltaTime)
 				break;
 			case ASFTableHUD::EButton::Cancel: bPending = false; break;
 			case ASFTableHUD::EButton::Collapse: bPanelOpen = !bPanelOpen; break;
+			case ASFTableHUD::EButton::GameMenu: OpenGameMenu(); break;
+			case ASFTableHUD::EButton::MenuAction: break; // handled while the menu is open
 			}
 		}
 	}
-	if (WasInputKeyJustPressed(EKeys::Escape)) bPending = false;
 
 	// right click: course for the selected own ship
 	if (WasInputKeyJustPressed(EKeys::RightMouseButton) && SelectedId >= 0)

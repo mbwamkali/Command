@@ -182,6 +182,7 @@ void World::doShipMovement() {
         // Over-the-horizon shots run slowly after their launch sprint, so a ship that sees them early can outrun them;
         // a bomber's close-range drop arrives too fast for that to matter.
         bool combing = false, guessing = false; double gd = 1e18; Vec2 heardAt;
+        s.crewAct = 0;
         if (db_.tuning.torp_react_km > 0 && s.speedSet != SpeedSet::Stop && !s.jumping) {
             double bd = db_.tuning.torp_react_km; Vec2 from;
             for (auto& [id, kp] : contactList(s.side)) { const Contact& k = *kp;
@@ -201,7 +202,7 @@ void World::doShipMovement() {
                 if (along <= 0 || miss > 12) continue;
                 bd = d; from = k.estPos; combing = true;
             }
-            if (combing) want = bearingDeg(from, s.pos);
+            if (combing) { want = bearingDeg(from, s.pos); s.crewAct = 1; }
             else if (guessing) {
                 // the spread was aimed where we were going to be: reverse our sideways motion relative to the shooter
                 // so we end up far from that spot. Decided once per alarm, then held.
@@ -210,7 +211,7 @@ void World::doShipMovement() {
                     s.dodgeHeading = std::fabs(angleDiff(s.heading, a1)) > std::fabs(angleDiff(s.heading, a2)) ? a1 : a2;
                 }
                 s.dodgeUntil = t_ + 60;
-                want = s.dodgeHeading; combing = true;
+                want = s.dodgeHeading; combing = true; s.crewAct = 2;
             }
         }
         const auto& TF = db_.tuning;

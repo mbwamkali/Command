@@ -1076,12 +1076,12 @@ void AIController::runGroupMember(World& w, Ship& s, const Group& g) {
     Role r = effectiveRole(w, s, g, o.target);
     // the leader tells you once how it shared out the work
     if (s.id == leader->id) {
-        std::string plan;
+        std::string shares;
         for (int id : g.ships) if (const Ship* m = w.ship(id)) if (m->alive()) {
-            if (!plan.empty()) plan += ", ";
-            plan += m->name + " " + roleLabel(effectiveRole(w, *m, g, o.target));
+            if (!shares.empty()) shares += ", ";
+            shares += m->name + " " + roleLabel(effectiveRole(w, *m, g, o.target));
         }
-        groupReport(w, g, "attack" + std::to_string(o.target), "engaging " + c->desig + ". " + plan + ".");
+        groupReport(w, g, "attack" + std::to_string(o.target), "engaging " + c->desig + ". " + shares + ".");
     }
     double d = dist(s.pos, tp);
     switch (r) {

@@ -65,7 +65,7 @@ void ASFTableController::FitAll()
 void ASFTableController::ZoomAt(const FVector2D& Screen, double Factor)
 {
 	const FVector Before = Map.ToWorld(Screen);
-	UnitsPerPixel = FMath::Clamp(UnitsPerPixel * Factor, 5.0, 20000.0);
+	UnitsPerPixel = FMath::Clamp(UnitsPerPixel * Factor, 0.5, 20000.0); // 0.5 uu/px: a battleship about 140 px long
 	UpdateMap();
 	const FVector After = Map.ToWorld(Screen);
 	Center += FVector2D(Before.X - After.X, Before.Y - After.Y);
@@ -90,10 +90,35 @@ void ASFTableController::Issue(const FSFMenuItem& Item, const FString& Spec, con
 	if (ASFBattleManager* B = Battle()) Say(B->IssueOrder(Spec, Item, Target));
 }
 
+FString ASFTableController::SelectionSpec(const FString& MenuSpec) const
+{
+	ASFBattleManager* B = Battle();
+	if (!B || Scope != ESFScope::Ship || SelectedIds.Num() < 2) return MenuSpec;
+	TArray<FString> Names;
+	for (const FSFTableMarker& M : B->GetMarkers())
+		if (M.bOwn && M.Kind == ESFObjKind::Ship && SelectedIds.Contains(M.Id)) Names.Add(M.Desig);
+	return Names.Num() ? FString::Join(Names, TEXT(",")) : MenuSpec;
+}
+
 void ASFTableController::ClickTable(const FVector2D& Mouse)
 {
 	ASFBattleManager* B = Battle(); if (!B) return;
-	if (!bPending) { const int32 Was = SelectedId; SelectedId = Pick(Mouse); if (SelectedId != Was) { OpenCategory.Reset(); } return; }
+	if (!bPending)
+	{
+		const int32 Was = SelectedId, Hit = Pick(Mouse);
+		const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+		bool bHitOwnShip = false;
+		for (const FSFTableMarker& M : B->GetMarkers()) if (M.Id == Hit) bHitOwnShip = M.bOwn && M.Kind == ESFObjKind::Ship;
+		if (bShift && bHitOwnShip)
+		{
+			if (SelectedIds.Num() == 0 && SelectedId >= 0) SelectedIds.Add(SelectedId);
+			if (SelectedIds.Contains(Hit)) SelectedIds.Remove(Hit); else SelectedIds.Add(Hit);
+			SelectedId = SelectedIds.Num() ? SelectedIds[0] : -1;
+		}
+		else { SelectedId = Hit; SelectedIds.Reset(); if (bHitOwnShip) SelectedIds.Add(Hit); }
+		if (SelectedId != Was) OpenCategory.Reset();
+		return;
+	}
 	if (PendingItem.Target == ESFTargetKind::Point) { bPending = false; Issue(PendingItem, PendingSpec, B->PointToken(Map.ToWorld(Mouse))); return; }
 	const int32 Id = Pick(Mouse);
 	for (const FSFTableMarker& M : B->GetMarkers())
@@ -136,7 +161,7 @@ void ASFTableController::MenuAction(EMenu Action)
 		if (ASFBattleManager* B = Battle())
 		{
 			FString Error;
-			if (B->StartBattle(Error)) { SelectedId = -1; OpenCategory.Reset(); bFitted = false; CloseGameMenu(); Say(TEXT("Battle restarted.")); }
+			if (B->StartBattle(Error)) { SelectedId = -1; SelectedIds.Reset(); LogSkip = 0; OpenCategory.Reset(); bFitted = false; CloseGameMenu(); Say(TEXT("Battle restarted.")); }
 			else MenuNote = TEXT("Could not restart: ") + Error;
 		}
 		break;
@@ -203,6 +228,13 @@ void ASFTableController::PlayerTick(float DeltaTime)
 		return;
 	}
 	B->FoldKm = 40.0 * UnitsPerPixel / B->UnitsPerKm; // escorts within ~40 px of their leader fold into it
+	if (B->GetExactEnemyStatus() != bExactEnemy) B->SetExactEnemyStatus(bExactEnemy);
+	{
+		// drop ships that are gone from the selection
+		const TArray<FSFTableMarker> Ms = B->GetMarkers();
+		SelectedIds.RemoveAll([&](int32 Id) { return !Ms.ContainsByPredicate([&](const FSFTableMarker& M) { return M.Id == Id && M.bOwn; }); });
+		if (SelectedId >= 0 && !Ms.ContainsByPredicate([&](const FSFTableMarker& M) { return M.Id == SelectedId; })) SelectedId = SelectedIds.Num() ? SelectedIds[0] : -1;
+	}
 
 	float MX = 0, MY = 0;
 	const bool bHaveMouse = GetMousePosition(MX, MY);
@@ -218,39 +250,83 @@ void ASFTableController::PlayerTick(float DeltaTime)
 	if (WasInputKeyJustPressed(EKeys::N)) bNames = !bNames;
 	if (WasInputKeyJustPressed(EKeys::O)) bPanelOpen = !bPanelOpen;
 	if (WasInputKeyJustPressed(EKeys::Home)) FitAll();
+	if (WasInputKeyJustPressed(EKeys::E))
+	{
+		bExactEnemy = !bExactEnemy;
+		Say(bExactEnemy ? TEXT("Testing: enemy hull and shields shown exactly once identified (E to go back to sensor estimates).")
+		                : TEXT("Enemy status from sensor estimates again."));
+	}
+	{
+		// WASD and arrow keys pan, about 900 px a second at any zoom
+		FVector2D Pan(0, 0);
+		if (IsInputKeyDown(EKeys::W) || IsInputKeyDown(EKeys::Up)) Pan.Y -= 1;
+		if (IsInputKeyDown(EKeys::S) || IsInputKeyDown(EKeys::Down)) Pan.Y += 1;
+		if (IsInputKeyDown(EKeys::A) || IsInputKeyDown(EKeys::Left)) Pan.X -= 1;
+		if (IsInputKeyDown(EKeys::D) || IsInputKeyDown(EKeys::Right)) Pan.X += 1;
+		if (!bCtrl && !Pan.IsZero())
+		{
+			const FVector2D Px = Pan.GetSafeNormal() * 900.0 * DeltaTime;
+			Center += FVector2D(-Px.Y * UnitsPerPixel, Px.X * UnitsPerPixel); // screen right = east (+Y), screen up = north (+X)
+			UpdateMap();
+		}
+	}
 	const TPair<FKey, ESFSpeed> SpeedKeys[] = {{EKeys::Q, ESFSpeed::Quiet}, {EKeys::C, ESFSpeed::Cruise}, {EKeys::F, ESFSpeed::Flank}};
 	for (const auto& SK : SpeedKeys)
 		if (!bCtrl && WasInputKeyJustPressed(SK.Key) && SelectedId >= 0)
 		{
-			const FString Why = B->OrderSpeed(SelectedId, SK.Value);
+			FString Why;
+			if (SelectedIds.Num() > 1) for (int32 Id : SelectedIds) { const FString W1 = B->OrderSpeed(Id, SK.Value); if (!W1.IsEmpty()) Why += W1 + TEXT("\n"); }
+			else Why = B->OrderSpeed(SelectedId, SK.Value);
 			if (!Why.IsEmpty()) Say(Why);
 		}
 
 	if (!bHaveMouse) return;
 
-	// wheel zoom at the cursor
-	if (WasInputKeyJustPressed(EKeys::MouseScrollUp)) ZoomAt(Mouse, 1.0 / 1.25);
-	if (WasInputKeyJustPressed(EKeys::MouseScrollDown)) ZoomAt(Mouse, 1.25);
+	ASFTableHUD* Hud = TableHUD();
 
-	// left button: click selects (or presses a HUD button), drag pans
-	if (WasInputKeyJustPressed(EKeys::LeftMouseButton)) { bPressed = true; bDragging = false; PressPos = LastPos = Mouse; }
+	// wheel: over the plot log it scrolls the log, elsewhere it zooms at the cursor
+	const bool bOverLog = Hud && Hud->LogBox.bIsValid && Hud->LogBox.IsInside(Mouse);
+	if (WasInputKeyJustPressed(EKeys::MouseScrollUp)) { if (bOverLog) LogSkip = FMath::Min(LogSkip + 3, FMath::Max(B->GetLogCount() - 1, 0)); else ZoomAt(Mouse, 1.0 / 1.25); }
+	if (WasInputKeyJustPressed(EKeys::MouseScrollDown)) { if (bOverLog) LogSkip = FMath::Max(LogSkip - 3, 0); else ZoomAt(Mouse, 1.25); }
+
+	// middle drag pans
+	if (WasInputKeyJustPressed(EKeys::MiddleMouseButton)) { bPanning = true; PanLast = Mouse; }
+	if (bPanning)
+	{
+		if (!IsInputKeyDown(EKeys::MiddleMouseButton)) bPanning = false;
+		else { const FVector2D D = Mouse - PanLast; Center += FVector2D(D.Y * UnitsPerPixel, -D.X * UnitsPerPixel); PanLast = Mouse; UpdateMap(); }
+	}
+
+	// left button: click selects (or presses a HUD button), drag draws a selection box
+	if (WasInputKeyJustPressed(EKeys::LeftMouseButton))
+	{
+		bPressed = true; bDragging = false; bBoxing = false; PressPos = LastPos = Mouse;
+		bPressOnButton = Hud && Hud->HitButton(Mouse) != nullptr;
+	}
 	if (bPressed && IsInputKeyDown(EKeys::LeftMouseButton))
 	{
-		if (FVector2D::Distance(Mouse, PressPos) > 5.0) bDragging = true;
-		if (bDragging)
-		{
-			const FVector2D D = Mouse - LastPos;
-			Center += FVector2D(D.Y * UnitsPerPixel, -D.X * UnitsPerPixel);
-			UpdateMap();
-		}
+		if (FVector2D::Distance(Mouse, PressPos) > 6.0) bDragging = true;
+		if (bDragging && !bPressOnButton && !bPending) { bBoxing = true; BoxStart = PressPos; BoxEnd = Mouse; }
 		LastPos = Mouse;
 	}
 	if (bPressed && WasInputKeyJustReleased(EKeys::LeftMouseButton))
 	{
 		bPressed = false;
-		if (!bDragging)
+		if (bBoxing)
 		{
-			ASFTableHUD* Hud = TableHUD();
+			bBoxing = false;
+			const FBox2D Box(FVector2D(FMath::Min(BoxStart.X, Mouse.X), FMath::Min(BoxStart.Y, Mouse.Y)), FVector2D(FMath::Max(BoxStart.X, Mouse.X), FMath::Max(BoxStart.Y, Mouse.Y)));
+			const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+			if (!bShift) SelectedIds.Reset();
+			for (const FSFTableMarker& M : B->GetMarkers())
+				if (M.bOwn && M.Kind == ESFObjKind::Ship && Box.IsInside(Map.ToScreen(M.Location))) SelectedIds.AddUnique(M.Id);
+			const int32 Was = SelectedId;
+			SelectedId = SelectedIds.Num() ? SelectedIds[0] : -1;
+			if (SelectedId != Was) OpenCategory.Reset();
+			if (SelectedIds.Num() > 1) Say(FString::Printf(TEXT("%d ships selected: orders go to all of them."), SelectedIds.Num()));
+		}
+		else if (!bDragging)
+		{
 			const ASFTableHUD::FButton* Btn = Hud ? Hud->HitButton(Mouse) : nullptr;
 			if (!Btn) ClickTable(Mouse);
 			else switch (Btn->Kind)
@@ -266,13 +342,14 @@ void ASFTableController::PlayerTick(float DeltaTime)
 				if (Hud->MenuItems.IsValidIndex(Btn->Index))
 				{
 					const FSFMenuItem Item = Hud->MenuItems[Btn->Index];
-					if (Item.Target == ESFTargetKind::None) { bPending = false; Issue(Item, Hud->MenuSpec, FString()); }
-					else { bPending = true; PendingItem = Item; PendingSpec = Hud->MenuSpec; }
+					if (Item.Target == ESFTargetKind::None) { bPending = false; Issue(Item, SelectionSpec(Hud->MenuSpec), FString()); }
+					else { bPending = true; PendingItem = Item; PendingSpec = SelectionSpec(Hud->MenuSpec); }
 				}
 				break;
 			case ASFTableHUD::EButton::Cancel: bPending = false; break;
 			case ASFTableHUD::EButton::Collapse: bPanelOpen = !bPanelOpen; break;
 			case ASFTableHUD::EButton::GameMenu: OpenGameMenu(); break;
+			case ASFTableHUD::EButton::LogLatest: LogSkip = 0; break;
 			case ASFTableHUD::EButton::MenuAction: break; // handled while the menu is open
 			}
 		}
@@ -285,7 +362,9 @@ void ASFTableController::PlayerTick(float DeltaTime)
 		for (const FSFTableMarker& M : B->GetMarkers()) if (M.Id == SelectedId) { bOwn = M.bOwn && M.Kind == ESFObjKind::Ship; break; }
 		if (bOwn)
 		{
-			const FString Why = B->OrderMove(SelectedId, Map.ToWorld(Mouse));
+			const FString Spec = SelectionSpec(FString());
+			const FString Why = Spec.IsEmpty() ? B->OrderMove(SelectedId, Map.ToWorld(Mouse))
+			                                   : B->ExecCommand(TEXT("move ") + Spec + TEXT(" ") + B->PointToken(Map.ToWorld(Mouse)));
 			if (!Why.IsEmpty()) Say(Why);
 		}
 	}

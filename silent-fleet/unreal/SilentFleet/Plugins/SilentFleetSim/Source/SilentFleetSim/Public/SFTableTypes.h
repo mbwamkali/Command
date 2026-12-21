@@ -73,6 +73,34 @@ struct SILENTFLEETSIM_API FSFTableMarker
 	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") float HullFrac = 1.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") float ShieldFrac = 1.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FString Speed;
+	// ships of known class: hull length, so silhouettes can be drawn to scale when zoomed in close
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") float LengthKm = 0.f;
+	// gun reach: own ships and identified enemy ships. GunKm is effective range, GunMaxKm what an attack order fires out to
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") float GunMaxKm = 0.f;
+	// own ships: what was ordered, what the captain is actually doing, and whether the two differ
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FString Ordered;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FString Doing;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") bool bOffOrders = false;
+	// enemy ships: 0 nothing yet, 1 rough bands, 2 close look, 3 exact (testing); estimates 0..1, -1 unknown
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") int32 StatusLevel = 0;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") float HullEst = -1.f;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") float ShieldEst = -1.f;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FString Status;
+};
+
+// A ship destroyed during the battle, where it died. AgeSeconds: game time since it went.
+USTRUCT(BlueprintType)
+struct SILENTFLEETSIM_API FSFWreck
+{
+	GENERATED_BODY()
+
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") int32 Id = -1;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") bool bOwn = false;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FString TypeCode;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FString Label;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FVector Location = FVector::ZeroVector;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") float Heading = 0.f;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") float AgeSeconds = 0.f;
 };
 
 USTRUCT(BlueprintType)

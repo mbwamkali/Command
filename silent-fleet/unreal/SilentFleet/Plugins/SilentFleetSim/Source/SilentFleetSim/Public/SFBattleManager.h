@@ -35,7 +35,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") void SetTimeRate(float Rate);
 	UFUNCTION(BlueprintPure, Category = "Silent Fleet") FString GetClockText() const;
 	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") TArray<FSFTableMarker> GetMarkers() const;
-	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") TArray<FSFLogLine> GetLog(int32 MaxLines = 50) const;
+	// newest first; Skip lines back from the newest (to scroll back through the battle)
+	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") TArray<FSFLogLine> GetLog(int32 MaxLines = 50, int32 Skip = 0) const;
+	UFUNCTION(BlueprintPure, Category = "Silent Fleet") int32 GetLogCount() const;
+	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") TArray<FSFWreck> GetWrecks() const;
+	// testing: enemy hull and shields shown exactly once identified, instead of sensor estimates
+	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") void SetExactEnemyStatus(bool bExact);
+	UFUNCTION(BlueprintPure, Category = "Silent Fleet") bool GetExactEnemyStatus() const;
 	// orders return "" when given, otherwise the crew's reason
 	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") FString OrderMove(int32 ShipId, FVector WorldLocation);
 	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") FString OrderSpeed(int32 ShipId, ESFSpeed Speed);

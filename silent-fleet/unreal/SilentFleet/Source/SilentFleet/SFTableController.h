@@ -1,5 +1,7 @@
 // Mouse and keyboard on the table.
-//   Left click: select a ship or contact.   Left drag: pan.   Wheel: zoom at the cursor.
+//   Left click: select a ship or contact (Shift adds/removes own ships).   Left drag: box-select own ships.
+//   Middle drag, WASD or arrow keys: pan.   Wheel: zoom at the cursor; over the plot log it scrolls the log.
+//   Orders from the panel, right-click and Q/C/F go to every selected ship.   E: exact enemy status (testing).
 //   Right click: selected ship sets course there.   Esc: cancel an order waiting for its target.
 //   Order menu (right panel): pick Ship / Unit / Task group, a category, then an order; orders that need
 //   a target wait for a click on a contact, one of your ships or a point on the table.
@@ -28,7 +30,12 @@ public:
 	virtual void BeginPlay() override;
 
 	FSFTableMap Map;
-	int32 SelectedId = -1;
+	int32 SelectedId = -1;            // the ship or contact the card shows (the first of a box selection)
+	TArray<int32> SelectedIds;        // own ships under orders together (box or Shift-click); empty or one = just SelectedId
+	bool bBoxing = false; FVector2D BoxStart, BoxEnd; // box selection being dragged
+	int32 LogSkip = 0;                // plot log scrolled back this many lines (0 = newest)
+	bool bExactEnemy = false;         // testing: exact enemy status
+	FString SelectionSpec(const FString& MenuSpec) const; // comma list of callsigns when several ships are selected
 	bool bAllRadar = false, bAllGuns = false, bNames = true;
 	bool bPanelOpen = true; // selected-ship card and order menu; O or its Hide button folds it to a strip
 	FString Toast; float ToastLeft = 0.f; // crews' answers and prompts under the top bar
@@ -52,7 +59,8 @@ public:
 private:
 	FVector2D Center = FVector2D::ZeroVector;
 	double UnitsPerPixel = 600.0;
-	bool bPressed = false, bDragging = false, bFitted = false;
+	bool bPressed = false, bDragging = false, bFitted = false, bPressOnButton = false;
+	bool bPanning = false; FVector2D PanLast;
 	FVector2D PressPos, LastPos;
 	float RateBeforeMenu = 1.f;
 	FString ShotPath;

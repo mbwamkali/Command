@@ -98,24 +98,54 @@ TArray<FSFTableMarker> ASFBattleManager::GetMarkers() const
 		R.RadarKm = float(M.ranges.radarSurface_km); R.AirRadarKm = float(M.ranges.radarAir_km);
 		R.GunKm = float(M.ranges.gun_km); R.HearingKm = float(M.ranges.hearing_km); R.PingKm = float(M.ranges.ping_km);
 		R.HullFrac = float(M.hullFrac); R.ShieldFrac = float(M.shieldFrac); R.Speed = ToF(M.speed);
+		R.LengthKm = float(M.lengthKm);
+		if (!M.v.own) { R.GunKm = float(M.gunKm); R.GunMaxKm = float(M.gunMaxKm); }
+		else R.GunMaxKm = float(M.ranges.gunMax_km);
+		R.Ordered = ToF(M.ordered); R.Doing = ToF(M.doing); R.bOffOrders = M.offOrders;
+		R.StatusLevel = M.statusLevel; R.HullEst = float(M.hullEst); R.ShieldEst = float(M.shieldEst); R.Status = ToF(M.status);
 		Out.Add(MoveTemp(R));
 	}
 	return Out;
 }
 
-TArray<FSFLogLine> ASFBattleManager::GetLog(int32 MaxLines) const
+TArray<FSFLogLine> ASFBattleManager::GetLog(int32 MaxLines, int32 Skip) const
 {
 	TArray<FSFLogLine> Out;
 	if (!Sim || !Sim->IsLoaded()) return Out;
 	const sf::TableFrame F = Sim->Table()->frame(0);
+	int32 Seen = 0;
 	for (const sf::TableLogLine& L : *F.log)
 	{
+		if (Seen++ < Skip) continue;
 		if (Out.Num() >= MaxLines) break;
 		FSFLogLine R; R.Clock = ToF(Sim->Table()->reporter().clock(L.t)); R.Priority = L.prio; R.Text = ToF(L.text);
 		Out.Add(MoveTemp(R));
 	}
 	return Out;
 }
+
+int32 ASFBattleManager::GetLogCount() const
+{
+	if (!Sim || !Sim->IsLoaded()) return 0;
+	return int32(Sim->Table()->frame(0).log->size());
+}
+
+TArray<FSFWreck> ASFBattleManager::GetWrecks() const
+{
+	TArray<FSFWreck> Out;
+	if (!Sim || !Sim->IsLoaded()) return Out;
+	const sf::TableFrame F = Sim->Table()->frame(0);
+	for (const sf::TableWreck& K : F.wrecks)
+	{
+		FSFWreck R; R.Id = K.id; R.bOwn = K.own; R.TypeCode = ToF(K.typeCode); R.Label = ToF(K.label);
+		R.Location = KmToWorld(FVector2D(K.pos.x, K.pos.y)); R.Heading = float(K.heading); R.AgeSeconds = float(F.t - K.sunkT);
+		Out.Add(MoveTemp(R));
+	}
+	return Out;
+}
+
+void ASFBattleManager::SetExactEnemyStatus(bool bExact) { if (Sim && Sim->IsLoaded()) Sim->Table()->exactEnemyStatus = bExact; }
+bool ASFBattleManager::GetExactEnemyStatus() const { return Sim && Sim->IsLoaded() && Sim->Table()->exactEnemyStatus; }
 
 TArray<FSFMenuItem> ASFBattleManager::GetMenu(int32 ShipId, ESFScope Scope, FString& Title, FString& Spec) const
 {

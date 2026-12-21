@@ -1,0 +1,22 @@
+# Cruiser clash: a small, quick surface fight for trying the command table.
+name Cruiser Clash at the Varn Gap
+brief A Reach raiding group has been seen coming through the Varn Gap, about 6 spans east,
+brief headed your way: a heavy cruiser and two destroyers. Your battle group should see them
+brief on radar within minutes. Close and engage, or let them come to you.
+brief Your battleship Resolute is the flagship, with AA cruiser Vigil, heavy cruiser Marrow and destroyer Lark.
+seed 11
+limit 120
+side 0 player Hearth Directorate
+side 1 ai Reach Assembly
+search 0 1 0
+search 1 -1 0
+ship 0 battleship bb1 0 0 90 0.6 Resolute
+ship 0 aa_cruiser aa1 -0.3 0.3 90 0.5 Vigil
+ship 0 destroyer dd1 0.5 -0.4 90 0.5 Lark
+ship 0 heavy_cruiser ca1 -0.4 -0.5 90 0.5 Marrow
+ship 1 heavy_cruiser ca1x 6 0.5 270 0.5 Ember Writ
+ship 1 destroyer dd1x 6.3 1.0 270 0.5 Coldwater
+ship 1 destroyer dd2x 6.2 -0.1 270 0.5 Sable Reach
+start follow aa1 bb1 0.3
+start follow dd1 bb1 0.6
+start follow ca1 bb1 0.5

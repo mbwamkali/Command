@@ -318,7 +318,7 @@ All numbers below live in `data/tuning.cfg` (or `data/classes.cfg` where noted) 
 - counter_tests with data-tentative: all pass except "full carrier strike breaks BB + 2 AA cruisers" 7/12 (needs 60%), close to Jared's 50/50.
 - Not built: secondary battery, carrier bays as a share, spare-shell refits, AI stopping to recharge, escort interposing.
 
-## Weapons follow-ups (2026-12-20; Jared said go; each is a tuning switch, all OFF in data/)
+## Weapons follow-ups (2026-12-20; Jared said go; each is a tuning switch. 2026-12-21 Jared: all ON in data/ except secondary)
 With every switch off, results are byte-identical to the rules before them. `sweeps/data-variants/wf-*` switch them on
 one at a time (`wf-all` = all five); `sweeps/weapons-followups.sweep` is the farm A/B.
 - `secondary = 1`: secondary battery (class keys `sec_*`). Battleship and carrier: 8 destroyer-class guns, 30 dmg, every

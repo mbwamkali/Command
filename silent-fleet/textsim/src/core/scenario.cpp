@@ -1,4 +1,5 @@
 #include "sf/scenario.hpp"
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
@@ -16,6 +17,8 @@ bool loadScenarioText(const std::string& text, const std::string& path, World& w
     std::string line; int ln = 0;
     struct PendingShip { int side; std::string cls, cs, name; Vec2 p; double h, skill; };
     std::vector<PendingShip> pend;
+    struct PendingLane { std::string cs; double bearing, width; };
+    std::vector<PendingLane> lanesPending;
     auto rest = [](std::istringstream& ss) { std::string r; std::getline(ss, r); size_t a = r.find_first_not_of(' '); return a == std::string::npos ? std::string() : r.substr(a); };
     while (std::getline(in, line)) {
         ++ln;
@@ -73,6 +76,21 @@ bool loadScenarioText(const std::string& text, const std::string& path, World& w
             while (ss >> n) { Ev k; if (n != "strike_inbound" && !evFromName(n, k)) return fail("unknown event '" + n + "' (names: strike_inbound, " + [] { std::string a; for (auto& x : evNames()) a += (a.empty() ? "" : ", ") + x; return a; }() + ")"); names.push_back(n); }
             extra.stopOn[sd] = names;
         }
+        else if (kw == "zone") {   // space terrain: zone <debris|asteroid|nebula|radiation> <x> <y> <radius_km> [strength 0..1]
+            std::string k; double x, y, r, st = 1; ZoneKind zk;
+            if (!(ss >> k >> x >> y >> r) || !zoneKindFromName(k, zk)) return fail("zone <debris|asteroid|nebula|radiation> <x> <y> <radius_km> [strength]");
+            ss >> st; Zone z; z.kind = zk; z.c = Vec2(x * SPAN_KM, y * SPAN_KM); z.r_km = r; z.strength = std::clamp(st, 0.0, 1.0);
+            if (zk == ZoneKind::Debris) { z.mass0 = z.mass = 500 * z.strength; z.strength = z.mass > 0 ? 1 : 0; }   // a placed field: the mass of a cruiser's wreck
+            w.terrain.add(z);
+        }
+        else if (kw == "lane") {   // lane <station callsign> <bearing> [width_km]: a cleared exit out of the asteroid field it sits in
+            std::string cs; double b, wd = 5; if (!(ss >> cs >> b)) return fail("lane <station callsign> <bearing> [width_km]");
+            ss >> wd; lanesPending.push_back({cs, b, wd});
+        }
+        else if (kw == "glare") {  // glare <bearing> [half_width_deg]: the star's direction; sensors looking into it are dazzled
+            double b, hw = 15; if (!(ss >> b)) return fail("glare <bearing> [half_width_deg]");
+            ss >> hw; w.terrain.glare.on = true; w.terrain.glare.bearing = normDeg(b); w.terrain.glare.half_deg = hw;
+        }
         else if (kw == "rank") { std::string r; ss >> r; extra.rank = r == "captain" ? 0 : r == "commodore" ? 1 : 2; }
         else return fail("unknown directive '" + kw + "'");
     }
@@ -82,6 +100,13 @@ bool loadScenarioText(const std::string& text, const std::string& path, World& w
     for (auto& [sd, c] : extra.commander) if (sd >= 0 && sd < int(w.sides.size())) { w.sides[sd].cmdName = c.name; w.sides[sd].cmdTemper = c.temper; }
     for (auto& p : pend) {
         if (w.addShip(p.side, p.cls, p.cs, p.name, p.p, p.h, p.skill, err) < 0) { err = path + ": " + err; return false; }
+    }
+    for (auto& l : lanesPending) {
+        Ship* st = w.shipByCallsign(l.cs);
+        if (!st) { err = path + ": lane: no ship with callsign " + l.cs; return false; }
+        bool inField = false; for (auto& z : w.terrain.zones) if (z.kind == ZoneKind::Asteroid && dist(st->pos, z.c) <= z.r_km) inField = true;
+        if (!inField) { err = path + ": lane: " + l.cs + " is not inside an asteroid zone (declare the zone first)"; return false; }
+        w.addLane(st->id, normDeg(l.bearing), l.width);
     }
     w.start();
     return true;

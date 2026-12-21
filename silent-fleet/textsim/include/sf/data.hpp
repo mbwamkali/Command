@@ -1,5 +1,6 @@
 // Data-driven class definitions. Every number lives in data/classes.cfg, not in code.
 #pragma once
+#include "sf/terrain.hpp"
 #include <map>
 #include <string>
 #include <utility>
@@ -209,6 +210,7 @@ public:
     const std::map<std::string, CraftClass>& crafts() const { return crafts_; }
     std::vector<std::string> warnings;
     Tuning tuning;
+    TerrainTuning terrain;   // data/terrain.cfg (space terrain, Jared 2026-12-21)
 private:
     std::map<std::string, ShipClass> ships_;
     std::map<std::string, CraftClass> crafts_;

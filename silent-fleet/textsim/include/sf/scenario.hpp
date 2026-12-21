@@ -8,6 +8,9 @@
 //   chatter <side> full|key|terse   how much that side's crews say in the report feed (views read it)
 //   stopon <side> <event names...>  pause a live clock on these events for that side (see evNames(); also strike_inbound)
 //   reinforce <side> <minute> <class> <callsign> <x> <y> <heading> [skill] [name...]
+//   zone <debris|asteroid|nebula|radiation> <x> <y> <radius_km> [strength 0..1]   space terrain (see data/terrain.cfg)
+//   lane <station callsign> <bearing> [width_km]   a cleared exit lane out of the asteroid zone that station sits in
+//   glare <bearing> [half_width_deg]   star glare: sensors looking toward that bearing are dazzled
 //   start <command...>          console command run at time zero (player side), e.g. "start follow aa1 bb1 0.3"
 #pragma once
 #include <map>

@@ -99,6 +99,7 @@ int main(int argc, char** argv) {
     if (argc < 3) { std::printf("usage: arena <data dir> skill|ai|grades ...\n"); return 2; }
     ClassDB db; std::string err;
     if (!db.load(std::string(argv[1]) + "/classes.cfg", err)) { std::printf("%s\n", err.c_str()); return 2; }
+    if (const char* d = std::getenv("MIDWAY_DEBRIS")) db.terrain.debris = std::atof(d);   // space terrain: wrecks leave debris fields (overrides terrain.cfg)
     std::string mode = argv[2];
     auto ms = matchups();
     if (mode == "skill") {
@@ -214,6 +215,31 @@ int main(int argc, char** argv) {
             for (int sd = 0; sd < 2; ++sd) if (const char* cv = std::getenv(sd ? "MIDWAY_CREW_A" : "MIDWAY_CREW_D")) {
                 double gv; char* end; double x = std::strtod(cv, &end); double sk = *end == 0 ? x : db.tuning.gradeSkill(cv, gv) ? gv : 0.5;
                 for (auto& s : w.ships) if (s.side == sd) s.skill = sk; }
+            // space terrain (Jared 2026-12-21): MIDWAY_TERRAIN = comma list of
+            //   asteroid[:radius_km]  the Outpost buried in an asteroid field (default 60 km), with cleared lanes on the
+            //                         bearings in MIDWAY_LANES (default "270,90"; "none" = no lanes)
+            //   nebula[:radius_km]    the Outpost inside a nebula (default 120 km)
+            //   radiation[:x:y:r]     a radiation anomaly between the fleets (default 220,0 radius 40 km)
+            //   glare[:bearing]       star glare toward that bearing (default 90: the attacker comes out of the star)
+            if (const char* tv = std::getenv("MIDWAY_TERRAIN"); tv && *tv && std::string(tv) != "none") {
+                const Ship* stn = nullptr; for (auto& s : w.ships) if (s.cls->key == "outpost") stn = &s;
+                Vec2 at = stn ? stn->pos : Vec2(0, 0); int stnId = stn ? stn->id : -1;
+                std::stringstream ts(tv); std::string tok;
+                while (std::getline(ts, tok, ',')) {
+                    std::vector<std::string> p; { std::stringstream ps(tok); std::string x; while (std::getline(ps, x, ':')) p.push_back(x); }
+                    if (p.empty()) continue;
+                    auto num = [&](size_t i, double d) { return p.size() > i ? std::atof(p[i].c_str()) : d; };
+                    Zone z;
+                    if (p[0] == "asteroid") { z.kind = ZoneKind::Asteroid; z.c = at; z.r_km = num(1, 60); w.terrain.add(z);
+                        std::string ln = std::getenv("MIDWAY_LANES") ? std::getenv("MIDWAY_LANES") : "270,90";
+                        if (ln != "none" && stnId >= 0) { for (char& ch : ln) if (ch == ';' || ch == '/') ch = ',';   // ',' ';' or '/' between bearings (farm sweeps use commas for lists)
+                            std::stringstream ls(ln); std::string b; while (std::getline(ls, b, ',')) if (!b.empty()) w.addLane(stnId, std::atof(b.c_str())); } }
+                    else if (p[0] == "nebula") { z.kind = ZoneKind::Nebula; z.c = at; z.r_km = num(1, 120); w.terrain.add(z); }
+                    else if (p[0] == "radiation") { z.kind = ZoneKind::Radiation; z.c = Vec2(num(1, 220), num(2, 0)); z.r_km = num(3, 40); w.terrain.add(z); }
+                    else if (p[0] == "glare") { w.terrain.glare.on = true; w.terrain.glare.bearing = num(1, 90); }
+                    else { std::printf("MIDWAY_TERRAIN: unknown '%s'\n", tok.c_str()); std::exit(2); }
+                }
+            }
             w.start(); AIController ai0(0), ai1(1); ai0.setLevel(2); ai1.setLevel(2);
             if (!std::getenv("MIDWAY_NOOBJ")) for (auto& s : w.ships) if (s.cls->key == "outpost") { ai0.holdObjective = s.id; ai1.takeObjective = s.id; }
             ai1.plan = plan; ai0.homeGuard = std::getenv("MIDWAY_HOMEGUARD") != nullptr;

@@ -658,6 +658,83 @@ int main(int argc, char** argv) {
         if (verbose) std::printf("  [json] ok %d fog %d parse %d view %zu bytes\n    %s\n    %s\n    %s\n", ok, fog, parsed, view.size(), r1.c_str(), r2.c_str(), r5.c_str());
         check("JSON side view keeps fog of war; JSON orders use the crews' checks", ok && fog && parsed ? 1 : 0, 1, 1.0);
     }
+    // ---- space terrain (Jared 2026-12-21, decisions log item 19)
+    {
+        ClassDB dbT = db; dbT.terrain.debris = 1;
+        // a quiet test bench: two sides, no AI, ships stopped where they are put
+        auto bench = [&](const std::vector<ShipSpec>& specs) {
+            auto w = std::make_unique<World>(dbT); w->sides.resize(2); w->sides[0].name = "Blue"; w->sides[1].name = "Red"; w->seed = 5;
+            std::string err; for (auto& s : specs) if (w->addShip(s.side, s.cls, s.cs, s.cs, Vec2(s.xkm, s.ykm), s.hdg, 0.5, err) < 0) { std::printf("setup error: %s\n", err.c_str()); std::exit(2); }
+            return w;
+        };
+        auto seen = [](World& w, int side, const char* cs) { const Ship* e = w.shipByCallsign(cs); const Contact* c = e ? w.contact(side, e->id) : nullptr; return c && c->level != ContactLevel::None; };
+        auto steps = [](World& w, int n) { for (int i = 0; i < n; ++i) { w.step(); w.drainEvents(); } };
+        const ShipClass* dd = db.ship("destroyer");
+        const double rDD = dd->radar_surface_km * dd->signature;   // a destroyer's radar against a stopped destroyer
+        { // T1. Debris: a wreck leaves a field; radar through it is halved; ships pushing through wear it away.
+            bool spawned = false, blind = false, clearSight = false, worn = false, cleared = false;
+            { auto w = makeWorld(dbT, 11, {{0, "battleship", "bb", 0, 0, 90}, {1, "destroyer", "dd", 18, 0, 270}}, {1, 0}, {-1, 0});
+              runBattle(*w, 2); const Ship* d = find(*w, "dd");
+              if (d && d->status == Status::Sunk) for (auto& z : w->terrain.zones) if (z.kind == ZoneKind::Debris && z.fromShip == d->id && dist(z.c, d->pos) < 0.01 && z.r_km == dbT.terrain.debris_r_destroyer) spawned = true; }
+            { auto w = bench({{0, "destroyer", "eye", 0, 0, 90}, {1, "destroyer", "tgt", rDD * 0.8, 0, 270}}); w->start(); steps(*w, 2); clearSight = seen(*w, 0, "tgt"); }
+            { auto w = bench({{0, "destroyer", "eye", 0, 0, 90}, {1, "destroyer", "tgt", rDD * 0.8, 0, 270}});
+              Zone z; z.kind = ZoneKind::Debris; z.c = Vec2(rDD * 0.4, 0); z.r_km = 3; z.mass0 = z.mass = 500; w->terrain.add(z); w->start(); steps(*w, 2); blind = !seen(*w, 0, "tgt"); }
+            { auto w = bench({{0, "battleship", "bb", 0, 0, 90}, {1, "frigate", "far", 2000, 0, 270}});   // someone on the other side, or the battle is over
+              Zone z; z.kind = ZoneKind::Debris; z.c = Vec2(0, 0); z.r_km = 6; z.mass0 = z.mass = 60; w->terrain.add(z); w->start();
+              steps(*w, 300); worn = !w->terrain.zones.empty() && w->terrain.zones[0].strength < 0.9 && w->terrain.zones[0].strength > 0;
+              steps(*w, 1500); cleared = w->terrain.zones.empty(); }
+            if (verbose) std::printf("  [debris] spawned %d clear %d blind %d worn %d cleared %d\n", spawned, clearSight, blind, worn, cleared);
+            check("Debris: wrecks leave fields that blind radar and wear away", spawned && clearSight && blind && worn && cleared ? 1 : 0, 1, 1.0);
+        }
+        { // T2. Asteroid field around a station: rock blocks radar, a cleared lane gives clear sight, speed hurts.
+            bool laneSight = false, rockBlind = false, fastHurt = false, slowSafe = false, capped = false;
+            { auto w = bench({{0, "outpost", "stn", 0, -1, 90}, {0, "destroyer", "eye", 0, 0, 90}, {1, "destroyer", "inlane", rDD * 0.5, 0, 270}, {1, "destroyer", "inrock", 0, rDD * 0.5, 180}});
+              Zone z; z.kind = ZoneKind::Asteroid; z.c = Vec2(0, 0); z.r_km = rDD; w->terrain.add(z); w->addLane(find(*w, "stn")->id, 90); w->start();
+              // only the destroyer looks: wreck the station's radar so it can't share the picture
+              w->ship(find(*w, "stn")->id)->comp[size_t(Comp::Sensors)] = CompState::Destroyed;
+              steps(*w, 2); laneSight = seen(*w, 0, "inlane"); rockBlind = !seen(*w, 0, "inrock"); }
+            { auto w = bench({{0, "destroyer", "fast", 0, 0, 90}, {0, "destroyer", "slow", 0, 5, 90}, {0, "destroyer", "cruise", 0, -5, 90}, {1, "frigate", "far", 2000, 0, 270}});
+              Zone z; z.kind = ZoneKind::Asteroid; z.c = Vec2(0, 0); z.r_km = 100; w->terrain.add(z); w->start();
+              Ship* f = w->ship(find(*w, "fast")->id); f->speedSet = SpeedSet::Flank; f->speed = f->cls->flank_kmh; f->evade = true;   // dodging: the captain keeps his speed
+              Ship* c = w->ship(find(*w, "cruise")->id); c->speedSet = SpeedSet::Cruise;
+              steps(*w, 600);
+              fastHurt = f->shield < f->cls->shield * 0.9; slowSafe = find(*w, "slow")->shield >= find(*w, "slow")->cls->shield - 1e-6;
+              capped = c->speed <= w->safeSpeed(*c) + 1e-6 && c->shield >= c->cls->shield - 1e-6; }
+            if (verbose) std::printf("  [asteroid] lane %d rock %d fast %d slow %d capped %d\n", laneSight, rockBlind, fastHurt, slowSafe, capped);
+            check("Asteroids: rock blinds, lanes see clear, speed hurts", laneSight && rockBlind && fastHurt && slowSafe && capped ? 1 : 0, 1, 1.0);
+        }
+        { // T3. Nebula hides a Shade; radiation drains shields and delays orders; star glare dazzles one bearing.
+            const ShipClass* sh = db.ship("shade_hunter");
+            const double rSh = dd->radar_surface_km * sh->signature;
+            bool shadeOpen = false, shadeHid = false, drained = false, delayed = false, glareBlind = false, glareSide = false, replayOk = false;
+            { auto w = bench({{0, "destroyer", "eye", 0, 0, 90}, {1, "shade_hunter", "sh", rSh * 0.8, 0, 270}}); w->start(); steps(*w, 2); shadeOpen = seen(*w, 0, "sh"); }
+            { auto w = bench({{0, "destroyer", "eye", 0, 0, 90}, {1, "shade_hunter", "sh", rSh * 0.8, 0, 270}});
+              Zone z; z.kind = ZoneKind::Nebula; z.c = Vec2(rSh * 0.8, 0); z.r_km = 5; w->terrain.add(z); w->start(); steps(*w, 2); shadeHid = !seen(*w, 0, "sh"); }
+            { auto w = bench({{0, "battleship", "bb", 0, 0, 90}, {1, "frigate", "far", 2000, 0, 270}});
+              Zone z; z.kind = ZoneKind::Radiation; z.c = Vec2(0, 0); z.r_km = 10; w->terrain.add(z); w->start();
+              steps(*w, 600); const Ship* b = find(*w, "bb"); drained = b->shield < b->cls->shield * 0.75 && b->shield > b->cls->shield * 0.6;
+              int id = b->id; bool garbled = false; size_t logged = w->orderLog.size();
+              std::string r = w->orderMove(id, Vec2(30, 0));
+              bool held = r.empty() && w->ship(id)->order.kind != ShipOrder::Move && w->orderLog.size() == logged + 1;
+              for (int i = 0; i < 130; ++i) { w->step(); for (auto& e : w->drainEvents()) if (e.kind == Ev::CrewReply) garbled = true; }
+              delayed = held && (w->ship(id)->order.kind == ShipOrder::Move || garbled) && w->orderLog.size() == logged + 1; }
+            { auto w = bench({{0, "destroyer", "eye", 0, 0, 90}, {1, "destroyer", "east", rDD * 0.6, 0, 270}, {1, "destroyer", "north", 0, rDD * 0.6, 180}});
+              w->terrain.glare.on = true; w->terrain.glare.bearing = 90; w->start(); steps(*w, 2);
+              glareBlind = !seen(*w, 0, "east"); glareSide = seen(*w, 0, "north"); }
+            { // a battle with a radiation zone in the middle replays exactly from its order log (delays and garbling included)
+              auto specs = std::vector<ShipSpec>{{0, "battleship", "bb", 0, 0, 90}, {0, "destroyer", "dd", 4, -3, 90}, {1, "heavy_cruiser", "ca", 120, 0, 270}, {1, "destroyer", "dd2", 124, 4, 270}};
+              auto hash = [](World& w) { double h = w.time(); for (auto& s : w.ships) h = h * 1.000001 + s.hull + s.shield + s.pos.x * 7 + s.pos.y * 13; return h; };
+              auto mk = [&]() { auto w = std::make_unique<World>(dbT); w->sides.resize(2); w->sides[0].name = "Blue"; w->sides[1].name = "Red"; w->seed = 91;
+                  w->sides[0].searchDir = {1, 0}; w->sides[1].searchDir = {-1, 0}; std::string err;
+                  for (auto& s : specs) w->addShip(s.side, s.cls, s.cs, s.cs, Vec2(s.xkm, s.ykm), s.hdg, 0.5, err);
+                  Zone z; z.kind = ZoneKind::Radiation; z.c = Vec2(60, 0); z.r_km = 25; w->terrain.add(z); w->start(); return w; };
+              auto a = mk(); { Battle b(*a, 0); a->sides[0].ai = true; while (a->time() < 3 * 3600 && !a->result().over) b.tick(); }
+              auto r = mk(); { Battle b(*r, 0); b.startReplay(a->orderLog); while (r->time() < a->time()) b.tick(); }
+              replayOk = hash(*a) == hash(*r); }
+            if (verbose) std::printf("  [nebula/radiation/glare] shadeOpen %d hid %d drained %d delayed %d glare %d side %d replay %d\n", shadeOpen, shadeHid, drained, delayed, glareBlind, glareSide, replayOk);
+            check("Nebula hides Shades; radiation drains and delays; glare dazzles", shadeOpen && shadeHid && drained && delayed && glareBlind && glareSide && replayOk ? 1 : 0, 1, 1.0);
+        }
+    }
     std::printf(failures ? "\n%d check(s) failed\n" : "\nall checks passed\n", failures);
     return failures ? 1 : 0;
 }

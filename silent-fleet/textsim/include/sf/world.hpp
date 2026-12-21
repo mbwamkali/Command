@@ -7,6 +7,7 @@
 #include <array>
 #include <deque>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -351,6 +352,12 @@ public:
     std::vector<ViewObject> view(int side) const;       // fog-of-war filtered picture for one side
     std::vector<Impact> impacts;                        // landings during the last step (all sides)
 
+    // space terrain (Jared 2026-12-21): zones, lanes and glare. Views may draw it (it is the same for every side).
+    Terrain terrain;
+    void addLane(int station, double bearing, double width_km = 5);   // a cleared exit lane out of the asteroid field the station sits in
+    bool knowsLane(int side, const Lane& l) const;   // the owner always; the enemy once it has identified the station
+    double safeSpeed(const Ship& s) const;            // asteroid fields: no hazard at or below this
+
 private:
     std::string impl_orderMove(int ship, Vec2 dest);
     std::string impl_orderHeading(int ship, double deg);
@@ -434,6 +441,20 @@ private:
     void applyDamage(Ship& s, double raw, DmgType type, int sourceSide, int sourceObj, bool fromAir = false);
     bool baysDown(Ship& s);
     void stationRepairs(Ship& x);
+    // space terrain
+    void doTerrain();
+    void spawnDebris(const Ship& s);
+    void noteZone(const Ship& s, const Zone& z);
+    double hardening(const Ship& s, const Zone& z) const;
+    bool scrambleOrder(const OrderRecord& r);   // radiation: true = the order was delayed or garbled, not carried out now
+    void deliverOrders();
+    Vec2 steerAround(const Ship& s, Vec2 dest) const;   // a waypoint that keeps a move order clear of hazards and in known lanes
+    struct DelayedOrder { double t = 0; OrderRecord r; };
+    std::map<std::pair<int, int>, DelayedOrder> delayed_;
+    bool delivering_ = false;
+    std::set<std::pair<int, int>> zoneNoted_;
+    std::vector<int> wrecks_;   // ships sunk this step; their debris fields appear at the end of the step
+    Rng terrRng_{1};            // terrain's own dice (rock strikes), so the battle's dice run as before
     void doBoarding();   // bay shield is down and ready for launch or recovery; starts lowering it if it is up
     void destroyShip(Ship& s, int killerSide);
     void loseCraft(Squadron& q, int n, int killerSide);

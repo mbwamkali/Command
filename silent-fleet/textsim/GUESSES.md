@@ -338,3 +338,27 @@ one at a time (`wf-all` = all five); `sweeps/weapons-followups.sweep` is the far
 - `shell_refit = 1`: spare shell modules (`shell_spare_t`: AA cruiser and destroyer escort 1 T, ammunition ship 3 T;
   Titan 16 T when it exists). Drones fit 0.5 T an hour, only with no enemy within 100 km: own spares first, then an
   ammunition ship alongside, then a station with a working yard (unlimited).
+
+## Space terrain (Jared 2026-12-21, decisions log item 19)
+
+Proposal: https://claude.ai/artifact/6BKKwi1N4DKvS31BzftC8r. Every number is a first guess in `data/terrain.cfg`.
+- Decided by Jared: debris fields come from wrecks, blind sensors through them, slightly damage shields of ships
+  inside, and last the whole engagement unless ships drive through and wear them down by taking the damage.
+- Debris is OFF by default (`debris = 0`) so today's results stay identical until the farm A/B shows what it changes.
+- Guess: ship safe speeds in asteroid fields are 15/18/22 km/h (capital/cruiser/escort), not the proposal's 60/100:
+  the sim's ships cruise at 25-40 km/h, so the proposal's numbers would never bite. Craft 300 km/h.
+- Guess: captains hold safe speed in asteroid fields and slow 3 km before entering, except while attacking, dodging,
+  evading or covering a carrier; then they keep speed and take rock damage. Pilots always slow down.
+- Guess: rock and wreckage count as hits (shields don't regrow under them); radiation just stops regrowth.
+- Guess: radiation "torpedo hit chance x0.6" is done as seeker range and turn rate x0.6 for torpedoes inside the
+  zone or aimed at a ship inside it.
+- Guess: orders garbled by radiation are lost (the captain says "say again"); a newer order replaces one still on
+  its way but keeps its arrival time. The garble roll uses a hash of seed, ship and time, so replays match.
+- Guess: lanes are known to the station's side, and to the enemy once it has identified the station.
+- Guess: captains on a move order steer around debris and radiation zones (unless going into one on purpose) and
+  use known lanes in and out of an asteroid field. Attack and follow orders don't path-find.
+- Guess: a nebula hides a cloaking ship (x0.5 on radar and hearing against it) and doubles jamming (factor squared);
+  craft inside are half-blind (x0.3). Open question for Jared: ban craft from nebulae instead (setting doc says
+  "no flying")?
+- Guess: placed debris (scenario `zone debris`) has the mass of a cruiser wreck (500).
+- Open question for Jared: in a multi-day siege, should debris thin between engagements? Today it stays until worn.

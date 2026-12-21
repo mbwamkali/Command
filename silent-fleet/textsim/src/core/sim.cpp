@@ -25,6 +25,7 @@ void World::step() {
     for (auto& q : squads) { q.prevPos = q.pos; q.prevHeading = q.heading; }
     for (auto& t : torps) t.prevPos = t.pos;
     doReinforcements();
+    if (!delayed_.empty()) deliverOrders();   // radiation: orders that were on their way arrive
     doShipMovement();
     doLaunches();
     doSquadronMovement();
@@ -35,12 +36,14 @@ void World::step() {
     doAirCombat();
     doAA();
     doShieldsAndRepair();
+    if (!terrain.zones.empty()) doTerrain();
     if (int(t_) % 60 == 0) { doSupply(); doBoarding(); if (db_.tuning.shell_refit > 0) doShellRefit(); }
     doJumps();
     maintainGroups();
     // clean up spent torpedoes and their contacts
     for (auto& t : torps) if (!t.alive) for (auto& sd : sides) if (sd.contacts.erase(t.id)) ++contactsVer_;
     torps.erase(std::remove_if(torps.begin(), torps.end(), [](const Torpedo& t) { return !t.alive; }), torps.end());
+    if (!wrecks_.empty()) { for (int id : wrecks_) if (const Ship* w = ship(id)) spawnDebris(*w); wrecks_.clear(); }   // terrain: wrecks leave debris fields
     checkVictory();
 }
 
@@ -97,7 +100,7 @@ void World::doShipMovement() {
             if (dist(s.pos, o.dest) < 0.5) {
                 o.kind = ShipOrder::None; s.speedSet = SpeedSet::Stop; s.steering = false;
                 ev(s.side, 0, Ev::OrderAck, s.id, -1, 0, 0, "on station");
-            } else { s.wantHeading = bearingDeg(s.pos, o.dest); s.steering = true;
+            } else { s.wantHeading = bearingDeg(s.pos, terrain.zones.empty() ? o.dest : steerAround(s, o.dest)); s.steering = true;
                      double d = dist(s.pos, o.dest); if (d < 2) speedCap = std::max(5.0, d * 20); }
             break;
         case ShipOrder::Follow: {
@@ -157,7 +160,14 @@ void World::doShipMovement() {
             }
             break;
         }
-        case ShipOrder::None: break;
+        case ShipOrder::None:
+            // terrain: a captain left sitting in a radiation zone with no orders takes the ship out of it by the shortest way
+            if (!terrain.zones.empty() && !s.cls->station && s.cls->flank_kmh > 0)
+                if (const Zone* z = terrain.at(s.pos, ZoneKind::Radiation)) {
+                    s.wantHeading = dist(s.pos, z->c) < 1e-6 ? s.heading : bearingDeg(z->c, s.pos); s.steering = true;
+                    if (s.speedSet == SpeedSet::Stop) s.speedSet = SpeedSet::Cruise;
+                }
+            break;
         }
         double want = s.steering ? s.wantHeading : s.heading;
         if (s.evade && s.speedSet != SpeedSet::Stop) {
@@ -250,6 +260,12 @@ void World::doShipMovement() {
         if (combing) target = std::min(s.maxSpeed(), speedCap);
         if (interposing) target = s.maxSpeed();
         if (s.recharging) target = 0;
+        // terrain: inside an asteroid field (or about to enter one) the captain holds to safe speed, unless the ship is
+        // fighting, dodging or covering: then it keeps its speed and takes the knocks (see doTerrain)
+        if (!terrain.zones.empty() && !combing && !interposing && !s.evade && s.order.kind != ShipOrder::Attack) {
+            Vec2 ahead = s.pos + headingVec(s.heading) * db_.terrain.edge_km;
+            if (terrain.at(s.pos, ZoneKind::Asteroid) || terrain.at(ahead, ZoneKind::Asteroid)) target = std::min(target, safeSpeed(s));
+        }
         double acc = s.cls->accel_kmhps * DT;
         s.speed += std::clamp(target - s.speed, -acc * 2, acc);
         if (s.speed < 0) s.speed = 0;
@@ -440,6 +456,7 @@ void World::doSquadronMovement() {
         }
         double speed = cruise;
         if (useBoost && q.boostLeft_s > 0 && q.cls->boost_kmh > 0) { speed = q.cls->boost_kmh; q.boostLeft_s -= DT; }
+        if (!terrain.zones.empty() && terrain.at(q.pos, ZoneKind::Asteroid)) speed = std::min(speed, db_.terrain.safe_craft);   // pilots thread the rocks
         if (haveGoal) {
             double d = dist(q.pos, goal);
             if (d > 1e-6) {
@@ -501,17 +518,22 @@ void World::doTorpedoes() {
         if (tg && tg->alive()) {
             double d = dist(t.pos, tg->pos);
             double seek = t.cls->seeker_km * (tg->cloaked ? 0.5 : 1.0);
+            double turnMul = 1;
+            if (!terrain.zones.empty() && (terrain.at(t.pos, ZoneKind::Radiation) || terrain.at(tg->pos, ZoneKind::Radiation))) { seek *= db_.terrain.radiation_seeker; turnMul = db_.terrain.radiation_seeker; }   // guidance scrambled
             if (t.cls->seeks_radar) seek = tg->cloaked || tg->comp[size_t(Comp::Sensors)] == CompState::Destroyed ? 0 : 1e9;   // rides the beam while the radar radiates
             if (d <= seek) {
                 t.homing = true;
                 Vec2 lead = tg->pos + objVel(tg->id) * (d / kmhToKms(t.cls->speedAt(t.cls->range_km - t.rangeLeft, t.homing)));
                 double want = bearingDeg(t.pos, lead);
-                t.heading = normDeg(t.heading + std::clamp(angleDiff(t.heading, want), -t.cls->turn_dps * DT, t.cls->turn_dps * DT));
+                t.heading = normDeg(t.heading + std::clamp(angleDiff(t.heading, want), -t.cls->turn_dps * turnMul * DT, t.cls->turn_dps * turnMul * DT));
             }
         }
         double stepKm = kmhToKms(t.cls->speedAt(t.cls->range_km - t.rangeLeft, t.homing)) * DT;
         t.pos += headingVec(t.heading) * stepKm; t.rangeLeft -= stepKm;
         if (t.rangeLeft <= 0) { t.alive = false; continue; }
+        if (!terrain.zones.empty()) if (const Zone* z = terrain.at(t.pos, ZoneKind::Asteroid))   // terrain: a run through rock may end on one
+            if (terrRng_.chance(1 - std::pow(1 - db_.terrain.asteroid_torp_10km, stepKm / 10 * z->strength))) {
+                t.alive = false; Impact im; im.p = t.pos; im.side = t.side; im.type = DmgType::Torp; impacts.push_back(im); continue; }
         for (auto& s : ships) {
             if (!s.alive() || s.side == t.side) continue;
             double catchKm = s.cls->radius_km + 0.1;
@@ -650,6 +672,9 @@ void World::doSalvoImpacts() {
             for (auto& s : ships) {
                 if (!s.alive() || s.side == sv.side) continue;
                 if (dist(s.pos, p) <= s.cls->radius_km) {
+                    // terrain: a ship in an asteroid field has rock around it; some shells hit that instead
+                    if (!terrain.zones.empty()) if (const Zone* z = terrain.at(s.pos, ZoneKind::Asteroid))
+                        if (terrRng_.chance((1 - db_.terrain.asteroid_gun) * z->strength)) break;
                     applyDamage(s, sv.damage, sv.type, sv.side, sv.firer);
                     if (s.id == sv.target) ++hitsOnTarget; else { ++strayHits; strayShip = s.id; }
                     break;
@@ -806,6 +831,7 @@ void World::applyDamage(Ship& s, double raw, DmgType type, int srcSide, int srcO
 void World::destroyShip(Ship& s, int killerSide) {
     s.status = Status::Sunk; s.hull = 0; s.shield = 0; s.launchQ.clear(); s.jumping = false;
     ev(s.side, 3, Ev::ShipLost, s.id);
+    if (db_.terrain.debris > 0) wrecks_.push_back(s.id);
     for (size_t i = 0; i < sides.size(); ++i) {
         if (int(i) == s.side) continue;
         auto it = sides[i].contacts.find(s.id);
@@ -972,7 +998,9 @@ void World::doShieldsAndRepair() {
     for (auto& s : ships) {
         if (!s.alive()) continue;
         auto sg = s.comp[size_t(Comp::ShieldGen)];
-        if (sg != CompState::Destroyed && s.shield < s.cls->shield && t_ - s.lastHitT > 20) {
+        bool irradiated = false;   // terrain: shields cannot regrow inside a radiation zone (a station built there is shielded against it)
+        if (!terrain.zones.empty() && !s.cls->station) irradiated = terrain.at(s.pos, ZoneKind::Radiation) != nullptr;
+        if (sg != CompState::Destroyed && s.shield < s.cls->shield && t_ - s.lastHitT > 20 && !irradiated) {
             bool wasDown = s.shield <= 0;
             double power = 1;
             if (db_.tuning.wv2 > 0) {   // tentative (Jared 2026-12-19): regrowth borrows main power; stop moving and firing to recharge

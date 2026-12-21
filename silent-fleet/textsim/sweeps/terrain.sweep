@@ -1,0 +1,19 @@
+# Space terrain A/B (Jared 2026-12-21 "go", decisions log item 19): today's siege against the same siege with terrain.
+# MIDWAY_TERRAIN: none = today; asteroid = the Outpost buried in a 60 km asteroid field with lanes west (home) and
+# east (toward the attacker); nebula = the Outpost inside a 120 km nebula; radiation = a 40 km anomaly 220 km east,
+# on the attacker's direct approach; glare = the star due east, so the attacker comes out of it.
+# MIDWAY_DEBRIS: 1 = every ship destroyed leaves a debris field.
+# 5 x 2 x 32 = 320 sieges.
+engine = build/arena
+args = siege 1 10 6
+seed_env = SIEGE_FIRST
+seeds = 0-31
+show = def_lost_pct, att_lost_pct, outpost_hull_pct
+set MIDWAY_EW = 1
+set MIDWAY_CONVOY = near
+set MIDWAY_CMD_D = regular
+set MIDWAY_CMD_A = regular
+set MIDWAY_CREW_D = regular
+set MIDWAY_CREW_A = regular
+vary MIDWAY_TERRAIN = none, asteroid, nebula, radiation, glare
+vary MIDWAY_DEBRIS = 0, 1

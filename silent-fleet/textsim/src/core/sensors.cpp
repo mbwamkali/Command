@@ -52,6 +52,10 @@ void World::see(int side, int obj, ObjKind kind, ContactLevel lvl, Vec2 pos, Vec
 }
 
 void World::doSensors() {
+    // space terrain (Jared 2026-12-21): with no zones and no glare every terrain factor below is skipped, so a battle
+    // without terrain sees exactly what it saw before
+    const bool terr = terrain.any(); const auto& TT = db_.terrain;
+    auto craftEyes = [&](const Squadron& q) { return terr && terrain.at(q.pos, ZoneKind::Nebula) ? TT.nebula_craft : 1.0; };   // half-blind in a nebula
     for (size_t si = 0; si < sides.size(); ++si) {
         int S = int(si);
         auto& sd = sides[si];
@@ -68,7 +72,10 @@ void World::doSensors() {
         auto jam = [&](const Ship& o, const Ship* tgt) {
             if (jammers.empty()) return 1.0;
             double f = 1; int n = 0;
-            for (auto* j : jammers) if (dist(j->pos, o.pos) <= j->cls->jam_km || (tgt && dist(j->pos, tgt->pos) <= j->cls->jam_cover_km)) { f = std::min(f, j->cls->jam_factor); n++; }
+            for (auto* j : jammers) if (dist(j->pos, o.pos) <= j->cls->jam_km || (tgt && dist(j->pos, tgt->pos) <= j->cls->jam_cover_km)) {
+                double jf = j->cls->jam_factor;
+                if (terr && terrain.at(j->pos, ZoneKind::Nebula)) jf = std::pow(jf, TT.nebula_jam);   // the nebula carries the noise
+                f = std::min(f, jf); n++; }
             f = n >= 2 ? f * 0.85 : f;
             if (jamResist != 0 && f < 1) f = std::clamp(1 - (1 - f) * (1 - jamResist), 0.02, 1.0);   // steady under jamming (cmd_jam_resist)
             return f;
@@ -93,6 +100,8 @@ void World::doSensors() {
             ContactLevel best = ContactLevel::None;
             double repSk = 0, repKm = 1e18;   // the best crew that reported it, and the closest look
             double sig = sigFactor(e), noise = noiseFactor(e);
+            double shade = 1;   // terrain: cover, and a cloaking ship at home in a nebula
+            if (terr) { sig *= terrain.coverSig(e.pos, TT); if (e.cls->can_cloak && terrain.at(e.pos, ZoneKind::Nebula)) { shade = TT.nebula_shade; sig *= shade; } }
             // a jammer gives itself away: every radar it jams gets a bearing on it
             if (e.jamming && !e.cloaked && e.cls->jam_km > 0) for (auto& o : ships) if (o.alive() && o.side == S && dist(o.pos, e.pos) <= e.cls->jam_km) { best = ContactLevel::Blip; break; }
             for (auto& ow : own) {
@@ -103,11 +112,13 @@ void World::doSensors() {
                     // jamming only ever shrinks radar range (factor <= 1), so a target beyond the unjammed range
                     // can't be seen: skip the jammer check for it. Same answer, fewer sums.
                     double r0 = o.cls->radar_surface_km * sens * sig;
-                    double r = d > r0 ? r0 : r0 * jam(o, &e); saw = d <= r;
+                    double r = d > r0 ? r0 : r0 * jam(o, &e);
+                    if (terr && d <= r) r *= terrain.sensorFactor(o.pos, e.pos, TT);   // terrain only ever shortens it
+                    saw = d <= r;
                     if (d <= r * 0.6) best = std::max(best, ContactLevel::Identified);
                     else if (d <= r) best = std::max(best, ContactLevel::Contact);
                 } else {
-                    double h = o.cls->hearing_km * sens * noise; saw = d <= h;
+                    double h = o.cls->hearing_km * sens * noise * shade; saw = d <= h;
                     if (d <= h * 0.5) best = std::max(best, ContactLevel::Identified);
                     else if (d <= h) best = std::max(best, ContactLevel::Contact);
                     else if (noise > 1.0 && d <= o.cls->radar_surface_km * sens * 0.04 * noise) best = std::max(best, ContactLevel::Blip);
@@ -119,6 +130,7 @@ void World::doSensors() {
                 const Squadron& q = *qp;
                 double d = dist(q.pos, e.pos);
                 double r = q.cls->sensor_km * (e.cloaked ? 0.1 : e.cls->signature);
+                if (terr && d <= r) r *= terrain.sensorFactor(q.pos, e.pos, TT) * terrain.coverSig(e.pos, TT) * shade * craftEyes(q);
                 if (d <= r * 0.5) best = std::max(best, ContactLevel::Identified);
                 else if (d <= r) best = std::max(best, ContactLevel::Contact);
                 if (d <= r) { repSk = std::max(repSk, crewSkill(q.side, q.skill)); repKm = std::min(repKm, d); }
@@ -135,12 +147,14 @@ void World::doSensors() {
                 const Ship& o = *ow.o;
                 double sens = ow.sensAir;
                 double d = dist(o.pos, q.pos), r = o.cls->radar_air_km * sens * sigScale * ow.jamAir;
+                if (terr && d <= r) r *= terrain.sensorFactor(o.pos, q.pos, TT);
                 if (d <= r * 0.4) best = std::max(best, ContactLevel::Identified);
                 else if (d <= r) best = std::max(best, ContactLevel::Contact);
             }
             for (auto* fp : ownAir) {
                 const Squadron& f = *fp;
                 double d = dist(f.pos, q.pos), r = f.cls->sensor_km * sigScale;
+                if (terr && d <= r) r *= terrain.sensorFactor(f.pos, q.pos, TT) * craftEyes(f);
                 if (d <= r * 0.5) best = std::max(best, ContactLevel::Identified);
                 else if (d <= r) best = std::max(best, ContactLevel::Contact);
             }

@@ -104,6 +104,13 @@ sweep are byte-identical before and after):
   writer and flat parser built in, no new libraries. Console: `json` and `json {...}`. This is the message format
   for the engine service.
 
+- **Space terrain (`include/sf/terrain.hpp`, Jared 2026-12-21):** `world.terrain` holds the zones (debris,
+  asteroid, nebula, radiation: centre in km, radius, strength 0..1), the cleared lanes out of asteroid fields and
+  the star glare. It is the same for every side, so a view can draw it straight from there; debris fields appear
+  where ships die and shrink to nothing as ships wear them down (watch `zones` change size). Wreck markers on the
+  table belong to the table view thread. `terrain.sensorFactor(a, b, world.db().terrain)` says how much a sensor
+  line from a to b is cut, for drawing reduced radar rings.
+
 ## Gaps to plan for (not built yet)
 
 Most important first.

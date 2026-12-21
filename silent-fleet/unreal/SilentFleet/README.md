@@ -52,7 +52,7 @@ cd silent-fleet/unreal/SilentFleet
 ~/UnrealEngine/Engine/Build/BatchFiles/Linux/Build.sh SilentFleetEditor Linux Development -Project="$PWD/SilentFleet.uproject" -WaitMutex
 # headless test run; -nullrhi means no GPU is used
 ~/UnrealEngine/Engine/Binaries/Linux/UnrealEditor-Cmd "$PWD/SilentFleet.uproject" -nullrhi -unattended -nopause -nosplash \
-    -ExecCmds="Automation RunTests SilentFleet; Quit" -log
+    -ExecCmds="Automation RunTests SilentFleet" -TestExit="Automation Test Queue Empty" -log
 ```
 
 Tests (`SilentFleet.Sim.*`): FirstContactHour (an hour of battle, unique hull numbers), SpeakerNames (answers say

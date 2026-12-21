@@ -1,5 +1,5 @@
 // Run in the editor (Session Frontend > Automation, filter "SilentFleet") or headless:
-//   UnrealEditor-Cmd SilentFleet.uproject -nullrhi -ExecCmds="Automation RunTests SilentFleet; Quit" -unattended
+//   UnrealEditor-Cmd SilentFleet.uproject -nullrhi -ExecCmds="Automation RunTests SilentFleet" -TestExit="Automation Test Queue Empty" -unattended
 #include "Misc/AutomationTest.h"
 #include "SFSimSession.h"
 

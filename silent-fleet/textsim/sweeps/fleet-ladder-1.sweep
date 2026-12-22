@@ -1,0 +1,9 @@
+# Fleet ladder (fleet-scale step 4, Ice 2026-12-22): open-space battle, 1 carrier group(s) a side, 500 km apart, 24 h.
+# Does experience still decide big fleet battles? Target: veteran beats green in more than 80% of battles.
+# Regular v regular is the fairness check (should be near 50%). Fleet A swaps sides on odd seeds.
+engine = build/arena
+args = fleet 1 1 24
+seed_env = SIEGE_FIRST
+seeds = 0-31
+show = winner, lost_a_pct, lost_b_pct, cv_sunk_a, cv_sunk_b, found_cv_a_h, found_cv_b_h
+vary FLEET_CREW_A+FLEET_CMD_A|FLEET_CREW_B+FLEET_CMD_B = regular|regular, veteran|green, veteran|regular

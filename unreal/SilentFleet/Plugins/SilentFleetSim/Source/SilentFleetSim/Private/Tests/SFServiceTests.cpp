@@ -1,6 +1,6 @@
 // The table as a client of sf-service (2026-12-23). Starts textsim/build/sf-service on a spare port, connects the way
 // the game does with -SFService, and checks the picture, fog of war, menus, a typed order and the shared clock.
-// Skipped (with a warning) when sf-service hasn't been built: cmake -B build && cmake --build build in silent-fleet/textsim.
+// Skipped (with a warning) when sf-service hasn't been built: cmake -B build && cmake --build build in textsim.
 #include "Misc/AutomationTest.h"
 #include "Misc/Paths.h"
 #include "HAL/PlatformProcess.h"

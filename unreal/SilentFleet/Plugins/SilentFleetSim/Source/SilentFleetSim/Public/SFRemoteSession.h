@@ -1,4 +1,4 @@
-// A battle that runs in sf-service (silent-fleet/textsim, fleet-scale plan 2026-12-23) instead of inside the game.
+// A battle that runs in sf-service (textsim, fleet-scale plan 2026-12-23) instead of inside the game.
 // It holds only what the service sends this side (fog of war is enforced by the service) and asks the service for
 // order menus and crew answers. Plain C++ around Unreal's own sockets, so it also works on Windows.
 //   Launch the table with -SFService=127.0.0.1:7300 (see play.sh --service).

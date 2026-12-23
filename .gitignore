@@ -6,5 +6,5 @@ build-*/
 *.exe
 CMakeCache.txt
 CMakeFiles/
-silent-fleet/textsim/arena-results/farm-status.*
-silent-fleet/textsim/arena-results/replays/
+textsim/arena-results/farm-status.*
+textsim/arena-results/replays/

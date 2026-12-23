@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the sim service (fleet-scale step 5). Run from silent-fleet/textsim after building:
+"""Check the sim service (fleet-scale step 5). Run from textsim after building:
     python3 tools/service_test.py [build-dir]
 
 1. Two clients join opposite sides of first_contact and give orders over the socket while the clock runs.

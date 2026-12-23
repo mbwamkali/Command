@@ -66,6 +66,85 @@ bool parseFlat(const std::string& t, std::map<std::string, Value>& out, std::str
         err = "expected ',' or '}'"; return false;
     }
 }
+// ---------------------------------------------------------------- general parser (service messages)
+const Node* Node::get(const std::string& k) const { if (kind != Obj) return nullptr; for (auto& [key, v] : obj) if (key == k) return &v; return nullptr; }
+double Node::n(const std::string& k, double d) const { auto v = get(k); return v && v->kind == Num ? v->num : v && v->kind == Bool ? (v->b ? 1 : 0) : d; }
+std::string Node::s(const std::string& k, const std::string& d) const { auto v = get(k); return v && v->kind == Str ? v->str : d; }
+bool Node::flag(const std::string& k, bool d) const { auto v = get(k); return v && v->kind == Bool ? v->b : v && v->kind == Num ? v->num != 0 : d; }
+
+std::string exact(double v) {
+    if (!std::isfinite(v)) return "null";
+    char b[40];
+    for (int p = 6; p <= 17; ++p) { std::snprintf(b, sizeof b, "%.*g", p, v); if (std::strtod(b, nullptr) == v) break; }
+    return b;
+}
+
+namespace {
+struct Reader {
+    const std::string& t; size_t i = 0; std::string err;
+    void ws() { while (i < t.size() && std::isspace(static_cast<unsigned char>(t[i]))) ++i; }
+    bool str(std::string& s) {
+        if (i >= t.size() || t[i] != '"') return false;
+        ++i;
+        while (i < t.size() && t[i] != '"') {
+            if (t[i] == '\\' && i + 1 < t.size()) {
+                char e = t[++i];
+                if (e == 'n') s += '\n'; else if (e == 't') s += '\t'; else if (e == 'r') s += '\r'; else if (e == 'b') s += '\b'; else if (e == 'f') s += '\f';
+                else if (e == 'u' && i + 4 < t.size()) {
+                    unsigned cp = unsigned(std::strtoul(t.substr(i + 1, 4).c_str(), nullptr, 16)); i += 4;
+                    if (cp < 0x80) s += char(cp);
+                    else if (cp < 0x800) { s += char(0xC0 | (cp >> 6)); s += char(0x80 | (cp & 0x3F)); }
+                    else { s += char(0xE0 | (cp >> 12)); s += char(0x80 | ((cp >> 6) & 0x3F)); s += char(0x80 | (cp & 0x3F)); }
+                } else s += e;
+                ++i;
+            } else s += t[i++];
+        }
+        if (i >= t.size()) return false;
+        ++i; return true;
+    }
+    bool value(Node& n, int depth) {
+        if (depth > 64) { err = "nested too deep"; return false; }
+        ws(); if (i >= t.size()) { err = "unexpected end"; return false; }
+        char c = t[i];
+        if (c == '"') { n.kind = Node::Str; if (!str(n.str)) { err = "unterminated string"; return false; } return true; }
+        if (c == '{') {
+            n.kind = Node::Obj; ++i; ws();
+            if (i < t.size() && t[i] == '}') { ++i; return true; }
+            for (;;) {
+                ws(); std::string k; if (!str(k)) { err = "expected a quoted key"; return false; }
+                ws(); if (i >= t.size() || t[i] != ':') { err = "expected ':'"; return false; }
+                ++i; n.obj.emplace_back(k, Node()); if (!value(n.obj.back().second, depth + 1)) return false;
+                ws(); if (i < t.size() && t[i] == ',') { ++i; continue; }
+                if (i < t.size() && t[i] == '}') { ++i; return true; }
+                err = "expected ',' or '}'"; return false;
+            }
+        }
+        if (c == '[') {
+            n.kind = Node::Arr; ++i; ws();
+            if (i < t.size() && t[i] == ']') { ++i; return true; }
+            for (;;) {
+                n.arr.emplace_back(); if (!value(n.arr.back(), depth + 1)) return false;
+                ws(); if (i < t.size() && t[i] == ',') { ++i; continue; }
+                if (i < t.size() && t[i] == ']') { ++i; return true; }
+                err = "expected ',' or ']'"; return false;
+            }
+        }
+        if (t.compare(i, 4, "true") == 0) { n.kind = Node::Bool; n.b = true; i += 4; return true; }
+        if (t.compare(i, 5, "false") == 0) { n.kind = Node::Bool; i += 5; return true; }
+        if (t.compare(i, 4, "null") == 0) { i += 4; return true; }
+        char* e; n.num = std::strtod(t.c_str() + i, &e);
+        if (e == t.c_str() + i) { err = "bad value"; return false; }
+        n.kind = Node::Num; i = size_t(e - t.c_str()); return true;
+    }
+};
+}
+
+bool parse(const std::string& text, Node& out, std::string& err) {
+    Reader r{text, 0, {}}; out = Node();
+    if (!r.value(out, 0)) { err = r.err; return false; }
+    r.ws(); if (r.i != text.size()) { err = "extra text after the JSON value"; return false; }
+    return true;
+}
 } // namespace json
 
 namespace {

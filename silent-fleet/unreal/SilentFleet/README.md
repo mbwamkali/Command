@@ -41,6 +41,12 @@ Play it (uses the GPU): `./play.sh` opens Cruiser Clash in a normal window (`./p
 scenario). In the game the Menu button or Esc opens the menu (Resume, Restart, Screenshot, Exit; Save, Load and
 Settings are placeholders); Ctrl+Q quits at once.
 
+Against the sim service (2026-12-23): `./play.sh --service first_contact` starts `textsim/build/sf-service` on port
+7300 and the table joins it with `-SFService=127.0.0.1:7300`. The battle then runs in the service, which sends only
+what your side knows; the table shows it, asks the service for the order menus, and its pause and rate keys drive
+the service clock. `textsim/build/sf-client --port 7300` in another terminal joins the same battle. Without
+`-SFService` the table runs the sim inside the game as before. Not over the link yet: the exact enemy status cheat.
+
 Or run it by hand:
 
 ```sh

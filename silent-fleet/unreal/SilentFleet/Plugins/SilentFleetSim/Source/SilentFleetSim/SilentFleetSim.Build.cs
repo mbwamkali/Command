@@ -19,6 +19,6 @@ public class SilentFleetSim : ModuleRules
 		PublicIncludePaths.Add(Path.Combine(TextSim, "src", "cli")); // console.hpp: orders as commands, crew answers
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine" });
-		PrivateDependencyModuleNames.AddRange(new string[] { "Projects" });
+		PrivateDependencyModuleNames.AddRange(new string[] { "Projects", "Sockets", "Networking" });   // Sockets: the sim service link (SFRemoteSession)
 	}
 }

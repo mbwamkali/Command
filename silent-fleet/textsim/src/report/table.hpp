@@ -70,11 +70,12 @@ public:
     std::string speaker(const std::string& line) const;
     const Reporter& reporter() const { return rep_; }
     size_t maxLog = 200;
+    uint64_t logSeq() const { return logSeq_; }   // lines ever added (the newest is number logSeq()); for sending only new lines
     bool exactEnemyStatus = false; // testing: show enemy hull and shields exactly once identified
 private:
     const World& w_; int side_;
     Reporter rep_;
-    std::deque<TableLogLine> log_;
+    std::deque<TableLogLine> log_; uint64_t logSeq_ = 0;
     std::vector<std::pair<int, double>> sunk_; // ship id, time this side learned it was destroyed
     void enemyStatus(TableMarker& m) const;
     void orderedAndDoing(TableMarker& m, const Ship& s) const;

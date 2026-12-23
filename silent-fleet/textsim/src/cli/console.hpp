@@ -19,6 +19,7 @@ public:
     // (World::noteIntent), shown in views and kept in replays.
     std::string exec(const std::string& line);
     std::string tick();                              // one sim step incl. AI; returns feed lines
+    std::vector<Event> lastEvents;                   // every event of the last tick(), all sides (for the sim service)
     std::string runFor(double seconds, int stopPrio); // stopPrio > 3 never stops early
     std::string formatEvent(const Event& e) const;
     std::string briefing() const;

@@ -111,6 +111,19 @@ sweep are byte-identical before and after):
   table belong to the table view thread. `terrain.sensorFactor(a, b, world.db().terrain)` says how much a sensor
   line from a to b is cut, for drawing reduced radar rings.
 
+- **The sim as a service (`src/service`, fleet-scale step 5, 2026-12-22):** `sf-service [scenario] --port 7300` runs one
+  battle and owns its clock; clients connect over TCP (127.0.0.1 unless `--listen` says otherwise) and trade one JSON
+  object per line. A client says `{"cmd":"hello","side":0}` and from then on receives only that side's `frame`s
+  (`sideViewJson`), feed `event`s, `reply`s, `clock`, `stop` and `over` messages: fog of war is enforced by the service.
+  It sends `order` (any `orderFromJson` order, for its own side), `exec` (a typed console command; the scenario's player
+  side), `clock` (`rate`, `pause`, `run`, `step`; the console's `live`, `p`, `run`, `until`, `step` map onto it), `stopon`,
+  `view`, `save` (replay), `digest` (`World::stateDigest`, a fingerprint of the whole state) and `bye`. Orders land
+  between ticks and go into the order log, so a battle played over the socket replays exactly
+  (`tools/service_test.py` drives one with two clients and checks the replay ends in the same digest).
+  `sf-client` is a thin text client (`--script file`, with `wait N` for real seconds); the all-in-one `silentfleet`
+  console is unchanged. POSIX sockets, one thread, no libraries; Windows needs a small Winsock shim when a Windows client
+  comes. `silentfleet --replay file --digest` prints the end state's digest.
+
 ## Gaps to plan for (not built yet)
 
 Most important first.

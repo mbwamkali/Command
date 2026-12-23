@@ -496,4 +496,19 @@ bool evFromName(const std::string& name, Ev& out) {
 }
 std::vector<std::string> evNames() { std::vector<std::string> v; for (auto& e : kEvNames) v.push_back(e.n); return v; }
 
+uint64_t World::stateDigest() const {
+    uint64_t h = 1469598103934665603ull;
+    auto mix = [&](const void* p, size_t n) { auto b = static_cast<const unsigned char*>(p); for (size_t i = 0; i < n; ++i) { h ^= b[i]; h *= 1099511628211ull; } };
+    auto d = [&](double v) { mix(&v, sizeof v); };
+    auto i = [&](long long v) { mix(&v, sizeof v); };
+    d(t_);
+    for (auto& s : ships) { i(s.id); i(s.side); i(int(s.status)); d(s.pos.x); d(s.pos.y); d(s.heading); d(s.speed); d(s.hull); d(s.shield); i(s.salvosLeft); i(s.torpsLeft);
+        for (auto c : s.comp) i(int(c)); }
+    for (auto& q : squads) { i(q.id); i(q.count); d(q.pos.x); d(q.pos.y); }
+    for (auto& t : torps) { i(t.id); i(t.alive); d(t.pos.x); d(t.pos.y); d(t.hp); }
+    for (auto& sd : sides) for (auto& [id, c] : sd.contacts) { i(id); i(int(c.level)); d(c.estPos.x); d(c.estPos.y); }
+    i(result_.over); i(result_.winner);
+    return h;
+}
+
 } // namespace sf

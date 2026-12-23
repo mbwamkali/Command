@@ -264,6 +264,10 @@ public:
     void step();
     double time() const { return t_; }
     const BattleResult& result() const { return result_; }
+    // A fingerprint of the whole battle state (time, every ship, squadron and torpedo, exact to the bit). Two runs that
+    // print the same digest are in the same state: for checking that a battle over the sim service, a replay or
+    // another machine came out the same (2026-12-22).
+    uint64_t stateDigest() const;
     void pushEvent(Event e) { emit(std::move(e)); }   // for crews/AI reporting in their own voice
     std::vector<Event> drainEvents() { std::vector<Event> e; e.swap(events_); return e; }
 

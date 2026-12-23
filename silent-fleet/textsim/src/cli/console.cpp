@@ -33,6 +33,7 @@ bool Console::feedPasses(const Event& e) const {
 std::string Console::tick() {
     rep_.flagship = captains->flagship;
     auto events = battle.tick();
+    lastEvents = events;
     std::string out; lastTickHadStopEvent = false; stopReason.clear();
     // the side's own stop list (scenario 'stopon', or the 'stopon' command): pauses whenever the clock may pause
     if (battle.stopped() && (battle.stopSide() == playerSide) && autoPausePrio <= 3) {

@@ -15,6 +15,8 @@
 #include "sf/world.hpp"
 #include <map>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace sf {
 
@@ -30,6 +32,20 @@ std::string quote(const std::string& s);           // "..." with escapes
 // A flat object {"k": "v" | number | true | false | null}. Nested objects or arrays are an error.
 struct Value { enum Kind { Null, Bool, Num, Str } kind = Null; double num = 0; bool b = false; std::string str; };
 bool parseFlat(const std::string& text, std::map<std::string, Value>& out, std::string& err);
+
+// Any JSON (objects and arrays too), for the service's bigger messages (table frames, menus). 2026-12-23.
+struct Node {
+    enum Kind { Null, Bool, Num, Str, Arr, Obj } kind = Null;
+    double num = 0; bool b = false; std::string str;
+    std::vector<Node> arr;
+    std::vector<std::pair<std::string, Node>> obj;   // in file order
+    const Node* get(const std::string& k) const;     // object member or null
+    double n(const std::string& k, double d = 0) const;
+    std::string s(const std::string& k, const std::string& d = "") const;
+    bool flag(const std::string& k, bool d = false) const;
+};
+bool parse(const std::string& text, Node& out, std::string& err);
+std::string exact(double v);   // shortest text that reads back to the same double
 }
 
 } // namespace sf

@@ -129,7 +129,7 @@ std::string TableView::speaker(const std::string& line) const {
 
 void TableView::addNote(double t, int prio, const std::string& text) {
     if (text.empty()) return;
-    log_.push_front({t, prio, Ev::CrewReply, text});
+    log_.push_front({t, prio, Ev::CrewReply, text}); ++logSeq_;
     while (log_.size() > maxLog) log_.pop_back();
 }
 
@@ -147,7 +147,7 @@ int TableView::addEvents(const std::vector<Event>& events) {
         std::string line = rep_.format(e); if (line.empty()) continue;
         // the log keeps the time separately, so drop the "[hh:mm:ss] " the console prints
         if (line.size() > 2 && line[0] == '[') { auto close = line.find("] "); if (close != std::string::npos) line = line.substr(close + 2); }
-        log_.push_front({e.t, e.prio, e.kind, line});
+        log_.push_front({e.t, e.prio, e.kind, line}); ++logSeq_;
         top = std::max(top, e.prio);
     }
     while (log_.size() > maxLog) log_.pop_back();

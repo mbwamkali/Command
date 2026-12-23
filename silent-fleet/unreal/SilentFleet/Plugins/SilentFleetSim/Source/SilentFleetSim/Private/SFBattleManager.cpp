@@ -9,6 +9,10 @@
 #include "console.hpp"
 #include "sf/menu.hpp"
 #include "table.hpp"
+#include "remote.hpp"
+
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 namespace
 {
@@ -28,27 +32,56 @@ void ASFBattleManager::BeginPlay()
 {
 	Super::BeginPlay();
 	FString Error;
+	FString Addr;
+	if (FParse::Value(FCommandLine::Get(), TEXT("SFService="), Addr)) ServiceAddress = Addr;
 	if (!StartBattle(Error)) UE_LOG(LogTemp, Error, TEXT("Silent Fleet: %s"), *Error);
 }
 
+bool ASFBattleManager::HasBattle() const { return Remote ? Remote->IsConnected() : Sim && Sim->IsLoaded(); }
+
 bool ASFBattleManager::StartBattle(FString& Error)
 {
+	if (!ServiceAddress.IsEmpty())
+	{
+		// the battle runs in sf-service; this table joins the player's side. "Restart" reconnects (the service keeps its battle).
+		Sim.Reset();
+		Remote = MakeUnique<FSFRemoteSession>();
+		if (!Remote->Connect(ServiceAddress, -1, FoldKm, Error)) { Remote.Reset(); return false; }
+		TimeRate = float(Remote->Rate() < 0 ? 600.0 : Remote->Rate());
+		return true;
+	}
+	Remote.Reset();
 	Sim = MakeUnique<FSFSimSession>();
 	Accum = 0.0;
 	if (!Sim->Load(Scenario, Error)) { Sim.Reset(); return false; }
 	return true;
 }
 
-void ASFBattleManager::SetTimeRate(float Rate) { TimeRate = FMath::Clamp(Rate, 0.f, 600.f); }
+void ASFBattleManager::SetTimeRate(float Rate)
+{
+	TimeRate = FMath::Clamp(Rate, 0.f, 600.f);
+	if (Remote) Remote->SetRate(TimeRate);   // the service owns the clock
+}
 
 FString ASFBattleManager::GetClockText() const
 {
+	if (Remote) return Remote->ClockText(Remote->Time());
 	return Sim && Sim->IsLoaded() ? ToF(Sim->Table()->reporter().clock(Sim->World()->time())) : FString(TEXT("--:--:--"));
 }
 
 void ASFBattleManager::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (Remote)
+	{
+		Remote->Poll();
+		// the clock may have changed elsewhere (another client, a stop event): show the service's rate
+		const double R = Remote->Rate();
+		TimeRate = float(R < 0 ? 600.0 : R);
+		if (Remote->TakeTopPriority() >= 2 && TimeRate > SlowDownTo) SetTimeRate(SlowDownTo);
+		if (bDrawDebug) DrawDebugTable();
+		return;
+	}
 	if (!Sim || !Sim->IsLoaded()) return;
 	if (TimeRate > 0.f && !Sim->World()->result().over)
 	{
@@ -78,9 +111,11 @@ FVector2D ASFBattleManager::WorldToKm(FVector W) const
 TArray<FSFTableMarker> ASFBattleManager::GetMarkers() const
 {
 	TArray<FSFTableMarker> Out;
-	if (!Sim || !Sim->IsLoaded()) return Out;
-	const double A = FMath::Clamp(Accum, 0.0, 1.0); // how far we are between the last step and the next
-	const sf::TableFrame F = Sim->Table()->frame(FoldKm);
+	if (!HasBattle()) return Out;
+	// how far we are between the last step and the next (remote: frames come several times a second; positions glide
+	// from the step before to the latest one over one simulated second)
+	const double A = Remote ? FMath::Clamp(Remote->SecondsSinceFrame() * FMath::Max(1.0, double(TimeRate)), 0.0, 1.0) : FMath::Clamp(Accum, 0.0, 1.0);
+	const sf::TableFrame F = Remote ? Remote->Frame() : Sim->Table()->frame(FoldKm);
 	for (const sf::TableMarker& M : F.markers)
 	{
 		FSFTableMarker R;
@@ -111,14 +146,15 @@ TArray<FSFTableMarker> ASFBattleManager::GetMarkers() const
 TArray<FSFLogLine> ASFBattleManager::GetLog(int32 MaxLines, int32 Skip) const
 {
 	TArray<FSFLogLine> Out;
-	if (!Sim || !Sim->IsLoaded()) return Out;
-	const sf::TableFrame F = Sim->Table()->frame(0);
+	if (!HasBattle()) return Out;
+	const sf::TableFrame F = Remote ? Remote->Frame() : Sim->Table()->frame(0);
+	if (!F.log) return Out;
 	int32 Seen = 0;
 	for (const sf::TableLogLine& L : *F.log)
 	{
 		if (Seen++ < Skip) continue;
 		if (Out.Num() >= MaxLines) break;
-		FSFLogLine R; R.Clock = ToF(Sim->Table()->reporter().clock(L.t)); R.Priority = L.prio; R.Text = ToF(L.text);
+		FSFLogLine R; R.Clock = Remote ? Remote->ClockText(L.t) : ToF(Sim->Table()->reporter().clock(L.t)); R.Priority = L.prio; R.Text = ToF(L.text);
 		Out.Add(MoveTemp(R));
 	}
 	return Out;
@@ -126,15 +162,16 @@ TArray<FSFLogLine> ASFBattleManager::GetLog(int32 MaxLines, int32 Skip) const
 
 int32 ASFBattleManager::GetLogCount() const
 {
-	if (!Sim || !Sim->IsLoaded()) return 0;
+	if (!HasBattle()) return 0;
+	if (Remote) return Remote->Frame().log ? int32(Remote->Frame().log->size()) : 0;
 	return int32(Sim->Table()->frame(0).log->size());
 }
 
 TArray<FSFWreck> ASFBattleManager::GetWrecks() const
 {
 	TArray<FSFWreck> Out;
-	if (!Sim || !Sim->IsLoaded()) return Out;
-	const sf::TableFrame F = Sim->Table()->frame(0);
+	if (!HasBattle()) return Out;
+	const sf::TableFrame F = Remote ? Remote->Frame() : Sim->Table()->frame(0);
 	for (const sf::TableWreck& K : F.wrecks)
 	{
 		FSFWreck R; R.Id = K.id; R.bOwn = K.own; R.TypeCode = ToF(K.typeCode); R.Label = ToF(K.label);
@@ -150,6 +187,20 @@ bool ASFBattleManager::GetExactEnemyStatus() const { return Sim && Sim->IsLoaded
 TArray<FSFMenuItem> ASFBattleManager::GetMenu(int32 ShipId, ESFScope Scope, FString& Title, FString& Spec) const
 {
 	TArray<FSFMenuItem> Out; Title.Reset(); Spec.Reset();
+	if (Remote)
+	{
+		sf::RemoteMenu M;
+		if (!Remote->Menu(ShipId, Scope == ESFScope::Ship ? TEXT("ship") : Scope == ESFScope::Unit ? TEXT("unit") : TEXT("group"), M)) return Out;
+		Title = ToF(M.title); Spec = ToF(M.spec);
+		for (const sf::MenuItem& I : M.items)
+		{
+			FSFMenuItem R;
+			R.Category = ToF(I.category); R.Label = ToF(I.label); R.Verb = ToF(I.verb); R.Arg = ToF(I.arg);
+			R.Target = ESFTargetKind(uint8(I.target));
+			Out.Add(MoveTemp(R));
+		}
+		return Out;
+	}
 	if (!Sim || !Sim->IsLoaded()) return Out;
 	const sf::World& W = *Sim->World();
 	const sf::Ship* S = W.ship(ShipId);
@@ -195,24 +246,31 @@ FString ASFBattleManager::PointToken(FVector WorldLocation) const
 
 FString ASFBattleManager::ExecCommand(const FString& Command)
 {
+	if (Remote) return Remote->IsConnected() ? Remote->Exec(Command) : FString(TEXT("Lost the sim service."));
 	if (!Sim || !Sim->IsLoaded()) return TEXT("No battle running.");
 	return Sim->Exec(Command);
 }
 
+FString ASFBattleManager::CallsignOf(int32 ShipId) const
+{
+	if (Remote) { for (const sf::TableMarker& M : Remote->Frame().markers) if (M.v.own && M.v.kind == sf::ObjKind::Ship && M.v.id == ShipId) return ToF(M.v.desig); return FString(); }
+	if (!Sim || !Sim->IsLoaded()) return FString();
+	const sf::Ship* S = Sim->World()->ship(ShipId);
+	return S ? ToF(S->callsign) : FString();
+}
+
 FString ASFBattleManager::OrderMove(int32 ShipId, FVector WorldLocation)
 {
-	if (!Sim || !Sim->IsLoaded()) return TEXT("No battle running.");
-	const sf::Ship* S = Sim->World()->ship(ShipId); if (!S) return TEXT("No such ship.");
-	return ExecCommand(TEXT("move ") + ToF(S->callsign) + TEXT(" ") + PointToken(WorldLocation));
+	const FString Call = CallsignOf(ShipId); if (Call.IsEmpty()) return HasBattle() ? TEXT("No such ship.") : TEXT("No battle running.");
+	return ExecCommand(TEXT("move ") + Call + TEXT(" ") + PointToken(WorldLocation));
 }
 
 FString ASFBattleManager::OrderSpeed(int32 ShipId, ESFSpeed Speed)
 {
-	if (!Sim || !Sim->IsLoaded()) return TEXT("No battle running.");
-	const sf::Ship* S = Sim->World()->ship(ShipId); if (!S) return TEXT("No such ship.");
+	const FString Call = CallsignOf(ShipId); if (Call.IsEmpty()) return HasBattle() ? TEXT("No such ship.") : TEXT("No battle running.");
 	static const TCHAR* Names[] = {TEXT("stop"), TEXT("quiet"), TEXT("cruise"), TEXT("flank")};
-	if (Speed == ESFSpeed::Stop) return ExecCommand(TEXT("stop ") + ToF(S->callsign));
-	return ExecCommand(TEXT("speed ") + ToF(S->callsign) + TEXT(" ") + Names[uint8(Speed)]);
+	if (Speed == ESFSpeed::Stop) return ExecCommand(TEXT("stop ") + Call);
+	return ExecCommand(TEXT("speed ") + Call + TEXT(" ") + Names[uint8(Speed)]);
 }
 
 void ASFBattleManager::DrawDebugTable() const

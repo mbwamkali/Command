@@ -8,6 +8,7 @@
    end in the identical state (World::stateDigest), and the
    player side's feed must report the same things at the same times from the same ships, line for line.
 4. Bad input gets a reasoned refusal, not a crash.
+5. The planning-table view (what the Unreal table draws): table frames, menus, crew answers in the plot log.
 Python standard library only.
 """
 import json, os, socket, subprocess, sys, time
@@ -25,10 +26,13 @@ def check(ok, what):
 
 
 class Client:
-    def __init__(self, port, side, name):
+    def __init__(self, port, side, name, view=""):
         self.s = socket.create_connection(("127.0.0.1", port), timeout=10)
         self.buf = b""; self.msgs = []
-        self.send({"cmd": "hello", "side": side, "name": name, "feed": 1, "frames": 4})
+        hello = {"cmd": "hello", "side": side, "name": name, "feed": 1, "frames": 4}
+        if view:
+            hello["view"] = view
+        self.send(hello)
 
     def send(self, obj):
         self.s.sendall((json.dumps(obj) + "\n").encode())
@@ -134,6 +138,28 @@ def main():
         rep_dg = [l.split()[1] for l in out.splitlines() if l.startswith("digest ")]
         check(dg is not None and rep_dg and rep_dg[0] == dg["text"],
               "replay ends in the exact same state, every ship to the bit (digest %s / %s)" % ((dg or {}).get("text"), rep_dg[0] if rep_dg else None))
+        # the planning-table picture (what the Unreal table draws), menus, and crew answers in its plot log
+        t = Client(port, 0, "table", view="table")
+        tw = t.wait_for("table", 5)
+        check(tw is not None and any(m["own"] and m["label"] == "BB-1" for m in tw["markers"]), "table client gets the table picture (BB-1 marker)")
+        check(tw is not None and not any(n in json.dumps(tw) for n in east), "fog of war: the table picture names no enemy ship")
+        check(tw is not None and len(tw["log"]) > 0, "table client gets the plot log so far (%d lines)" % len(tw["log"]) if tw else "table log")
+        bb = [m["id"] for m in tw["markers"] if m["label"] == "BB-1"][0] if tw else -1
+        for scope in ("ship", "unit", "group"):
+            t.send({"cmd": "menu", "ship": bb, "scope": scope})
+            mm = t.wait_for("menu", 5)
+            check(mm is not None and mm["ok"] and len(mm["items"]) > 3, "menu for BB-1 (%s): %s, %d orders" % (scope, (mm or {}).get("title"), len((mm or {}).get("items", []))))
+            t.msgs.clear()
+        t.send({"cmd": "menu", "ship": 99999})
+        mm = t.wait_for("menu", 5)
+        check(mm is not None and not mm["ok"], "menu for a ship that isn't ours is refused")
+        t.send({"cmd": "exec", "text": "speed bb1 cruise"})
+        r = t.wait_for("reply", 5)
+        check(r is not None and r["ok"] and "BB-1" in r["text"], "typed order from the table: answer uses the hull number (%s)" % (r or {}).get("text", "").strip())
+        t.send({"cmd": "view"})
+        tw2 = t.wait_for("table", 5)
+        check(tw2 is not None and any("BB-1" in l["text"] for l in tw2["log"]), "the crew's answer lands in the table's plot log")
+        t.send({"cmd": "bye"})
         a.send({"cmd": "bye"}); b.send({"cmd": "bye"})
     finally:
         svc.terminate()

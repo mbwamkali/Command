@@ -8,6 +8,8 @@
 //
 // Client -> service (one line each; unknown keys are ignored):
 //   {"cmd":"hello","side":0,"name":"Ice","feed":1,"frames":2}  join a side (side -1 = no side: clock and status only)
+//       add "view":"table","fold":5 for the planning-table picture ({"type":"table"}, remote.hpp) instead of side frames
+//   {"cmd":"menu","ship":3,"scope":"ship|unit|group"}         the order menu for a selection -> {"type":"menu",...}
 //   {"cmd":"order","verb":"attack","unit":"bb1","target":"K3"}  any menu order, same fields as orderFromJson
 //   {"cmd":"exec","text":"status"}                             a typed console command (the scenario's player side)
 //   {"cmd":"clock","rate":30} | {"cmd":"clock","pause":true} | {"cmd":"clock","run":600} | {"cmd":"clock","step":10}
@@ -21,6 +23,8 @@
 #include "console.hpp"
 #include "json.hpp"
 #include "net.hpp"
+#include "remote.hpp"
+#include "table.hpp"
 #include "sf/scenario.hpp"
 #include <chrono>
 #include <cmath>
@@ -47,6 +51,9 @@ struct Client {
     int feed = 1;             // like the console's feed level: events with prio >= 3 - feed
     double frameHz = 2;       // 0 = frames only when asked
     Clock::time_point lastFrame{};
+    bool table = false;       // "view":"table": the planning-table picture (remote.hpp) instead of the side view
+    double foldKm = 5;
+    uint64_t logSeq = 0;      // table plot log lines already sent
 };
 }
 
@@ -102,6 +109,9 @@ int main(int argc, char** argv) {
         for (auto& o : w.ships) if (o.side == int(s) && o.alive()) { r->flagship = o.id; break; }
         voices[int(s)] = std::move(r);
     }
+    // the planning-table picture and plot log for every side, kept up to date for table clients (the Unreal table)
+    std::vector<std::unique_ptr<TableView>> tables;
+    for (size_t s = 0; s < w.sides.size(); ++s) tables.push_back(std::make_unique<TableView>(w, int(s)));
     auto crewsOf = [&](int side) -> AIController* { return side >= 0 && side < int(con.battle.ais.size()) ? con.battle.ais[size_t(side)].get() : nullptr; };
 
     net::LineServer srv;
@@ -116,6 +126,12 @@ int main(int argc, char** argv) {
     auto toAll = [&](const std::string& m) { for (auto& [fd, c] : cl) if (c.side >= -1) srv.send(fd, m); };
     auto frameFor = [&](int fd, Client& c) {
         if (c.side < 0 || c.side >= int(w.sides.size())) return;
+        if (c.table) {
+            TableView& tv = *tables[size_t(c.side)];
+            srv.send(fd, tableFrameJson(tv.frame(c.foldKm), tv.logSeq(), c.logSeq));
+            c.logSeq = tv.logSeq(); c.lastFrame = Clock::now();
+            return;
+        }
         int flag = c.side == ex.playerSide ? con.captains->flagship : (voices.count(c.side) ? voices[c.side]->flagship : -1);
         srv.send(fd, "{\"type\":\"frame\",\"view\":" + sideViewJson(w, c.side, c.side == ex.playerSide ? con.rank : Rank::Admiral, flag) + "}");
         c.lastFrame = Clock::now();
@@ -136,6 +152,7 @@ int main(int argc, char** argv) {
             int side = int(dnum("side", -1));
             if (side < -1 || side >= int(w.sides.size())) { reply(false, "reason", "no side " + std::to_string(side) + " in this battle"); return; }
             c.side = side; c.name = str("name"); c.feed = int(dnum("feed", 1)); c.frameHz = dnum("frames", frameHz);
+            c.table = str("view") == "table"; c.foldKm = dnum("fold", 5); c.logSeq = 0;
             std::string sides;   // a comma list, so the welcome stays a flat object any client can parse
             for (size_t s = 0; s < w.sides.size(); ++s) sides += (s ? "," : "") + w.sides[s].name;
             srv.send(fd, "{\"type\":\"welcome\",\"scenario\":" + q(scen) + ",\"seed\":" + std::to_string(w.seed) + ",\"side\":" + std::to_string(side)
@@ -178,7 +195,14 @@ int main(int argc, char** argv) {
             if (w0 == "live") { rate = w1.empty() ? 30 : std::max(0.1, std::atof(w1.c_str())); runUntil = -1; toAll(clockMsg()); reply(true, "text", "Clock running at " + num(rate) + "x.\n"); return; }
             if (w0 == "p" || w0 == "pause") { pause(""); reply(true, "text", "Paused.\n"); return; }
             if (w0 == "quit" || w0 == "exit") { srv.close(fd); return; }
-            reply(true, "text", con.exec(text));
+            // as the Unreal table does with its own sim: each answer line goes into the plot log under the speaker's hull number
+            std::string out = con.exec(text);
+            TableView& tv = *tables[size_t(c.side)];
+            std::istringstream in(out); std::string l; std::vector<std::string> lines;
+            while (std::getline(in, l)) if (!l.empty() && l[0] != '>') lines.push_back(tv.speaker(l));
+            for (size_t k = lines.size(); k-- > 0;) tv.addNote(w.time(), 2, lines[k]);
+            std::string shown; for (auto& x : lines) shown += x + "\n";
+            reply(true, "text", c.table ? (shown.empty() ? out : shown) : out);
             return;
         }
         if (cmd == "stopon") {
@@ -186,6 +210,12 @@ int main(int argc, char** argv) {
             while (ss >> n) if (n != "none") names.push_back(n);
             std::string e; if (!con.battle.setStopOnNames(c.side, names, e)) { reply(false, "reason", e); return; }
             reply(true, "text", names.empty() ? "No stop events." : "Clock stops on: " + str("names")); return;
+        }
+        if (cmd == "menu") {   // the order menu for one of this side's ships, its task unit ("unit") or task group ("group")
+            Rank rk = c.side == ex.playerSide ? con.rank : Rank::Admiral;
+            std::string scope = str("scope"); if (scope.empty()) scope = "ship";
+            srv.send(fd, tableMenuJson(w, c.side, rk, *tables[size_t(c.side)], int(dnum("ship", -1)), scope));
+            return;
         }
         if (cmd == "digest") { char b[32]; std::snprintf(b, sizeof b, "%016llx", (unsigned long long)w.stateDigest()); reply(true, "text", b); return; }   // a state fingerprint (tests, desync checks)
         if (cmd == "save") {
@@ -213,6 +243,7 @@ int main(int argc, char** argv) {
             while (acc >= 1 && rate != 0 && !w.result().over && Clock::now() < budget) {
                 acc -= 1;
                 con.tick(); ++ticks;
+                for (auto& tv : tables) tv->addEvents(con.lastEvents);
                 for (auto& e : con.lastEvents) for (auto& [fd, c] : cl) {
                     if (c.side < 0 || (e.side != -1 && e.side != c.side) || e.prio < 3 - c.feed) continue;
                     std::string text = c.side == ex.playerSide ? con.formatEvent(e) : voices[c.side]->format(e);

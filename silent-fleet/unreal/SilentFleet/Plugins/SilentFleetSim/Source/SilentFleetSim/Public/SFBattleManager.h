@@ -7,6 +7,7 @@
 #include "GameFramework/Actor.h"
 #include "SFTableTypes.h"
 #include "SFSimSession.h"   // complete type: the generated code destroys the TUniquePtr
+#include "SFRemoteSession.h"
 #include "SFBattleManager.generated.h"
 
 
@@ -30,6 +31,11 @@ public:
 	// escorts closer than this to their unit leader fold into its marker
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Silent Fleet") float FoldKm = 5.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Silent Fleet") bool bDrawDebug = true;
+	// "host:port" of a running sf-service: the battle runs there and this table only shows and orders it.
+	// Empty = run the sim inside the game (as before). Command line: -SFService=127.0.0.1:7300
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Silent Fleet") FString ServiceAddress;
+	// true while this table is connected to sf-service
+	UFUNCTION(BlueprintPure, Category = "Silent Fleet") bool IsRemote() const { return Remote.IsValid(); }
 
 	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") bool StartBattle(FString& Error);
 	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") void SetTimeRate(float Rate);
@@ -60,6 +66,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Silent Fleet") FVector2D WorldToKm(FVector World) const;
 
 	FSFSimSession* Session() const { return Sim.Get(); }
+	FSFRemoteSession* RemoteSession() const { return Remote.Get(); }
 
 	virtual void Tick(float DeltaSeconds) override;
 
@@ -68,6 +75,9 @@ protected:
 
 private:
 	TUniquePtr<FSFSimSession> Sim;
+	TUniquePtr<FSFRemoteSession> Remote;
 	double Accum = 0.0;
+	bool HasBattle() const;
+	FString CallsignOf(int32 ShipId) const;   // own ship's callsign (orders name ships by it)
 	void DrawDebugTable() const;
 };

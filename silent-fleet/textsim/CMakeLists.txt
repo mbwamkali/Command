@@ -18,7 +18,7 @@ add_library(sfcore STATIC src/core/data.cpp src/core/world.cpp src/core/sim.cpp 
 target_include_directories(sfcore PUBLIC include)
 
 # Report feed wording, shared by any view (text, 2D, 3D)
-add_library(sfreport STATIC src/report/report.cpp src/report/table.cpp src/report/lines.cpp src/report/json.cpp)
+add_library(sfreport STATIC src/report/report.cpp src/report/table.cpp src/report/lines.cpp src/report/json.cpp src/report/remote.cpp)
 target_link_libraries(sfreport PUBLIC sfcore)
 target_include_directories(sfreport PUBLIC src/report)
 
@@ -34,6 +34,9 @@ enable_testing()
 add_executable(counter_tests tests/counter_tests.cpp)
 target_link_libraries(counter_tests PRIVATE sfconsole)
 add_test(NAME counters COMMAND counter_tests ${CMAKE_SOURCE_DIR}/data)
+add_executable(remote_tests tests/remote_tests.cpp)
+target_link_libraries(remote_tests PRIVATE sfreport)
+add_test(NAME remote_table COMMAND remote_tests ${CMAKE_SOURCE_DIR}/data)
 
 # Example of a non-console view: JSON frames of one side's picture plus its report lines
 add_executable(frame_dump examples/frame_dump.cpp)

@@ -433,7 +433,13 @@ void World::doSquadronMovement() {
             }
             if (ownEyes && q.torpsEach > 0 && dTrue <= q.cls->release_km) {
                 const TorpClass* tc = db_.torp(q.cls->torp_type);
-                const int drop = q.runsLeft > 1 ? (q.torpsEach + q.runsLeft - 1) / q.runsLeft : q.torpsEach;
+                int drop = q.torpsEach;
+                if (q.runsLeft > 1) {
+                    // the first pass of a bomber_runs strike drops bomber_first_frac of the load (rounded, at least one, leaving one per later pass)
+                    const bool first = q.runsLeft == std::max(1, int(db_.tuning.bomber_runs));
+                    drop = first ? int(std::lround(q.torpsEach * db_.tuning.bomber_first_frac)) : (q.torpsEach + q.runsLeft - 1) / q.runsLeft;
+                    drop = std::clamp(drop, 1, q.torpsEach - (q.runsLeft - 1));
+                }
                 int n = drop * q.count;
                 if (tc) {
                     Vec2 lead = ts->pos + objVel(ts->id) * (dTrue / kmhToKms(tc->speed_kmh));

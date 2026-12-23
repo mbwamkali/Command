@@ -4,7 +4,7 @@
 Description=Silent Fleet farm status page (home network, port 7071)
 
 [Service]
-WorkingDirectory=%h/projects/sf-sim-runs/silent-fleet/textsim
+WorkingDirectory=%h/projects/silent-fleet/textsim
 ExecStart=/usr/bin/python3 tools/farm/farm.py page --port 7071
 Restart=on-failure
 Nice=10

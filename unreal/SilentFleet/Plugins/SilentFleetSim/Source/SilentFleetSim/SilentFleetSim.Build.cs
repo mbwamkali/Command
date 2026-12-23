@@ -1,7 +1,7 @@
 using System.IO;
 using UnrealBuildTool;
 
-// Compiles the plain C++ sim core (silent-fleet/textsim/src/core, src/report and src/cli/console.cpp, linked into Private/)
+// Compiles the plain C++ sim core (textsim/src/core, src/report and src/cli/console.cpp, linked into Private/)
 // straight into this module, plus the Unreal wrapper around it.
 public class SilentFleetSim : ModuleRules
 {

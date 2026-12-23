@@ -19,7 +19,7 @@ home network with --status-port, default 7071: http://<master>:7071). From any t
     python3 tools/farm/farm.py watch --follow # ... and keep watching the next sweep in a queue
     watch -n2 cat arena-results/farm-status.txt   # the same as plain text (also on the status page, and /json)
 
-Run from silent-fleet/textsim after building (build/arena). Python standard library only.
+Run from textsim after building (build/arena). Python standard library only.
 
 Each job is one seed of one settings combination. Workers pull jobs one at a time per free slot, so a fast machine
 takes more work and a hot or slow one takes less. With --temp-max (hard) and --temp-soft (default hard - 4), a node sheds one
@@ -31,7 +31,7 @@ math libraries). A worker that drops out has its jobs put back in the queue. Eve
 """
 import argparse, glob, hashlib, itertools, json, os, queue, shutil, socket, subprocess, sys, tempfile, threading, time
 
-HERE = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))  # silent-fleet/textsim
+HERE = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))  # textsim
 
 
 NOTE = None   # set by the master: messages also go to the live status
@@ -345,7 +345,7 @@ def cmd_check(a):
 
 # ---------- nodes started by the master over SSH ----------
 def load_nodes(path):
-    """nodes.cfg lines: <name> <ssh target> <path to silent-fleet/textsim there> [threads=N] [temp_max=C] [temp_soft=C] [reserve=N] [max_load=L] [toolbox=NAME]
+    """nodes.cfg lines: <name> <ssh target> <path to textsim there> [threads=N] [temp_max=C] [temp_soft=C] [reserve=N] [max_load=L] [toolbox=NAME]
     toolbox=NAME builds inside that toolbox container (hosts like Bazzite/Silverblue with no compiler of their own);
     the binaries then run on the host as usual."""
     nodes = []

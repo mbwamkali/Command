@@ -68,7 +68,7 @@ while (running) {
   identified and `K3 · BB` after, "last known" when lost; escorts within `foldKm` of their unit leader
   folded into the leader's marker (`foldedTypes`, largest first); shell tracers and visible impacts; and the
   plot log (`addEvents` after each `tick`, returns the top priority so the view can drop time compression).
-  The browser sketch in `silent-fleet/table/` shows the intended look.
+  The browser sketch in `table/` shows the intended look.
 
 Added 2026-12-19 (views and voices; none of these change a battle: counter tests, golden seed and the example
 sweep are byte-identical before and after):

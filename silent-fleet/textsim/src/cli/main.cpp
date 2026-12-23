@@ -5,6 +5,7 @@
 #include "sf/scenario.hpp"
 #include <atomic>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -17,7 +18,7 @@ static std::string dirOf(const std::string& p) { auto s = p.find_last_of('/'); r
 static bool exists(const std::string& p) { std::ifstream f(p); return bool(f); }
 
 int main(int argc, char** argv) {
-    std::string scen, data, script, replay; long long seed = -1; bool spectate = false; int feed = -1;
+    std::string scen, data, script, replay; long long seed = -1; bool spectate = false, digest = false; int feed = -1;
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--data" && i + 1 < argc) data = argv[++i];
@@ -26,7 +27,8 @@ int main(int argc, char** argv) {
         else if (a == "--spectate") spectate = true;
         else if (a == "--replay" && i + 1 < argc) replay = argv[++i];
         else if (a == "--feed" && i + 1 < argc) feed = std::atoi(argv[++i]);
-        else if (a == "-h" || a == "--help") { std::cout << "usage: silentfleet [scenario.scn] [--data classes.cfg] [--script orders.txt] [--seed N] [--spectate] [--feed 0-3] | --replay file\n"; return 0; }
+        else if (a == "--digest") digest = true;   // after a replay, print World::stateDigest (to compare runs)
+        else if (a == "-h" || a == "--help") { std::cout << "usage: silentfleet [scenario.scn] [--data classes.cfg] [--script orders.txt] [--seed N] [--spectate] [--feed 0-3] | --replay file [--digest]\n"; return 0; }
         else scen = a;
     }
     std::vector<OrderRecord> replayOrders; uint64_t replaySeed = 0; double replayEnd = -1;
@@ -64,6 +66,7 @@ int main(int argc, char** argv) {
         std::cout << con.briefing() << "Replaying " << replayOrders.size() << " recorded orders.\n";
         std::cout << con.runFor(replayEnd >= 0 ? replayEnd : w.timeLimit_s, 4);
         if (!w.result().over) std::cout << con.summary();
+        if (digest) std::printf("digest %016llx\n", (unsigned long long)w.stateDigest());
         return 0;
     }
     for (auto& c : ex.startCommands) con.exec(c);

@@ -1,0 +1,15 @@
+Fleet ladder, step 4 (2026-12-22). Open space, 500 km apart, 24 h limit, 32 seeds per matchup, fleet A swaps sides on odd seeds.
+Ran on the cloud machine (PR 28 build, identical results to main). Win = A/B by the arena's verdict; draw = no verdict at 24 h.
+
+ 1 CV  regular v regular  n=32 A 6 B 7 draw 19 | lost A 26% B 26% | CV sunk A 0.1 B 0.1 | BB sunk 0.1/0.1 | hours 21.4 | ships 12
+ 1 CV  veteran v green    n=32 A 25 B 1 draw 6 | lost A 18% B 72% | CV sunk A 0.0 B 0.7 | BB sunk 0.0/0.6 | hours 14.5 | ships 12
+ 1 CV  veteran v regular  n=32 A 15 B 4 draw 13 | lost A 20% B 38% | CV sunk A 0.0 B 0.3 | BB sunk 0.1/0.2 | hours 20.4 | ships 12
+ 3 CV  regular v regular  n=32 A 9 B 11 draw 12 | lost A 23% B 22% | CV sunk A 1.4 B 1.3 | BB sunk 0.1/0.0 | hours 23.6 | ships 26
+ 3 CV  veteran v green    n=32 A 31 B 0 draw 1 | lost A 19% B 45% | CV sunk A 0.7 B 2.3 | BB sunk 0.1/0.2 | hours 22.2 | ships 26
+ 3 CV  veteran v regular  n=32 A 21 B 1 draw 10 | lost A 19% B 29% | CV sunk A 1.0 B 1.8 | BB sunk 0.0/0.0 | hours 23.6 | ships 26
+ 5 CV  regular v regular  n=32 A 13 B 8 draw 11 | lost A 14% B 16% | CV sunk A 1.2 B 1.4 | BB sunk 0.0/0.0 | hours 24.0 | ships 40
+ 5 CV  veteran v green    n=32 A 29 B 0 draw 3 | lost A 10% B 25% | CV sunk A 0.6 B 2.6 | BB sunk 0.0/0.0 | hours 24.0 | ships 40
+ 5 CV  veteran v regular  n=32 A 13 B 8 draw 11 | lost A 14% B 16% | CV sunk A 1.0 B 1.4 | BB sunk 0.0/0.0 | hours 24.0 | ships 40
+10 CV  regular v regular  n=32 A 9 B 7 draw 16 | lost A 16% B 17% | CV sunk A 2.3 B 2.5 | BB sunk 0.2/0.2 | hours 24.0 | ships 74
+10 CV  veteran v green    n=32 A 30 B 0 draw 2 | lost A 10% B 26% | CV sunk A 1.0 B 4.7 | BB sunk 0.0/0.1 | hours 24.0 | ships 74
+10 CV  veteran v regular  n=32 A 16 B 1 draw 15 | lost A 14% B 19% | CV sunk A 1.9 B 3.0 | BB sunk 0.1/0.3 | hours 24.0 | ships 74

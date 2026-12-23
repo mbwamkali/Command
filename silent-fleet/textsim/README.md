@@ -50,6 +50,18 @@ seed, `--spectate` lets the AI fight both sides, `--feed 0-3` sets how chatty th
   ordered, its captain and crew act on their own judgement (`captains off` stops that).
   `flag <ship>` moves you to another ship.
 
+## Playing over the sim service
+
+The battle can also run as its own program, with clients joining over the network (Unreal will be one later):
+
+```
+./build/sf-service data/scenarios/first_contact.scn --port 7300     # owns the battle and the clock (paused at start)
+./build/sf-client --port 7300                                       # in another terminal: type orders as in the console
+```
+
+`live 30`, `p`, `run 10` and `step 10` drive the service's clock, so every connected client sees the same battle.
+Other programs speak the same JSON lines (see ENGINE_API.md). Check it with `python3 tools/service_test.py build`.
+
 ## Tuning without rebuilding
 
 `data/tuning.cfg` holds every crew skill effect, the crew grades (green, trained, regular, veteran, elite),

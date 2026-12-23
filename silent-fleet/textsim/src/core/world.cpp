@@ -66,8 +66,6 @@ void World::start() {
     }
 }
 
-Ship* World::ship(int id) { int i = shipIdx_.find(ships, id); return i < 0 ? nullptr : &ships[size_t(i)]; }
-const Ship* World::ship(int id) const { int i = shipIdx_.find(ships, id); return i < 0 ? nullptr : &ships[size_t(i)]; }
 Squadron* World::squad(int id) { int i = squadIdx_.find(squads, id); return i < 0 ? nullptr : &squads[size_t(i)]; }
 const Squadron* World::squad(int id) const { int i = squadIdx_.find(squads, id); return i < 0 ? nullptr : &squads[size_t(i)]; }
 const std::vector<std::pair<int, Contact*>>& World::contactList(int side) {
@@ -76,6 +74,26 @@ const std::vector<std::pair<int, Contact*>>& World::contactList(int side) {
     if (f.of != &m || f.n != m.size() || f.ver != contactsVer_) {
         f.v.clear(); f.v.reserve(m.size());
         for (auto& [id, c] : m) f.v.emplace_back(id, &c);
+        f.of = &m; f.n = m.size(); f.ver = contactsVer_;
+    }
+    return f.v;
+}
+const std::vector<std::pair<int, Contact*>>& World::shipContactList(int side) {
+    if (flatShips_.size() < sides.size()) flatShips_.resize(sides.size());
+    auto& m = sides[size_t(side)].contacts; auto& f = flatShips_[size_t(side)];
+    if (f.of != &m || f.n != m.size() || f.ver != contactsVer_) {
+        f.v.clear();
+        for (auto& [id, c] : m) if (c.kind == ObjKind::Ship) f.v.emplace_back(id, &c);
+        f.of = &m; f.n = m.size(); f.ver = contactsVer_;
+    }
+    return f.v;
+}
+const std::vector<std::pair<int, Contact*>>& World::torpContactList(int side) {
+    if (flatTorps_.size() < sides.size()) flatTorps_.resize(sides.size());
+    auto& m = sides[size_t(side)].contacts; auto& f = flatTorps_[size_t(side)];
+    if (f.of != &m || f.n != m.size() || f.ver != contactsVer_) {
+        f.v.clear();
+        for (auto& [id, c] : m) if (c.kind == ObjKind::Torp) f.v.emplace_back(id, &c);
         f.of = &m; f.n = m.size(); f.ver = contactsVer_;
     }
     return f.v;
@@ -477,5 +495,20 @@ bool evFromName(const std::string& name, Ev& out) {
     return false;
 }
 std::vector<std::string> evNames() { std::vector<std::string> v; for (auto& e : kEvNames) v.push_back(e.n); return v; }
+
+uint64_t World::stateDigest() const {
+    uint64_t h = 1469598103934665603ull;
+    auto mix = [&](const void* p, size_t n) { auto b = static_cast<const unsigned char*>(p); for (size_t i = 0; i < n; ++i) { h ^= b[i]; h *= 1099511628211ull; } };
+    auto d = [&](double v) { mix(&v, sizeof v); };
+    auto i = [&](long long v) { mix(&v, sizeof v); };
+    d(t_);
+    for (auto& s : ships) { i(s.id); i(s.side); i(int(s.status)); d(s.pos.x); d(s.pos.y); d(s.heading); d(s.speed); d(s.hull); d(s.shield); i(s.salvosLeft); i(s.torpsLeft);
+        for (auto c : s.comp) i(int(c)); }
+    for (auto& q : squads) { i(q.id); i(q.count); d(q.pos.x); d(q.pos.y); }
+    for (auto& t : torps) { i(t.id); i(t.alive); d(t.pos.x); d(t.pos.y); d(t.hp); }
+    for (auto& sd : sides) for (auto& [id, c] : sd.contacts) { i(id); i(int(c.level)); d(c.estPos.x); d(c.estPos.y); }
+    i(result_.over); i(result_.winner);
+    return h;
+}
 
 } // namespace sf

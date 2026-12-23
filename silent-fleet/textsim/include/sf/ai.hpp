@@ -116,6 +116,8 @@ private:
     void runTorpShip(World& w, Ship& s);
     void runGunShip(World& w, Ship& s);
     Ship* nearestCapital(World& w, const Ship& s, bool carriersFirst);
+    // speed-up (2026-12-21): this side's capital ships and line cruisers by index (a ship's side and class never change)
+    std::vector<size_t> capIdx_, cruIdx_; size_t capShips_ = size_t(-1); const Ship* capData_ = nullptr;
     // doctrine level 2
     int focusTarget(World& w, const Ship& s, double maxKm);   // shared target: hurt, valuable, one we can damage
     bool nurseDamaged(World& w, Ship& s);

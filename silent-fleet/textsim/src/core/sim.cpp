@@ -1,5 +1,6 @@
 // The fixed-step battle simulation (1 simulated second per step).
 #include "sf/world.hpp"
+#include "sf/grid.hpp"
 #include <algorithm>
 #include <map>
 #include <set>
@@ -79,6 +80,7 @@ static std::vector<size_t> fairOrder(size_t n, Rng& r) {
 
 // ---------------------------------------------------------------- ship movement
 void World::doShipMovement() {
+    followCentre_.clear();
     for (size_t idx : fairOrder(ships.size(), rng_)) { auto& s = ships[idx];
         if (!s.alive()) continue;
         // cloak battery
@@ -111,10 +113,17 @@ void World::doShipMovement() {
             double spread = double((s.id * 67) % 120) - 60;
             double ang = l->heading + 180 + spread;
             if (o.param <= 6) {
+                // the threat centre around this leader: the same for every follower of the leader, so worked out once
+                // per leader and position this step (speed-up 2026-12-21; same sums in the same order)
                 Vec2 c{0, 0}; int n = 0;
-                for (auto& [cid, kp] : contactList(s.side)) { const Contact& k = *kp;
-                    if (k.gone || k.kind == ObjKind::Torp || t_ - k.lastSeen > 600 || dist(k.estPos, l->pos) > 250) continue;
-                    c += k.estPos; ++n;
+                auto key = std::make_pair(s.side, l->id); auto hit = followCentre_.find(key);
+                if (hit != followCentre_.end() && hit->second.at.x == l->pos.x && hit->second.at.y == l->pos.y) { c = hit->second.c; n = hit->second.n; }
+                else {
+                    for (auto& [cid, kp] : contactList(s.side)) { const Contact& k = *kp;
+                        if (k.gone || k.kind == ObjKind::Torp || t_ - k.lastSeen > 600 || dist(k.estPos, l->pos) > 250) continue;
+                        c += k.estPos; ++n;
+                    }
+                    followCentre_[key] = {l->pos, c, n};
                 }
                 if (n > 0) ang = bearingDeg(l->pos, c * (1.0 / n)) + spread;
                 else ang = l->heading + spread * 1.5;
@@ -185,7 +194,7 @@ void World::doShipMovement() {
         s.crewAct = 0;
         if (db_.tuning.torp_react_km > 0 && s.speedSet != SpeedSet::Stop && !s.jumping) {
             double bd = db_.tuning.torp_react_km; Vec2 from;
-            for (auto& [id, kp] : contactList(s.side)) { const Contact& k = *kp;
+            for (auto& [id, kp] : torpContactList(s.side)) { const Contact& k = *kp;
                 if (k.kind != ObjKind::Torp || k.gone) continue;
                 // heard the launch but lost the track: the crew can only guess, so it weaves
                 // heard the launch but lost the track: turn away from where it was heard and run (the old "turn away" doctrine)
@@ -222,7 +231,7 @@ void World::doShipMovement() {
             double bestD = 1e18; Vec2 station;
             for (auto& cv : ships) {
                 if (!cv.alive() || cv.side != s.side || cv.cls->bays <= 0 || cv.cls->station || dist(cv.pos, s.pos) > TF.interpose_km) continue;
-                for (auto& [id, kp] : contactList(s.side)) { const Contact& k = *kp;
+                for (auto& [id, kp] : torpContactList(s.side)) { const Contact& k = *kp;
                     if (k.kind != ObjKind::Torp || k.gone || t_ - k.lastSeen > 10) continue;
                     double dk = dist(k.estPos, cv.pos); if (dk > TF.interpose_km || dk >= bestD || dk < 1e-6) continue;
                     Vec2 rel = cv.pos - k.estPos; double v = len(k.estVel); if (v < 1e-9) continue;
@@ -579,13 +588,17 @@ int World::pickGunTarget(Ship& s) {
     if (s.fire == FireMode::Return && t_ - s.lastHitT > 120 && t_ - s.underFireReportT > 120) return -1;
     if (s.gunTarget >= 0 && ok(s.gunTarget, g.range_km, ContactLevel::Contact)) return s.gunTarget;
     int best = -1; double bd = 1e18;
-    for (auto& [id, cp] : contactList(s.side)) { const Contact& c = *cp;
+    auto consider = [&](int id, const Contact& c) {
         // same test as ok(id, g.range_km, Contact), on the entry we already hold (no second map lookup)
-        if (c.gone || c.kind != ObjKind::Ship || c.level < ContactLevel::Contact || t_ - c.lastSeen > 5) continue;
+        if (c.gone || c.kind != ObjKind::Ship || c.level < ContactLevel::Contact || t_ - c.lastSeen > 5) return;
         double d = dist(s.pos, c.estPos);
-        if (!(d <= g.range_km)) continue;
+        if (!(d <= g.range_km)) return;
         if (d < bd) { bd = d; best = id; }
-    }
+    };
+    // speed-up (2026-12-21): during doGunnery only fresh ship contacts can pass, and none turns fresh until the next
+    // sensor sweep, so scan the shortlist doGunnery built (same order, same test)
+    if (gunCandsOn_) for (auto& [id, cp] : gunCands_[size_t(s.side)]) consider(id, *cp);
+    else for (auto& [id, cp] : shipContactList(s.side)) consider(id, *cp);
     return best;
 }
 
@@ -630,6 +643,11 @@ void World::fireSalvo(Ship& s, int targetObj, const Contact& c, bool secondary) 
 }
 
 void World::doGunnery() {
+    gunCands_.assign(sides.size(), {});
+    for (size_t i = 0; i < sides.size(); ++i)
+        for (auto& [id, cp] : shipContactList(int(i))) { const Contact& c = *cp;
+            if (!c.gone && c.level >= ContactLevel::Contact && t_ - c.lastSeen <= 5) gunCands_[i].emplace_back(id, cp); }
+    gunCandsOn_ = true;
     for (size_t idx : fairOrder(ships.size(), rng_)) { auto& s = ships[idx];
         if (!s.alive() || !s.cls->gun.present() || s.salvosLeft <= 0 || s.jumping) continue;
         if (s.fire == FireMode::Hold || s.comp[size_t(Comp::Guns)] == CompState::Destroyed || t_ < s.gunReadyT) continue;
@@ -639,6 +657,7 @@ void World::doGunnery() {
         if (tgt < 0) continue;
         fireSalvo(s, tgt, *contact(s.side, tgt));
     }
+    gunCandsOn_ = false;
     if (db_.tuning.secondary > 0) doSecondaries();
 }
 
@@ -958,13 +977,19 @@ void World::doAirCombat() {
 }
 
 void World::doAA() {
+    const std::vector<int> live = liveSquads();   // once per step, not once per ship (no squadron launches during AA fire; dead ones are skipped below)
+    // speed-up (2026-12-21): a grid of the squadrons (they don't move during AA fire); each gun only looks at nearby
+    // cells, and the hits are put back in list order so ties go the same way as before
+    SensorGrid grid; grid.build(live.size(), [&](size_t k) { return squads[size_t(live[k])].pos; });
+    std::vector<int> near;
     for (auto& s : ships) {
         if (!s.alive() || (s.cls->aa_rating <= 0 && s.cls->pd_rating <= 0)) continue;
         double r = s.cls->aa_range_km;
         if (s.cls->aa_rating > 0) {
             // gunnery officers pick torpedo-laden bombers first, then the nearest threat
             Squadron* best = nullptr; double bd = 1e18;
-            for (int qi : liveSquads()) { auto& q = squads[size_t(qi)]; if (!q.alive() || q.side == s.side) continue;
+            grid.query(s.pos, r, near); std::sort(near.begin(), near.end());
+            for (int k : near) { auto& q = squads[size_t(live[size_t(k)])]; if (!q.alive() || q.side == s.side) continue;
                 double d = dist(q.pos, s.pos); if (d > r) continue;
                 double score = d - (q.torpsEach > 0 ? 100 : 0);
                 if (score < bd) { bd = score; best = &q; } }

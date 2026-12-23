@@ -181,7 +181,12 @@ std::string Reporter::format(const Event& e) const {
         break;
     }
     case Ev::SquadronOnTarget: msg = e.subject >= 0 ? fmt("On target, %s in sight soon. Beginning attack run.", subj().c_str()) : std::string("On station. Eyes open."); break;
-    case Ev::StrikeReleased: msg = fmt("Torpedoes away, %d fish on %s! Heading home.", e.count, subj().c_str()); break;
+    case Ev::StrikeReleased: {
+        const Squadron* q = w_.squad(e.actor);
+        msg = q && q->torpsEach > 0 ? fmt("Torpedoes away, %d fish on %s! Coming round for another pass.", e.count, subj().c_str())
+                                    : fmt("Torpedoes away, %d fish on %s! Heading home.", e.count, subj().c_str());
+        break;
+    }
     case Ev::AirCombat: if (const Squadron* q = w_.squad(e.actor)) if (q->cls->role == CraftRole::Bomber || q->cls->role == CraftRole::HeavyBomber) { msg = "Fighters on us! Close up and keep going."; break; }
         msg = fmt("Tally ho! Engaging %s.", subj().c_str()); break;
     case Ev::SquadronDestroyed: {

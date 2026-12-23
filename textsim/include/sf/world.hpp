@@ -110,6 +110,8 @@ struct Squadron {
     int target = -1;      // Strike: enemy object id
     Vec2 point;           // Scout / Strike fallback point
     int torpsEach = 0;
+    int runsLeft = 1;     // bomber passes still to make (tuning bomber_runs); each drops an equal share of the load
+    bool swinging = false; // between passes: opening out past the target before turning in again (toward point)
     double launchedT = 0, enduranceLeft_s = 0, boostLeft_s = 0;
     int engagedWith = -1; bool arrivedReported = false, bingoReported = false;
     double searchUntil = -1;

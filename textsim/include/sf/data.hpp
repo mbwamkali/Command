@@ -117,6 +117,7 @@ struct Tuning {
     double strike_coord = 0, strike_cap_light = 8, strike_cap_capital = 24;       // 1: the fleet caps bombers sent at one target (any battle)
     double deck_reserve = 0, deck_reserve_h = 2;                                                      // > 0: share of carriers holding their deck until enemy carriers are found
     double bb_screen = 0, bb_screen_km = 90;                                      // 1: battleships ride with the carriers and engage only what comes near them
+    double bomber_runs = 1, bomber_swing_km = 22;                                 // 2: bombers drop half the load, open out past the target and come back for a second pass
     double break_off_hull = 0;                                                    // > 0: a gun ship below this share of hull falls back to the carriers (any battle)
     // card 6: repair time grows with how advanced a system is (x the ship's repair_s, or x rebuild_base_h for a station's yard)
     double tech_engines = 1.5, tech_sensors = 3, tech_guns = 2, tech_shieldgen = 4, tech_bays = 2, tech_stores = 1, tech_yard = 1.5;

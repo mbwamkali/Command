@@ -301,7 +301,7 @@ void World::doLaunches() {
         if (!sides[s.side].ai) std::transform(q.callsign.begin(), q.callsign.end(), q.callsign.begin(), ::tolower);
         q.count = q.launched = n; q.home = s.id; q.pos = s.pos; q.prevPos = s.pos; q.heading = s.heading; q.prevHeading = s.heading;
         q.skill = s.skill; q.mission = Mission(r.mission); q.target = r.target; q.point = r.point; q.guard = r.guard; q.groupTag = r.groupTag;
-        if (cc->torps > 0) { int each = std::min(cc->torps, s.airTorps / n); q.torpsEach = each; s.airTorps -= each * n; }
+        if (cc->torps > 0) { int each = std::min(cc->torps, s.airTorps / n); q.torpsEach = each; s.airTorps -= each * n; q.runsLeft = std::max(1, std::min(each, int(db_.tuning.bomber_runs))); }
         q.launchedT = t_; q.enduranceLeft_s = cc->endurance_min * 60; q.boostLeft_s = cc->boost_min * 60;
         s.lastLaunchT = t_; s.baysOpenUntil = t_ + (30 + db_.tuning.bay_raise_s) * deckMul(s.side);
         squads.push_back(q);
@@ -426,12 +426,26 @@ void World::doSquadronMovement() {
             if (ownEyes) tp = ts->pos;
             if (!q.arrivedReported && dist(q.pos, tp) < 40) { q.arrivedReported = true; ev(q.side, 2, Ev::SquadronOnTarget, q.id, q.target, q.count); }
             useBoost = true;
+            if (q.swinging) {
+                // between passes: open out past the target, outside its AA, then turn in for the next run
+                if (dist(q.pos, q.point) < 2) q.swinging = false;
+                else { goal = q.point; haveGoal = true; break; }
+            }
             if (ownEyes && q.torpsEach > 0 && dTrue <= q.cls->release_km) {
                 const TorpClass* tc = db_.torp(q.cls->torp_type);
-                int n = q.torpsEach * q.count;
+                const int drop = q.runsLeft > 1 ? (q.torpsEach + q.runsLeft - 1) / q.runsLeft : q.torpsEach;
+                int n = drop * q.count;
                 if (tc) {
                     Vec2 lead = ts->pos + objVel(ts->id) * (dTrue / kmhToKms(tc->speed_kmh));
                     for (int k = 0; k < n; ++k) spawnTorp(q.side, q.id, tc, q.pos + Vec2(rng_.normal() * 0.3, rng_.normal() * 0.3), normDeg(bearingDeg(q.pos, lead) + rng_.normal() * 3 * db_.tuning.sk(db_.tuning.bomber_aim, crewSkill(q.side, q.skill))), ts->id);
+                }
+                q.torpsEach -= drop; --q.runsLeft;
+                if (q.torpsEach > 0 && q.runsLeft > 0) {
+                    // fly on past the target and swing wide, then come back for the next pass
+                    q.swinging = true;
+                    q.point = ts->pos + headingVec(normDeg(q.heading + (q.id % 2 ? 50 : -50))) * db_.tuning.bomber_swing_km;
+                    ev(q.side, 2, Ev::StrikeReleased, q.id, q.target, n);
+                    goal = q.point; haveGoal = true; break;
                 }
                 q.torpsEach = 0;
                 ev(q.side, 2, Ev::StrikeReleased, q.id, q.target, n);

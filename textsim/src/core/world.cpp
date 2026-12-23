@@ -504,7 +504,7 @@ uint64_t World::stateDigest() const {
     d(t_);
     for (auto& s : ships) { i(s.id); i(s.side); i(int(s.status)); d(s.pos.x); d(s.pos.y); d(s.heading); d(s.speed); d(s.hull); d(s.shield); i(s.salvosLeft); i(s.torpsLeft);
         for (auto c : s.comp) i(int(c)); }
-    for (auto& q : squads) { i(q.id); i(q.count); d(q.pos.x); d(q.pos.y); }
+    for (auto& q : squads) { i(q.id); i(q.count); d(q.pos.x); d(q.pos.y); i(q.torpsEach); i(q.runsLeft); i(q.swinging); }
     for (auto& t : torps) { i(t.id); i(t.alive); d(t.pos.x); d(t.pos.y); d(t.hp); }
     for (auto& sd : sides) for (auto& [id, c] : sd.contacts) { i(id); i(int(c.level)); d(c.estPos.x); d(c.estPos.y); }
     i(result_.over); i(result_.winner);

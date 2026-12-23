@@ -42,7 +42,7 @@ bool FSFServiceTable::RunTest(const FString& Parameters)
 		}
 		TestTrue(TEXT("the table picture has BB-1"), BB >= 0);
 		TestFalse(TEXT("fog of war: no enemy ship names"), bEnemyNamed);
-		TestTrue(TEXT("the plot log came with it"), F.log && F.log->size() > 0);
+		TestTrue(TEXT("the plot log came with it"), F.log != nullptr);   // empty at t=0: nothing has happened yet
 
 		sf::RemoteMenu M;
 		TestTrue(TEXT("the service sends BB-1's order menu"), R.Menu(BB, TEXT("ship"), M) && M.items.size() > 3);
@@ -50,6 +50,8 @@ bool FSFServiceTable::RunTest(const FString& Parameters)
 
 		const FString Answer = R.Exec(TEXT("speed bb1 flank"));
 		TestTrue(TEXT("a typed order is answered under the hull number: ") + Answer, Answer.Contains(TEXT("BB-1")));
+		for (int32 I = 0; I < 50 && !(R.Frame().log && R.Frame().log->size() > 0); ++I) { R.Poll(); FPlatformProcess::Sleep(0.02f); }
+		TestTrue(TEXT("the answer reached the plot log"), R.Frame().log && R.Frame().log->size() > 0);
 
 		R.SetRate(600.f);
 		const double Until = FPlatformTime::Seconds() + 10.0;
@@ -60,6 +62,7 @@ bool FSFServiceTable::RunTest(const FString& Parameters)
 		R.Close();
 	}
 	FPlatformProcess::TerminateProc(Proc, true);
+	FPlatformProcess::WaitForProc(Proc);
 	FPlatformProcess::CloseProc(Proc);
 	return true;
 }

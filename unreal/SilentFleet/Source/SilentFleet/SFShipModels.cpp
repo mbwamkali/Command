@@ -320,8 +320,10 @@ void ASFShipModels::Tick(float DeltaSeconds)
 	const double PxPerKm = B->UnitsPerKm / Map.UnitsPerPixel;
 
 	// backdrop: centred under the view and a little bigger than it (the plane mesh is 100 uu square)
-	const double Span = FMath::Max(Map.W, Map.H) * Map.UnitsPerPixel * 1.6;
-	Backdrop->SetWorldLocation(FVector(Map.Center.X, Map.Center.Y, -2000.0));
+	// it lies 20 m under the ships; when the view tilts, slide it north so it stays under the screen
+	const double C = FMath::Clamp(Map.Tilt, 0.2, 1.0), TanTilt = FMath::Sqrt(1.0 - C * C) / C;
+	const double Span = FMath::Max(Map.W, Map.H / C) * Map.UnitsPerPixel * 1.6;
+	Backdrop->SetWorldLocation(FVector(Map.Center.X + 2000.0 * TanTilt, Map.Center.Y, -2000.0));
 	Backdrop->SetWorldScale3D(FVector(Span / 100.0, Span / 100.0, 1.0));
 
 	TSet<int32> Want;

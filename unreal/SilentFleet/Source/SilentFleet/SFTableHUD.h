@@ -52,7 +52,8 @@ private:
 	void Panel(float X, float Y, float W, float H);
 	// zoom-in ships: the 3D models under the silhouettes, and the effects drawn over them
 	TWeakObjectPtr<class ASFShipModels> Models;
-	bool bWorldTable = false;   // the world draws the table background this frame (models on)
+	bool bWorldTable = false;
+	float TiltY = 1.f;          // this frame's north-south squeeze from the tilt   // the world draws the table background this frame (models on)
 	float ModelBlendFor(const FSFTableMarker& M) const; // 0 = silhouette only, 1 = model only
 	FSFTableEffects Effects;
 };

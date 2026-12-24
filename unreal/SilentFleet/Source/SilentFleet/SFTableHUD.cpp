@@ -148,7 +148,7 @@ void ASFTableHUD::Ring(const FVector2D& C, double R, const FLinearColor& Col, bo
 	{
 		if (bDashed && (i & 1)) continue;
 		const double A0 = 2 * PI * i / N, A1 = 2 * PI * (i + 1) / N;
-		Line(C.X + R * FMath::Cos(A0), C.Y + R * FMath::Sin(A0), C.X + R * FMath::Cos(A1), C.Y + R * FMath::Sin(A1), Col, 1.2f);
+		Line(C.X + R * FMath::Cos(A0), C.Y + R * TiltY * FMath::Sin(A0), C.X + R * FMath::Cos(A1), C.Y + R * TiltY * FMath::Sin(A1), Col, 1.2f); // a circle on the table
 	}
 	if (!Text.IsEmpty() && R > 30.0) DrawText(Text, Col, C.X + R * 0.707 + 3, C.Y - R * 0.707 - 16, GEngine->GetSmallFont());
 }
@@ -190,7 +190,7 @@ void ASFTableHUD::Ship(const FSFTableMarker& M, const FVector2D& P, const FLinea
 	}
 	// compass heading -> screen: 0 = up, 90 = right
 	const float Rad = FMath::DegreesToRadians(M.Heading);
-	const FVector2D Fwd(FMath::Sin(Rad), -FMath::Cos(Rad)), Side(FMath::Cos(Rad), FMath::Sin(Rad));
+	const FVector2D Fwd(FMath::Sin(Rad), -FMath::Cos(Rad) * TiltY), Side(FMath::Cos(Rad), FMath::Sin(Rad) * TiltY); // on the (tilted) table
 	TArray<FVector2D> Poly;
 	for (const FVector2D& V : L) Poly.Add(P + Fwd * V.X + Side * V.Y);
 	Fill(Poly, P, A(Col, 0.27f * Alpha));
@@ -226,7 +226,7 @@ void ASFTableHUD::Torpedo(const FSFTableMarker& M, const FVector2D& P, const FLi
 {
 	// a slim dart along its heading with a wake behind it, so torpedoes read as torpedoes, not specks
 	const float Rad = FMath::DegreesToRadians(M.Heading);
-	const FVector2D Fwd(FMath::Sin(Rad), -FMath::Cos(Rad)), Side(FMath::Cos(Rad), FMath::Sin(Rad));
+	const FVector2D Fwd(FMath::Sin(Rad), -FMath::Cos(Rad) * TiltY), Side(FMath::Cos(Rad), FMath::Sin(Rad) * TiltY); // on the (tilted) table
 	const TArray<FVector2D> Dart = {P + Fwd * 7.f, P - Fwd * 5.f + Side * 3.5f, P - Fwd * 2.5f, P - Fwd * 5.f - Side * 3.5f};
 	Fill(Dart, P, A(Col, 0.85f * Alpha));
 	Outline(Dart, A(Col, Alpha), 1.2f);
@@ -265,6 +265,7 @@ void ASFTableHUD::DrawHelp(float W, float H)
 		{TEXT("Q  C  F"), TEXT("quiet, cruise, flank speed")},
 		{TEXT("R  G"), TEXT("all radar rings, all gun rings")},
 		{TEXT("N"), TEXT("names")},
+		{TEXT("T"), TEXT("tilt the table to see the ships from the side")},
 		{TEXT("O"), TEXT("fold the orders panel")},
 		{TEXT("E"), TEXT("exact enemy damage (testing)")},
 		{TEXT("Hover"), TEXT("shows a label left out where ships bunch up")},
@@ -332,6 +333,7 @@ void ASFTableHUD::DrawHUD()
 	const FSFTableMap& Map = PC->Map;
 	const double SpanUU = 10.0 * B->UnitsPerKm;
 	PxPerKm = B->UnitsPerKm / Map.UnitsPerPixel;
+	TiltY = float(Map.Tilt);
 
 	// grid every 1/5/10/25/50 spans, heavier every fifth line
 	double Step = 100.0;

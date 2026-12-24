@@ -18,5 +18,6 @@ public:
 
 	UPROPERTY(VisibleAnywhere, Category = "Silent Fleet") TObjectPtr<UCameraComponent> Camera;
 
-	void SetView(const FVector2D& Center, double OrthoWidth);
+	// TiltDeg: how far the camera leans back from looking straight down (it looks north, so ship sides show)
+	void SetView(const FVector2D& Center, double OrthoWidth, double TiltDeg = 0.0);
 };

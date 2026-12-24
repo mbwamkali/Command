@@ -143,7 +143,8 @@ void FSFTableEffects::Draw(UCanvas* C, const FSFTableMap& Map, double PxPerKm, c
 		const FVector2D P = Map.ToScreen(M.Location);
 		const float LenPx = float(M.LengthKm * PxPerKm);
 		if (LenPx < 12.f || !Visible(P, LenPx)) continue;
-		const FVector2D F = Fwd2(M.Heading), S(-F.Y, F.X); // S: starboard on screen
+		FVector2D F = Fwd2(M.Heading), S(-F.Y, F.X); // S: starboard on screen
+		F.Y *= Map.Tilt; S.Y *= Map.Tilt;            // lying on the tilted table
 		const float Sp = SpeedLevel(M.Speed);
 		if (Sp > 0.f)
 		{

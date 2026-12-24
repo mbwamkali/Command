@@ -9,7 +9,7 @@ ASFTablePawn::ASFTablePawn()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(RootComponent);
-	Camera->SetRelativeRotation(FRotator(-90.0, 0.0, 0.0)); // look down; screen up = +X = north
+	Camera->SetRelativeRotation(FRotator(-90.0, 0.0, 0.0)); // look down; screen up = +X = north (SetView tilts it)
 	Camera->ProjectionMode = ECameraProjectionMode::Orthographic;
 	Camera->OrthoWidth = 400000.f;
 	Camera->bConstrainAspectRatio = false;
@@ -24,8 +24,11 @@ ASFTablePawn::ASFTablePawn()
 	Camera->OrthoFarClipPlane = 300000.f;
 }
 
-void ASFTablePawn::SetView(const FVector2D& Center, double OrthoWidth)
+void ASFTablePawn::SetView(const FVector2D& Center, double OrthoWidth, double TiltDeg)
 {
-	SetActorLocation(FVector(Center.X, Center.Y, 100000.0));
+	// the camera looks at the table centre from 1000 m away along its view line, pitched -90 + tilt
+	const FRotator Rot(-90.0 + TiltDeg, 0.0, 0.0);
+	SetActorLocation(FVector(Center.X, Center.Y, 0.0) - Rot.Vector() * 100000.0);
+	Camera->SetRelativeRotation(Rot);
 	Camera->SetOrthoWidth(float(OrthoWidth));
 }

@@ -141,12 +141,18 @@ void FSFTableEffects::Draw(UCanvas* C, const FSFTableMap& Map, double PxPerKm, c
 		if (Sp > 0.f)
 		{
 			const FLinearColor Eng = M.bOwn ? FLinearColor(0.45f, 0.8f, 1.f) : FLinearColor(1.f, 0.5f, 0.3f);
-			for (const FVector& E : SFShips::EnginePoints(M.TypeCode))
+			// small on screen: the engines merge, so one dim glow; up close each bell glows with its plume
+			const TArray<FVector> Pts = SFShips::EnginePoints(M.TypeCode);
+			const float Near = FMath::Clamp((LenPx - 12.f) / 80.f, 0.f, 1.f);
+			for (int32 e = 0; e < Pts.Num(); ++e)
 			{
-				const FVector2D Q = P + F * (E.X * LenPx) + S * (E.Y * LenPx);
-				const float R = FMath::Max(2.5f, LenPx * 0.045f);
-				Glow(C, Q, R * (1.2f + Sp), Eng, 0.9f * Flick);
-				Streak(C, Q - F * (R * (2.f + 7.f * Sp)), Q, R * 1.3f, Eng, 0.55f * Sp);
+				if (Near < 0.3f && e > 0) break;
+				const FVector& E = Pts[e];
+				const FVector2D Q = P + F * (E.X * LenPx) + S * (Near < 0.3f ? 0.f : E.Y * LenPx);
+				const float R = FMath::Max(1.5f, LenPx * 0.045f);
+				const float Al = (0.25f + 0.65f * Near) * Flick / FMath::Sqrt(float(Near < 0.3f ? 1 : Pts.Num()));
+				Glow(C, Q, R * (1.2f + Sp), Eng, Al);
+				Streak(C, Q - F * (R * (2.f + 7.f * Sp)), Q, R * 1.3f, Eng, 0.55f * Sp * Al);
 			}
 		}
 		const float Hull = M.bOwn ? M.HullFrac : (M.StatusLevel > 0 ? M.HullEst : -1.f);
@@ -203,8 +209,8 @@ void FSFTableEffects::Draw(UCanvas* C, const FSFTableMap& Map, double PxPerKm, c
 		const FVector2D D = (P - O).GetSafeNormal();
 		const float Tail = FMath::Clamp(float(FVector2D::Distance(P, O)), 0.f, 26.f);
 		const FLinearColor& Col = S.bOwn ? OwnFire : FoeFire;
-		Streak(C, P - D * Tail, P, 2.4f, Col, 0.9f);
-		Glow(C, P, 3.5f, Col, 0.9f);
+		Streak(C, P - D * Tail, P, 2.f, Col, 0.7f);
+		Glow(C, P, 2.5f, Col, 0.6f);
 	}
 	// bursts
 	for (const FBurst& X : Bursts)

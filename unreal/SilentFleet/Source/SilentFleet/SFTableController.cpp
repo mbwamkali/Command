@@ -197,7 +197,7 @@ void ASFTableController::PlayerTick(float DeltaTime)
 		double Zoom = 0.0;
 		if (FParse::Value(FCommandLine::Get(), TEXT("SFZoom="), Zoom) && Zoom > 0.0) { UnitsPerPixel = FMath::Clamp(Zoom, 0.125, 20000.0); UpdateMap(); }
 		if (FParse::Value(FCommandLine::Get(), TEXT("SFFocus="), Arg))
-			for (const FSFTableMarker& M : B->GetMarkers()) if (M.bOwn && M.Desig == Arg) FollowId = M.Id;
+			for (const FSFTableMarker& M : B->GetMarkers()) if (M.Desig == Arg || M.Label == Arg) FollowId = M.Id; // own bb1, or a contact like K1
 	}
 	if (FollowId >= 0)
 	{

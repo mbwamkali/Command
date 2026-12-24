@@ -241,4 +241,11 @@ bool SFShips::ShowsModel(bool bOwn, bool bShip, bool bIdentified, bool bLost, co
 	return bOwn || (bIdentified && !bLost);
 }
 
+float SFShips::TurretAngle(float Want, float Min, float Max)
+{
+	for (float A : {Want, Want + 360.f, Want - 360.f, Want + 720.f, Want - 720.f}) if (A >= Min && A <= Max) return A;
+	auto Gap = [](float A, float B) { return FMath::Abs(FMath::FindDeltaAngleDegrees(A, B)); };
+	return Gap(Want, Min) <= Gap(Want, Max) ? Min : Max;
+}
+
 float SFShips::ModelBlend(float LengthPx) { return FMath::Clamp((LengthPx - ModelStartPx) / (ModelFullPx - ModelStartPx), 0.f, 1.f); }

@@ -8,6 +8,11 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Dom/JsonObject.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 #include "Misc/PackageName.h"
 #include "Misc/Parse.h"
 #include "SFBattleManager.h"
@@ -133,10 +138,11 @@ void ASFShipModels::Paint(FModel& M, bool bOwn, bool bWreck)
 {
 	const int32 Look = bWreck ? 2 : bOwn ? 0 : 1;
 	if (M.bImported)
-	{
-		UStaticMeshComponent* C = M.Parts[0];
-		for (int32 i = 0; i < C->GetNumMaterials(); ++i) C->SetMaterial(i, Mat(M.Roles.IsValidIndex(i) ? M.Roles[i] : ESFPartRole::Hull, Look));
-	}
+		for (UStaticMeshComponent* C : M.Parts)
+		{
+			const TArray<FName> Slots = C->GetMaterialSlotNames();
+			for (int32 i = 0; i < C->GetNumMaterials(); ++i) C->SetMaterial(i, Mat(Slots.IsValidIndex(i) ? RoleFromSlot(Slots[i].ToString()) : ESFPartRole::Hull, Look));
+		}
 	else for (int32 i = 0; i < M.Parts.Num(); ++i) M.Parts[i]->SetMaterial(0, Mat(M.Roles[i], Look));
 	M.bOwn = bOwn; M.bWreck = bWreck;
 }
@@ -174,14 +180,32 @@ ASFShipModels::FModel ASFShipModels::Acquire(const FString& Type, bool bOwn, boo
 			Imported.Add(Type, Found);
 		}
 		UStaticMesh* Real = Imported.FindRef(Type);
-		if (Real)
+		const FTurretSet* TS = TurretSetFor(Type);
+		if (TS)
+		{
+			// hull and turning turrets, all at one scale: the ship's length is 100 uu at root scale 1
+			const double K = 100.0 / TS->LengthCm;
+			UStaticMeshComponent* H = Part(TS->Hull);
+			H->SetRelativeScale3D(FVector(K));
+			M.bImported = true; M.Parts.Add(H);
+			for (const FTurretSet::FMount& Mt : TS->Mounts)
+			{
+				UStaticMeshComponent* C = Part(Mt.Mesh);
+				C->SetRelativeLocation(Mt.PosCm * K);
+				C->SetRelativeRotation(Mt.Rot);
+				C->SetRelativeScale3D(FVector(K));
+				M.Parts.Add(C);
+				FTurret T; T.C = C; T.Mount = Mt.Rot; T.Min = Mt.Min; T.Max = Mt.Max; T.Angle = FMath::Clamp(0.f, Mt.Min, Mt.Max);
+				M.Turrets.Add(T);
+			}
+		}
+		else if (Real)
 		{
 			// imported at 1 uu = 1 cm, bow +X, centred: scale so its length is one ship length (100 uu at root scale 1)
 			UStaticMeshComponent* C = Part(Real);
 			const float Len = FMath::Max(1.f, float(Real->GetBounds().BoxExtent.X * 2.0));
 			C->SetRelativeScale3D(FVector(100.f / Len));
 			M.bImported = true; M.Parts.Add(C);
-			for (const FStaticMaterial& S : Real->GetStaticMaterials()) M.Roles.Add(RoleFromSlot(S.MaterialSlotName.ToString()));
 		}
 		else
 			for (const FSFShipPart& Pt : SFShips::Recipe(Type))
@@ -205,6 +229,69 @@ ASFShipModels::FModel ASFShipModels::Acquire(const FString& Type, bool bOwn, boo
 	M.bUsed = true;
 	M.Root->SetVisibility(true, true);
 	return M;
+}
+
+const ASFShipModels::FTurretSet* ASFShipModels::TurretSetFor(const FString& Type)
+{
+	if (const TSharedPtr<FTurretSet>* Found = TurretSets.Find(Type)) return Found->Get();
+	TSharedPtr<FTurretSet>& Set = TurretSets.Add(Type);
+	// made by Tools/import_models.py from the art thread's turning/ folder: <TYPE>_Hull, <TYPE>_TurretA.., <TYPE>.mounts.json
+	const FString JsonPath = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Ships"), Type + TEXT(".mounts.json"));
+	const FString HullPkg = FString::Printf(TEXT("/Game/Ships/%s_Hull"), *Type);
+	FString Text;
+	if (!FPackageName::DoesPackageExist(HullPkg) || !FFileHelper::LoadFileToString(Text, *JsonPath)) return nullptr;
+	TSharedPtr<FJsonObject> Root;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid()) { UE_LOG(LogTemp, Warning, TEXT("SFShipModels: bad %s"), *JsonPath); return nullptr; }
+	auto Vec = [](const TSharedPtr<FJsonObject>& O, const TCHAR* Key, double Scale) -> FVector
+	{
+		const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
+		if (!O->TryGetArrayField(Key, A) || A->Num() < 3) return FVector::ZeroVector;
+		return SFShips::FromGltf((*A)[0]->AsNumber(), (*A)[1]->AsNumber(), (*A)[2]->AsNumber(), Scale);
+	};
+	TSharedPtr<FTurretSet> S = MakeShared<FTurretSet>();
+	S->Hull = Load<UStaticMesh>(*FString::Printf(TEXT("%s.%s_Hull"), *HullPkg, *Type));
+	S->LengthCm = FMath::Max(1.0, Root->GetNumberField(TEXT("length_m")) * 100.0);
+	if (!S->Hull) return nullptr;
+	Keep.Add(S->Hull);
+	const TArray<TSharedPtr<FJsonValue>>* Mounts = nullptr;
+	if (Root->TryGetArrayField(TEXT("mounts"), Mounts))
+		for (const TSharedPtr<FJsonValue>& V : *Mounts)
+		{
+			const TSharedPtr<FJsonObject> O = V->AsObject(); if (!O) continue;
+			FString Mesh; O->TryGetStringField(TEXT("mesh"), Mesh);            // "bb-turret-a"
+			FString Letter; Mesh.Split(TEXT("-"), nullptr, &Letter, ESearchCase::IgnoreCase, ESearchDir::FromEnd);
+			const FString Name = FString::Printf(TEXT("%s_Turret%s"), *Type, *Letter.ToUpper());
+			UStaticMesh* TM = Load<UStaticMesh>(*FString::Printf(TEXT("/Game/Ships/%s.%s"), *Name, *Name));
+			if (!TM) { UE_LOG(LogTemp, Warning, TEXT("SFShipModels: no turret mesh %s"), *Name); continue; }
+			Keep.Add(TM);
+			FTurretSet::FMount Mt; Mt.Mesh = TM; Mt.PosCm = Vec(O, TEXT("pos"), 100.0);
+			const FVector Fwd = Vec(O, TEXT("forward"), 1.0).GetSafeNormal(), Up = Vec(O, TEXT("up"), 1.0).GetSafeNormal();
+			Mt.Rot = FRotationMatrix::MakeFromXZ(Fwd.IsNearlyZero() ? FVector::ForwardVector : Fwd, Up.IsNearlyZero() ? FVector::UpVector : Up).ToQuat();
+			const TArray<TSharedPtr<FJsonValue>>* Turn = nullptr;
+			if (O->TryGetArrayField(TEXT("turn"), Turn) && Turn->Num() >= 2) { Mt.Min = float((*Turn)[0]->AsNumber()); Mt.Max = float((*Turn)[1]->AsNumber()); }
+			S->Mounts.Add(Mt);
+		}
+	UE_LOG(LogTemp, Log, TEXT("SFShipModels: %s in parts, %d turrets"), *Type, S->Mounts.Num());
+	Set = S;
+	return Set.Get();
+}
+
+void ASFShipModels::AimTurrets(FModel& M, const FVector* Target, float RealDt)
+{
+	const float MaxStep = 45.f * RealDt; // degrees a turret can turn per real second: visible, not instant
+	for (FTurret& T : M.Turrets)
+	{
+		float Want = FMath::Clamp(0.f, T.Min, T.Max); // nothing to aim at: back to rest
+		if (Target)
+		{
+			// the target in the mount's own frame (X along the guns at rest, Z its up); Unreal yaw is minus the models' angle
+			const FTransform MountW = FTransform(T.Mount, T.C->GetRelativeLocation()) * M.Root->GetComponentTransform();
+			const FVector D = MountW.InverseTransformVectorNoScale(*Target - MountW.GetLocation());
+			if (FVector2D(D.X, D.Y).SizeSquared() > 1e-6) Want = SFShips::TurretAngle(-FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X)), T.Min, T.Max);
+		}
+		T.Angle += FMath::Clamp(Want - T.Angle, -MaxStep, MaxStep); // the range is one stretch, so turn straight through it
+		T.C->SetRelativeRotation(T.Mount * FRotator(0.f, -T.Angle, 0.f).Quaternion());
+	}
 }
 
 void ASFShipModels::Release(int32 Key)
@@ -246,13 +333,39 @@ void ASFShipModels::Tick(float DeltaSeconds)
 		++Shown;
 	};
 
-	for (const FSFTableMarker& Mk : B->GetMarkers())
+	const TArray<FSFTableMarker> Markers = B->GetMarkers();
+	TArray<FSFShot> Shots; TArray<FSFHit> Hits; TArray<FSFFlak> Flak; float SimT = 0.f;
+	B->GetWeaponsFire(Shots, Hits, Flak, SimT);
+	const double Now = GetWorld()->GetRealTimeSeconds();
+	const float RealDt = LastRealTime < 0.0 ? 0.f : float(FMath::Min(Now - LastRealTime, 0.25));
+	LastRealTime = Now;
+	for (const FSFTableMarker& Mk : Markers)
 	{
 		const bool bShip = Mk.Kind == ESFObjKind::Ship;
 		if (!SFShips::ShowsModel(Mk.bOwn, bShip, Mk.Level == ESFContactLevel::Identified, Mk.bLost, Mk.TypeCode)) continue;
 		const double LenPx = Mk.LengthKm * PxPerKm;
 		if (LenPx < SFShips::ModelStartPx || !OnScreen(Mk.Location, LenPx)) continue;
 		Place(Mk.Id, Mk.TypeCode, Mk.bOwn, false, Mk.Location, Mk.Heading, Mk.LengthKm, 0.f, 0.f);
+		FModel* M = Live.Find(Mk.Id);
+		if (!M || M->Turrets.Num() == 0) continue;
+		// turrets follow what the ship is shooting at (a shell just fired from here), else the nearest enemy ship in
+		// gun range, else go back to rest. Looks only: the sim decides who fires.
+		for (const FSFShot& S : Shots)
+			if (S.bOwn == Mk.bOwn && FVector::Dist2D(S.Origin, Mk.Location) < 0.5 * B->UnitsPerKm) { M->AimAt = S.Aim; M->AimUntil = Now + 4.0; }
+		const FVector* Target = Now < M->AimUntil ? &M->AimAt : nullptr;
+		FVector Nearest = FVector::ZeroVector;
+		if (!Target)
+		{
+			const double Reach = (Mk.GunMaxKm > 0.f ? Mk.GunMaxKm : 40.0) * B->UnitsPerKm;
+			double Best = Reach * Reach;
+			for (const FSFTableMarker& O : Markers)
+				if (O.bOwn != Mk.bOwn && O.Kind == ESFObjKind::Ship && !O.bLost)
+				{
+					const double D2 = FVector::DistSquared2D(O.Location, Mk.Location);
+					if (D2 < Best) { Best = D2; Nearest = O.Location; Target = &Nearest; }
+				}
+		}
+		AimTurrets(*M, Target, RealDt);
 	}
 	// wrecks roll over and settle, then stay as dark hulks while their marker lasts
 	for (const FSFWreck& K : B->GetWrecks())

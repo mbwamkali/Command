@@ -35,6 +35,14 @@ bool FSFShipRecipes::RunTest(const FString& Parameters)
 	TestFalse(TEXT("Aircraft"), SFShips::ShowsModel(true, false, true, false, TEXT("VT")));
 	TestFalse(TEXT("Torpedo"), SFShips::ShowsModel(true, false, true, false, TEXT("T")));
 
+	// turrets: inside the range as given, wrapped by 360 when the range runs past 180, else parked at the nearer end
+	TestEqual(TEXT("Turret: plain"), SFShips::TurretAngle(30.f, -150.f, 150.f), 30.f);
+	TestEqual(TEXT("Turret: range past 180"), SFShips::TurretAngle(170.f, -204.f, 24.f), -190.f);
+	TestEqual(TEXT("Turret: parks at the nearer end"), SFShips::TurretAngle(170.f, -150.f, 150.f), 150.f);
+	TestEqual(TEXT("Turret: parks at the other end"), SFShips::TurretAngle(-175.f, -150.f, 150.f), -150.f);
+	TestTrue(TEXT("glTF up is Unreal Z"), SFShips::FromGltf(0, 1, 0, 1).Equals(FVector(0, 0, 1)));
+	TestTrue(TEXT("glTF starboard is Unreal Y"), SFShips::FromGltf(0, 0, 1, 1).Equals(FVector(0, 1, 0)));
+
 	// crossfade
 	TestEqual(TEXT("Far out: silhouette only"), SFShips::ModelBlend(20.f), 0.f);
 	TestEqual(TEXT("Close: model only"), SFShips::ModelBlend(200.f), 1.f);

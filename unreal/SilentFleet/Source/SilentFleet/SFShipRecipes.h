@@ -37,5 +37,10 @@ namespace SFShips
 	bool ShowsModel(bool bOwn, bool bShip, bool bIdentified, bool bLost, const FString& TypeCode);
 	// how far the silhouette has given way to the model, 0..1, from the ship's length on screen in pixels
 	float ModelBlend(float LengthPx);
+	// a turret's turn angle (degrees, the models' sign: positive to port about the mount's up) for a wanted angle:
+	// the wanted angle, or it +-360, if inside [Min, Max] (a range can run past 180); else the nearer end
+	float TurretAngle(float WantDeg, float MinDeg, float MaxDeg);
+	// glTF axes (X bow, Y up, Z starboard, metres) to Unreal (X bow, Y starboard, Z up, cm)
+	inline FVector FromGltf(double X, double Y, double Z, double Scale = 100.0) { return FVector(X, Z, Y) * Scale; }
 	constexpr float ModelStartPx = 45.f, ModelFullPx = 90.f;
 }

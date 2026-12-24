@@ -20,6 +20,11 @@ FILES = {
     "de": "DE", "ff": "FF", "cvt-aa": "CVT", "gb": "GB", "ae": "AE", "ap": "AP", "stn": "STN",
 }
 
+# turning/ (if present): <file>-hull.glb + <file>-turret-a/b.glb + mounts in <file>-hull.json, for turrets that turn.
+# Imported as /Game/Ships/<TYPE>_Hull and <TYPE>_TurretA..; the mounts json is copied to Content/Ships/<TYPE>.mounts.json.
+TURNING = {"bb": "BB", "ca": "CA", "claa": "CLAA", "cv": "CV", "cvl": "CVL", "dd": "DD", "dde": "DDE", "de": "DE",
+           "ff": "FF", "gb": "GB", "stn": "STN"}
+
 tools = unreal.AssetToolsHelpers.get_asset_tools()
 lib = unreal.EditorAssetLibrary
 mel = unreal.MaterialEditingLibrary
@@ -56,7 +61,7 @@ def make_material():
 
 
 def import_one(src, code):
-    tmp = "/Game/Ships/_import/" + code
+    tmp = "/Game/Ships/_import/" + code.replace("_", "/")
     if lib.does_directory_exist(tmp):
         lib.delete_directory(tmp)
     task = unreal.AssetImportTask()
@@ -83,6 +88,24 @@ def import_one(src, code):
           % (code, os.path.basename(src), ext.x * 2, ext.y * 2, ext.z * 2, len(meshes), ",".join(slots)))
 
 
+def import_turning(folder, name, code):
+    import json
+    import shutil
+    hull_json = os.path.join(folder, name + "-hull.json")
+    if not os.path.exists(hull_json):
+        print("SFIMPORT no turning set for", code)
+        return
+    import_one(os.path.join(folder, name + "-hull.glb"), code + "_Hull")
+    meshes = sorted(set(m["mesh"] for m in json.load(open(hull_json))["mounts"]))
+    for mesh in meshes:
+        letter = mesh.rsplit("-", 1)[-1].upper()
+        import_one(os.path.join(folder, mesh + ".glb"), code + "_Turret" + letter)
+    content = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())
+    os.makedirs(os.path.join(content, "Ships"), exist_ok=True)
+    shutil.copyfile(hull_json, os.path.join(content, "Ships", code + ".mounts.json"))
+    print("SFIMPORT turning %s: hull + %d turret meshes, mounts copied" % (code, len(meshes)))
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
     folder = args[0] if args else os.path.expanduser("~/projects/silent-fleet/designs/game-models")
@@ -94,6 +117,10 @@ def main():
             continue
         for code in codes if isinstance(codes, list) else [codes]:
             import_one(src, code)
+    turning = os.path.join(folder, "turning")
+    if os.path.isdir(turning):
+        for name, code in TURNING.items():
+            import_turning(turning, name, code)
     print("SFIMPORT done")
 
 

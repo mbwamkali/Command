@@ -30,6 +30,21 @@ public:
 	static FLinearColor TableColor();
 
 private:
+	struct FTurret
+	{
+		UStaticMeshComponent* C = nullptr;
+		FQuat Mount = FQuat::Identity;    // the mount's rest frame in the ship (X along the guns, Z its up)
+		float Min = -180.f, Max = 180.f;  // turn range, models' sign (positive to port)
+		float Angle = 0.f;
+	};
+	// a ship model in parts: hull and turret meshes, with the mounts from <TYPE>.mounts.json
+	struct FTurretSet
+	{
+		UStaticMesh* Hull = nullptr;
+		double LengthCm = 1.0;
+		struct FMount { UStaticMesh* Mesh = nullptr; FVector PosCm = FVector::ZeroVector; FQuat Rot = FQuat::Identity; float Min = -180.f, Max = 180.f; };
+		TArray<FMount> Mounts;
+	};
 	struct FModel
 	{
 		FString Type;
@@ -40,7 +55,11 @@ private:
 		TArray<ESFPartRole> Roles;
 		bool bUsed = false;
 		bool bWreck = false;
+		TArray<FTurret> Turrets;
+		FVector AimAt = FVector::ZeroVector; double AimUntil = -1.0; // where its guns last fired (world), and until when to hold it
 	};
+	const FTurretSet* TurretSetFor(const FString& Type);
+	void AimTurrets(FModel& M, const FVector* Target, float RealDt);
 	FModel Acquire(const FString& Type, bool bOwn, bool bWreck);
 	void Paint(FModel& M, bool bOwn, bool bWreck);
 	void Release(int32 Key);
@@ -58,6 +77,8 @@ private:
 	TMap<int32, FModel> Live;            // marker id (wrecks: -1 - id) -> model in use
 	TArray<FModel> Free;                 // pooled models, hidden
 	TMap<FString, UStaticMesh*> Imported; // type -> imported mesh or null (looked up once)
+	TMap<FString, TSharedPtr<FTurretSet>> TurretSets; // type -> hull + turrets, or null (looked up once)
+	double LastRealTime = -1.0;
 	bool bReady = false;
 	bool bOff = false;
 	int32 Shown = 0;

@@ -36,6 +36,7 @@ void ASFTableGameMode::StartPlay()
 	Super::StartPlay(); // BeginPlay on actors: the manager loads its scenario here
 	float Rate = 0.f;
 	if (FParse::Value(FCommandLine::Get(), TEXT("SFRate="), Rate)) B->SetTimeRate(Rate);
+	if (FParse::Param(FCommandLine::Get(), TEXT("SFNoSlow"))) B->SlowDownTo = 600.f; // screenshots: don't drop to 10x on news
 	FParse::Value(FCommandLine::Get(), TEXT("SFShot="), ShotAfter);
 }
 

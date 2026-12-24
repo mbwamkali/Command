@@ -100,6 +100,9 @@ private:
     bool keepWithCarriers(World& w, Ship& s);
     bool advanceDecoy(World& w, Ship& s);
     int aimFor(World& w, const Ship& st, Comp usual) const;   // coast guns: which part the fleet hits next
+    bool assaultGo_ = false; double assaultT_ = -1;            // plan 7: the battle line goes in (once both forces are in place)
+    void assaultCheck(World& w);
+    bool holdOff(World& w) const { return stationGunsUp(w) && !(plan == 7 && assaultGo_); }   // stay out of the station's reach for now
     int secondProng(World& w, const Ship& s) const;           // coast guns: 1 = this ship belongs to the force that comes in from the other side
     static Comp nextPart(const Ship& st, std::initializer_list<Comp> order);
     bool pursueObjective(World& w, Ship& s);

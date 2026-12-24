@@ -166,6 +166,17 @@ int main(int argc, char** argv) {
             {"battleship", 600, -20}, {"battleship", 600, -12}, {"aa_cruiser", 594, -16}, {"aa_cruiser", 606, -16}, {"destroyer", 592, -24}, {"destroyer", 592, -8},
             {"troop_transport", 620, 40}, {"troop_transport", 624, 46}, {"troop_transport", 616, 34}, {"destroyer", 612, 40},
             {"shade_killer", 330, 30}, {"shade_killer", 340, 70}, {"shade_hunter", 320, 50}};
+        // gun-line assault on the outpost (Jared 2026-12-24): MIDWAY_GUNLINE = number of attacking battleships. No carriers on either
+        // side; the station keeps its own air wing. Each pair of battleships brings 2 heavy cruisers, an AA cruiser and 4 destroyers.
+        if (const char* x = std::getenv("MIDWAY_GUNLINE"); x && std::atoi(x) > 0) {
+            D = {{"outpost", 0, 0}, {"heavy_cruiser", 20, 14}, {"heavy_cruiser", 20, -14}, {"destroyer", 28, 20}, {"destroyer", 28, -20}, {"destroyer", 30, 6}, {"destroyer", 30, -6}, {"frigate", 90, 40}, {"frigate", 90, -40}};
+            A.clear();
+            for (int k = 0; k < std::atoi(x); ++k) {
+                const double ax = 250 + 14 * (k / 2), ay = (k % 2 ? 1 : -1) * 6 + (k / 2 % 2 ? 30 : -30);
+                A.push_back({"battleship", ax, ay}); A.push_back({"heavy_cruiser", ax - 8, ay + 4}); A.push_back({"destroyer", ax - 14, ay - 4}); A.push_back({"destroyer", ax + 8, ay + 8});
+                if (k % 2 == 0) A.push_back({"aa_cruiser", ax - 4, ay + 6});
+            }
+        }
         if (const char* x = std::getenv("MIDWAY_EXTRA_CV")) for (int k = 0; k < std::atoi(x); ++k) {   // what-if: a bigger attacking carrier force (each CV + AA cruiser + 2 DD)
             double yy = 100 + 14 * k; A.push_back({"carrier", 452, yy}); A.push_back({"aa_cruiser", 444, yy + 4}); A.push_back({"destroyer", 440, yy - 4}); A.push_back({"destroyer", 464, yy + 6}); }
         if (const char* x = std::getenv("MIDWAY_DE")) for (int k = 0; k < std::atoi(x); ++k) {   // what-if (weapons follow-up 4): shield-wall escorts with each side's carriers
@@ -369,8 +380,8 @@ int main(int argc, char** argv) {
             }
         }
         auto lst = [](const std::map<std::string, int>& m, int n) { std::string r; for (auto& [k, v] : m) { char b[64]; std::snprintf(b, sizeof b, "%s %.1f  ", k.c_str(), double(v) / n); r += b; } return r.empty() ? std::string("none") : r; };
-        static const char* planNames[] = {"none (naive)", "carrier knockout", "Shade ambush first", "decoy and hammer", "suppress the station, then storm", "starve it (not built)", "draw them out, then hit the Outpost"};
-        std::printf("\nAttacker plan %d: %s\n", plan, planNames[std::clamp(plan, 0, 6)]);
+        static const char* planNames[] = {"none (naive)", "carrier knockout", "Shade ambush first", "decoy and hammer", "suppress the station, then storm", "starve it (not built)", "draw them out, then hit the Outpost", "gun-line assault"};
+        std::printf("\nAttacker plan %d: %s\n", plan, planNames[std::clamp(plan, 0, 7)]);
         if (siege) std::printf("\nOutpost siege at Midway scale: %d runs of up to %.0f days. Attacker wins only by putting the Outpost out of commission\n(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out %d, attacker spent %d, 10-day limit %d; mean length %.1f days.\n", seeds, hours / 24, endedAtt, endedSpent, endedTime, endDaySum / seeds);
         else std::printf("\nMidway day one: %d runs of up to %.0f h. Winner on points lost (time limit) or last side standing.\n", seeds, hours);
         std::printf("  attacker wins %d (by capture %d), defender wins %d, draws %d; Outpost out of commission (bays+guns+shield gen) in %d\n", g.attWin, g.captured, g.defWin, g.draw, g.outpostOut);

@@ -1,0 +1,17 @@
+# Coast guns, second small test (Jared 2026-12-24: battleships attack the outpost, no carriers on either side).
+# MIDWAY_GUNLINE = attacking battleships, each with a heavy cruiser and 2 destroyers, plus an AA cruiser per pair.
+# The outpost keeps its own air wing and has 2 cruisers, 4 destroyers and 2 frigates. Four ways, same battles, same seeds:
+# today's outpost; coast guns, attack from one side; coast guns, attack from two sides; two sides with 18 main guns, not 24.
+engine = build/arena
+args = siege 1 3 7
+seed_env = SIEGE_FIRST
+seeds = 0-31
+show = def_lost_pct, att_lost_pct, coast_shots, coast_hits
+set MIDWAY_EW = 0
+set MIDWAY_CONVOY = none
+set MIDWAY_CMD_D = regular
+set MIDWAY_CMD_A = regular
+set MIDWAY_CREW_D = regular
+set MIDWAY_CREW_A = regular
+vary MIDWAY_GUNLINE = 4, 6
+vary SF_TUNE = coast_guns=0, coast_guns=1;coast_two_sides=0, coast_guns=1, coast_guns=1;station_main_guns=18

@@ -73,7 +73,7 @@ int AIController::bestTarget(World& w, const Ship& s, double maxKm, bool preferC
         // carrier doctrine (the Midway lesson): an enemy carrier in reach comes before anything else
         if (preferCarriers && cl(t, id)->carrier && cl(t, id)->flank_kmh > 0) score += 1000;
         if (id == takeObjective) score += plan == 4 ? 1500 : plan == 6 && (overext_ || pressing) ? 3000 : 600;   // the prize comes right after the carriers (plan 4: first)
-        if (plan > 0 && s.cls->bays == 0 && stationGunsUp(w)) { const Ship* st = enemyStation(w); if (st && dist(c.estPos, st->pos) < 45) continue; }   // never under the station's guns
+        if (plan > 0 && s.cls->bays == 0 && holdOff(w)) { const Ship* st = enemyStation(w); if (st && dist(c.estPos, st->pos) < 45) continue; }   // never under the station's guns
         if ((plan > 0 || homeGuard) && s.cls->bays > 0) {
             // planned air ops: no strikes into the station's AA umbrella (except plan 4, whose target is the station itself),
             // and no full deck spent on light ships while the enemy carriers are still out there
@@ -308,7 +308,7 @@ int AIController::focusTarget(World& w, const Ship& s, double maxKm) {
         double d = dist(s.pos, c.estPos); if (d > maxKm) continue;
         bool canHurt = gunsCanHurt(s, *t) || (s.torpsLeft > 0);
         if (s.cls->bays == 0 && outsideHold(w, c.estPos)) continue;
-        if (plan > 0 && stationGunsUp(w)) { const Ship* st = enemyStation(w); if (st && dist(c.estPos, st->pos) < 45) continue; }
+        if (plan > 0 && holdOff(w)) { const Ship* st = enemyStation(w); if (st && dist(c.estPos, st->pos) < 45) continue; }
         double score = -d * 0.5 + targetValue(t->cls) * 25 + friendsAt(id) * 30 + (id == takeObjective ? 300 : 0);
         if (c.best >= ContactLevel::Identified) score += (1 - t->hull / t->cls->hull) * 120 + (t->shield <= 0 ? 60 : 0);
         if (!canHurt) score -= 400;
@@ -496,6 +496,7 @@ void AIController::update(World& w) {
     }
     auto& sd = w.sides[side_];
     if (fleetTurn && plan == 6) overext_ = overextended(w);
+    if (fleetTurn && plan == 7 && !assaultGo_) assaultCheck(w);
     // Planned air ops: a strike whose target runs under the station's working AA turns back (with its escorts)
     // instead of flying into the umbrella. Plan 4 strikes the station itself and accepts that.
     if (fleetTurn && plan > 0 && plan != 4 && stationGunsUp(w)) if (const Ship* st = enemyStation(w)) {
@@ -556,7 +557,7 @@ void AIController::update(World& w) {
         if (goRearm(w, s)) continue;
         if (keepWithCarriers(w, s)) continue;
         if ((plan == 3 || plan == 6) && decoy.count(s.id) && s.cls->bays == 0 && advanceDecoy(w, s)) continue;
-        if (plan > 0 && takeObjective >= 0 && s.cls->bays > 0) { if (const Ship* st = enemyStation(w)) w.ship(st->id)->aimPart = aimFor(w, *st, plan == 4 || plan == 6 ? nextPart(*st, {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores}) : nextPart(*st, {Comp::Guns, Comp::Stores, Comp::Bays, Comp::ShieldGen})); }
+        if (plan > 0 && takeObjective >= 0 && (s.cls->bays > 0 || plan == 7)) { if (const Ship* st = enemyStation(w)) w.ship(st->id)->aimPart = aimFor(w, *st, plan == 4 || plan == 6 || plan == 7 ? nextPart(*st, {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores}) : nextPart(*st, {Comp::Guns, Comp::Stores, Comp::Bays, Comp::ShieldGen})); }
         if (s.cls->bays > 0) { if (s.airTask == int(AirTask::None)) runCarrier(w, s); else carrierKeepClear(w, s); }
         else if (s.cls->arm_count > 0) runArmShip(w, s);
         else if (s.cls->can_cloak) { if (has(ShadeStandoff)) runShade2(w, s); else runShade(w, s); }
@@ -965,6 +966,26 @@ int AIController::secondProng(World& w, const Ship& s) const {
     return own;
 }
 
+// Plan 7, gun-line assault: a battle line with no carriers has to beat the station's guns itself. Against coast guns
+// (tuning coast_two_sides) both forces first take their places outside the guns' reach, then go in at the same time.
+void AIController::assaultCheck(World& w) {
+    const Ship* st = enemyStation(w); if (!st) return;
+    if (st->coast.empty() || w.db().tuning.coast_two_sides <= 0 || cmdSkill < 0.45) { assaultGo_ = true; return; }
+    const double base = normDeg(bearingDeg({0, 0}, w.sides[side_].searchDir) + 180);
+    int first = 0, second = 0, ready = 0;
+    for (auto& x : w.ships) if (x.alive() && x.side == side_ && x.cls->tier <= Tier::Capital && x.cls->bays == 0 && x.cls->gun.present()) {
+        const int prong = secondProng(w, x); (prong ? second : first)++;
+        const double off = std::fabs(angleDiff(bearingDeg(st->pos, x.pos), normDeg(base + (prong ? 150 : 0)))), d = dist(x.pos, st->pos);
+        if (d < 85 && (off < 20 || !prong)) ++ready;
+        if (d < 85 && assaultT_ < 0) assaultT_ = w.time();
+    }
+    // nobody left on one side, everybody in place, or six hours of waiting: go
+    if (!first || !second || ready == first + second || (assaultT_ >= 0 && w.time() - assaultT_ > 6 * 3600)) {
+        assaultGo_ = true;
+        Event e; e.side = side_; e.prio = 2; e.kind = Ev::Note; e.text = "Both forces in place. All ships, go in together."; w.pushEvent(e);
+    }
+}
+
 bool AIController::enemyCarriersKnown(World& w) const {
     for (auto& [id, c] : plot_) {
         if (c.kind != ObjKind::Ship || c.gone || w.time() - c.lastSeen > 3 * 3600) continue;
@@ -986,8 +1007,8 @@ bool AIController::pursueObjective(World& w, Ship& s) {
     if (takeObjective >= 0 && (plan == 0 ? !enemyCarriersKnown(w) : lineReleased(w))) {   // the battle line goes in once the way is clear
         const Contact* c = w.contact(side_, takeObjective); const Ship* st = w.ship(takeObjective);
         if (c && !c->gone && st && st->alive()) {
-            if (plan > 0 && stationGunsUp(w)) {   // guns still working: wait just outside their reach
-                Vec2 spot = st->pos + (s.pos - st->pos) * (55 / std::max(1.0, dist(s.pos, st->pos)));
+            if (plan > 0 && holdOff(w)) {   // guns still working: wait just outside their reach
+                Vec2 spot = st->pos + (s.pos - st->pos) * ((plan == 7 ? 70 : 55) / std::max(1.0, dist(s.pos, st->pos)));
                 if (!st->coast.empty() && w.db().tuning.coast_two_sides > 0 && cmdSkill >= 0.45 && secondProng(w, s)) {   // the second force circles outside the guns' reach
                     const double now = bearingDeg(st->pos, s.pos), to = normDeg(bearingDeg({0, 0}, w.sides[side_].searchDir) + 180 + 150), off = angleDiff(now, to);
                     if (std::fabs(off) > 10) spot = st->pos + headingVec(normDeg(now + std::clamp(off, -25.0, 25.0))) * 70;

@@ -42,6 +42,7 @@ private:
 	{
 		UStaticMesh* Hull = nullptr;
 		double LengthCm = 1.0;
+		double EngineZCm = 0.0; bool bHasEngines = false; // mean height of the Engine_ empties (the drive line)
 		struct FMount { UStaticMesh* Mesh = nullptr; FVector PosCm = FVector::ZeroVector; FQuat Rot = FQuat::Identity; float Min = -180.f, Max = 180.f; };
 		TArray<FMount> Mounts;
 	};

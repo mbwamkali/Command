@@ -187,7 +187,9 @@ ASFShipModels::FModel ASFShipModels::Acquire(const FString& Type, bool bOwn, boo
 			const double K = 100.0 / TS->LengthCm;
 			UStaticMeshComponent* H = Part(TS->Hull);
 			H->SetRelativeScale3D(FVector(K));
-			M.LiftZ = -TS->Hull->GetBounds().Origin.Z * K; // the models' origin is at deck height
+			// the models' origin is at deck height: put the drive line (engines, the hull's long axis) at table height,
+			// so a tilted view keeps the hull and engine glow on the marker; else the middle of its bounds
+			M.LiftZ = -(TS->bHasEngines ? TS->EngineZCm : TS->Hull->GetBounds().Origin.Z) * K;
 			M.bImported = true; M.Parts.Add(H);
 			for (const FTurretSet::FMount& Mt : TS->Mounts)
 			{
@@ -255,6 +257,17 @@ const ASFShipModels::FTurretSet* ASFShipModels::TurretSetFor(const FString& Type
 	S->LengthCm = FMath::Max(1.0, Root->GetNumberField(TEXT("length_m")) * 100.0);
 	if (!S->Hull) return nullptr;
 	Keep.Add(S->Hull);
+	const TArray<TSharedPtr<FJsonValue>>* Empties = nullptr;
+	if (Root->TryGetArrayField(TEXT("empties"), Empties))
+	{
+		double Sum = 0; int32 N = 0;
+		for (const TSharedPtr<FJsonValue>& V : *Empties)
+		{
+			const TSharedPtr<FJsonObject> O = V->AsObject(); FString Name;
+			if (O && O->TryGetStringField(TEXT("name"), Name) && Name.StartsWith(TEXT("Engine"))) { Sum += Vec(O, TEXT("pos"), 100.0).Z; ++N; }
+		}
+		if (N) { S->EngineZCm = Sum / N; S->bHasEngines = true; }
+	}
 	const TArray<TSharedPtr<FJsonValue>>* Mounts = nullptr;
 	if (Root->TryGetArrayField(TEXT("mounts"), Mounts))
 		for (const TSharedPtr<FJsonValue>& V : *Mounts)

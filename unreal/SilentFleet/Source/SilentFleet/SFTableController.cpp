@@ -43,8 +43,8 @@ void ASFTableController::UpdateMap()
 {
 	int32 W = 0, H = 0; GetViewportSize(W, H);
 	Map.W = FMath::Max(W, 1); Map.H = FMath::Max(H, 1);
-	Map.Center = Center; Map.UnitsPerPixel = UnitsPerPixel;
-	if (ASFTablePawn* P = Cast<ASFTablePawn>(GetPawn())) P->SetView(Center, UnitsPerPixel * Map.W);
+	Map.Center = Center; Map.UnitsPerPixel = UnitsPerPixel; Map.Tilt = FMath::Cos(FMath::DegreesToRadians(TiltDeg));
+	if (ASFTablePawn* P = Cast<ASFTablePawn>(GetPawn())) P->SetView(Center, UnitsPerPixel * Map.W, TiltDeg);
 }
 
 void ASFTableController::FitAll()
@@ -65,7 +65,7 @@ void ASFTableController::FitAll()
 void ASFTableController::ZoomAt(const FVector2D& Screen, double Factor)
 {
 	const FVector Before = Map.ToWorld(Screen);
-	UnitsPerPixel = FMath::Clamp(UnitsPerPixel * Factor, 0.5, 20000.0); // 0.5 uu/px: a battleship about 140 px long
+	UnitsPerPixel = FMath::Clamp(UnitsPerPixel * Factor, 0.125, 20000.0); // 0.125 uu/px: a battleship about 560 px long, for the 3D ships
 	UpdateMap();
 	const FVector After = Map.ToWorld(Screen);
 	Center += FVector2D(Before.X - After.X, Before.Y - After.Y);
@@ -193,6 +193,21 @@ void ASFTableController::PlayerTick(float DeltaTime)
 		if (FParse::Param(FCommandLine::Get(), TEXT("SFMenu"))) OpenGameMenu();
 		if (FParse::Param(FCommandLine::Get(), TEXT("SFHelp"))) bHelp = true;
 		if (FParse::Value(FCommandLine::Get(), TEXT("SFOrder="), Arg, false)) Say(B->ExecCommand(Arg));
+		// close-up hooks: -SFZoom=0.25 (uu per pixel) -SFFocus=bb1 (follow that ship)
+		double Tilt0 = 0.0;
+		if (FParse::Value(FCommandLine::Get(), TEXT("SFTilt="), Tilt0)) { TiltTarget = TiltDeg = FMath::Clamp(Tilt0, 0.0, 60.0); UpdateMap(); }
+		double Zoom = 0.0;
+		if (FParse::Value(FCommandLine::Get(), TEXT("SFZoom="), Zoom) && Zoom > 0.0) { UnitsPerPixel = FMath::Clamp(Zoom, 0.125, 20000.0); UpdateMap(); }
+		if (FParse::Value(FCommandLine::Get(), TEXT("SFFocus="), Arg)) FocusWanted = Arg;
+	}
+	if (!FocusWanted.IsEmpty() && FollowId < 0)
+		// own bb1 at once, or a contact like K1 once it has been seen
+		for (const FSFTableMarker& M : B->GetMarkers()) if (M.Desig == FocusWanted || M.Label == FocusWanted) { FollowId = M.Id; break; }
+	if (FollowId >= 0)
+	{
+		const TArray<FSFTableMarker> Ms = B->GetMarkers();
+		const FSFTableMarker* F = Ms.FindByPredicate([&](const FSFTableMarker& M) { return M.Id == FollowId; });
+		if (F) { Center = FVector2D(F->Location.X, F->Location.Y); UpdateMap(); } else { FollowId = -1; FocusWanted.Reset(); }
 	}
 	if (ToastLeft > 0.f) ToastLeft -= DeltaTime;
 	if (ShotInFrames > 0 && --ShotInFrames == 0)
@@ -249,8 +264,15 @@ void ASFTableController::PlayerTick(float DeltaTime)
 	if (WasInputKeyJustPressed(EKeys::R)) bAllRadar = !bAllRadar;
 	if (WasInputKeyJustPressed(EKeys::G)) bAllGuns = !bAllGuns;
 	if (WasInputKeyJustPressed(EKeys::N)) bNames = !bNames;
+	if (WasInputKeyJustPressed(EKeys::T)) TiltTarget = TiltTarget > 0.0 ? 0.0 : TiltMaxDeg; // tilt the table to see the ships' sides
+	if (!FMath::IsNearlyEqual(TiltDeg, TiltTarget))
+	{
+		// lean over smoothly, keeping the screen centre on the same spot of the table
+		TiltDeg = FMath::FInterpConstantTo(TiltDeg, TiltTarget, double(DeltaTime), 70.0);
+		UpdateMap();
+	}
 	if (WasInputKeyJustPressed(EKeys::O)) bPanelOpen = !bPanelOpen;
-	if (WasInputKeyJustPressed(EKeys::Home)) FitAll();
+	if (WasInputKeyJustPressed(EKeys::Home)) { FollowId = -1; FocusWanted.Reset(); FitAll(); }
 	if (WasInputKeyJustPressed(EKeys::H)) bHelp = !bHelp;
 	if (WasInputKeyJustPressed(EKeys::E))
 	{
@@ -268,7 +290,7 @@ void ASFTableController::PlayerTick(float DeltaTime)
 		if (!bCtrl && !Pan.IsZero())
 		{
 			const FVector2D Px = Pan.GetSafeNormal() * 900.0 * DeltaTime;
-			Center += FVector2D(-Px.Y * UnitsPerPixel, Px.X * UnitsPerPixel); // screen right = east (+Y), screen up = north (+X)
+			Center += FVector2D(-Px.Y * UnitsPerPixel / Map.Tilt, Px.X * UnitsPerPixel); // screen right = east (+Y), screen up = north (+X)
 			UpdateMap();
 		}
 	}
@@ -296,7 +318,7 @@ void ASFTableController::PlayerTick(float DeltaTime)
 	if (bPanning)
 	{
 		if (!IsInputKeyDown(EKeys::MiddleMouseButton)) bPanning = false;
-		else { const FVector2D D = Mouse - PanLast; Center += FVector2D(D.Y * UnitsPerPixel, -D.X * UnitsPerPixel); PanLast = Mouse; UpdateMap(); }
+		else { const FVector2D D = Mouse - PanLast; Center += FVector2D(D.Y * UnitsPerPixel / Map.Tilt, -D.X * UnitsPerPixel); PanLast = Mouse; UpdateMap(); }
 	}
 
 	// left button: click selects (or presses a HUD button), drag draws a selection box

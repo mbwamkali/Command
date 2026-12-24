@@ -5,6 +5,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
+#include "SFTableEffects.h"
 #include "SFTableTypes.h"
 #include "SFTableHUD.generated.h"
 
@@ -49,4 +50,10 @@ private:
 	// returns false when there was no free spot and the label was left out (bMust: draw it anyway)
 		bool Label(const FVector2D& P, float Offset, const FString& Top, const FString& Sub, const FLinearColor& Col, float Alpha, bool bMust = false, const FSFTableMarker* Bars = nullptr);
 	void Panel(float X, float Y, float W, float H);
+	// zoom-in ships: the 3D models under the silhouettes, and the effects drawn over them
+	TWeakObjectPtr<class ASFShipModels> Models;
+	bool bWorldTable = false;
+	float TiltY = 1.f;          // this frame's north-south squeeze from the tilt   // the world draws the table background this frame (models on)
+	float ModelBlendFor(const FSFTableMarker& M) const; // 0 = silhouette only, 1 = model only
+	FSFTableEffects Effects;
 };

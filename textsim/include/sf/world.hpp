@@ -358,6 +358,7 @@ public:
     Vec2 shellPos(const Salvo& sv, int shell, double t) const; // where a shell in flight is at time t
     std::vector<ViewObject> view(int side) const;       // fog-of-war filtered picture for one side
     std::vector<Impact> impacts;                        // landings during the last step (all sides)
+    std::vector<Impact> aaFire;                         // AA fire during the last step: p = squadron under fire, side = firing side, ship = squadron id (views only)
 
     // space terrain (Jared 2026-12-21): zones, lanes and glare. Views may draw it (it is the same for every side).
     Terrain terrain;
@@ -474,7 +475,7 @@ private:
     void see(int side, int obj, ObjKind kind, ContactLevel lvl, Vec2 pos, Vec2 vel, std::vector<int>& fresh);
     int pickGunTarget(Ship& s);
     std::vector<std::vector<std::pair<int, const Contact*>>> gunCands_; bool gunCandsOn_ = false;   // doGunnery's per-side shortlist (speed-up)
-    void fireSalvo(Ship& s, int targetObj, const Contact& c, bool secondary = false);
+    bool fireSalvo(Ship& s, int targetObj, const Contact& c, bool secondary = false); // false: no turret bears (tuning gun_arcs), held fire
     void launchTorps(Ship& s, int targetObj, int n);
     void spawnTorp(int side, int launcher, const TorpClass* tc, Vec2 pos, double heading, int target);
     void landSquadron(Squadron& q, Ship& carrier);

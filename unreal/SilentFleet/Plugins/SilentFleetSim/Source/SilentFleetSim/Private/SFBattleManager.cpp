@@ -181,6 +181,30 @@ TArray<FSFWreck> ASFBattleManager::GetWrecks() const
 	return Out;
 }
 
+void ASFBattleManager::GetWeaponsFire(TArray<FSFShot>& Shots, TArray<FSFHit>& Hits, TArray<FSFFlak>& Flak, float& SimTime) const
+{
+	Shots.Reset(); Hits.Reset(); Flak.Reset(); SimTime = 0.f;
+	if (!HasBattle()) return;
+	const sf::TableFrame F = Remote ? Remote->Frame() : Sim->Table()->frame(0);
+	const int32 Me = Remote ? Remote->PlayerSide() : Sim->PlayerSide;
+	SimTime = float(F.t);
+	for (const sf::TableShell& S : F.shells)
+	{
+		FSFShot R; R.Location = KmToWorld(FVector2D(S.pos.x, S.pos.y)); R.Origin = KmToWorld(FVector2D(S.origin.x, S.origin.y));
+		R.Aim = KmToWorld(FVector2D(S.aim.x, S.aim.y)); R.bOwn = S.own; Shots.Add(R);
+	}
+	for (const sf::Impact& I : F.impacts)
+	{
+		FSFHit R; R.Location = KmToWorld(FVector2D(I.p.x, I.p.y)); R.ShipId = I.ship; R.bOwnFire = I.side == Me;
+		R.Type = I.type == sf::DmgType::Torp ? ESFHitType::Torpedo : I.type == sf::DmgType::HE ? ESFHitType::HE : I.type == sf::DmgType::Beam ? ESFHitType::Beam : ESFHitType::AP;
+		Hits.Add(R);
+	}
+	for (const sf::Impact& I : F.flak)
+	{
+		FSFFlak R; R.Location = KmToWorld(FVector2D(I.p.x, I.p.y)); R.SquadronId = I.ship; R.bOwnFire = I.side == Me; Flak.Add(R);
+	}
+}
+
 void ASFBattleManager::SetExactEnemyStatus(bool bExact) { if (Sim && Sim->IsLoaded()) Sim->Table()->exactEnemyStatus = bExact; }
 bool ASFBattleManager::GetExactEnemyStatus() const { return Sim && Sim->IsLoaded() && Sim->Table()->exactEnemyStatus; }
 

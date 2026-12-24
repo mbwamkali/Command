@@ -94,11 +94,15 @@ void FSFTableEffects::Update(const ASFBattleManager& B, const TArray<FSFTableMar
 			Add(K, H.Location, H.ShipId, H.bOwnFire, K == EBurst::Torpedo ? 1.4f : K == EBurst::Shield ? 0.8f : 0.6f, uint32(Bursts.Num() * 7919 + H.ShipId));
 		}
 		for (const FSFFlak& F : Flak) Add(EBurst::Flak, F.Location, F.SquadronId, F.bOwnFire, 0.9f, uint32(Bursts.Num() * 104729 + F.SquadronId));
+		// shells that have only just left their guns: one muzzle flash per firing ship (a salvo's shells share a spot)
+		TArray<FVector> Flashed;
 		for (const FSFShot& S : Shots)
 		{
-			// a shell that has only just left its gun: a muzzle flash where it was fired
 			const double All = FVector::Dist2D(S.Origin, S.Aim), Gone = FVector::Dist2D(S.Origin, S.Location);
-			if (All > 0 && Gone / All < 0.06) Add(EBurst::Muzzle, S.Origin, -1, S.bOwn, 0.35f, uint32(Gone * 13));
+			if (All <= 0 || Gone / All >= 0.06) continue;
+			if (Flashed.ContainsByPredicate([&](const FVector& F) { return FVector::Dist2D(F, S.Origin) < 30.0; })) continue; // within 300 m
+			Flashed.Add(S.Origin);
+			Add(EBurst::Muzzle, S.Origin, -1, S.bOwn, 0.3f, uint32(Gone * 13));
 		}
 	}
 	// torpedoes: a flare when one first shows up, and a trail behind each
@@ -235,7 +239,7 @@ void FSFTableEffects::Draw(UCanvas* C, const FSFTableMap& Map, double PxPerKm, c
 			Glow(C, P, 4.f + 5.f * T, X.bOwnFire ? OwnFire : FoeFire, 0.5f * Fade);
 			break;
 		case EBurst::Muzzle:
-			Glow(C, P, 4.f + FMath::Clamp(float(PxPerKm * 0.06), 0.f, 18.f), X.bOwnFire ? OwnFire : FoeFire, 1.1f * Fade);
+			Glow(C, P, 4.f + FMath::Clamp(float(PxPerKm * 0.06), 0.f, 18.f), X.bOwnFire ? OwnFire : FoeFire, 0.75f * Fade * Fade);
 			break;
 		case EBurst::Launch:
 			Glow(C, P, 7.f + 6.f * T, X.bOwnFire ? FLinearColor(0.6f, 0.9f, 1.f) : FLinearColor(1.f, 0.65f, 0.45f), Fade);

@@ -150,7 +150,7 @@ void ASFTableHUD::Ring(const FVector2D& C, double R, const FLinearColor& Col, bo
 		const double A0 = 2 * PI * i / N, A1 = 2 * PI * (i + 1) / N;
 		Line(C.X + R * FMath::Cos(A0), C.Y + R * TiltY * FMath::Sin(A0), C.X + R * FMath::Cos(A1), C.Y + R * TiltY * FMath::Sin(A1), Col, 1.2f); // a circle on the table
 	}
-	if (!Text.IsEmpty() && R > 30.0) DrawText(Text, Col, C.X + R * 0.707 + 3, C.Y - R * 0.707 - 16, GEngine->GetSmallFont());
+	if (!Text.IsEmpty() && R > 30.0) DrawText(Text, Col, C.X + R * 0.707 + 3, C.Y - R * TiltY * 0.707 - 16, GEngine->GetSmallFont());
 }
 
 void ASFTableHUD::Fill(const TArray<FVector2D>& Poly, const FVector2D& About, const FLinearColor& Col)
@@ -438,8 +438,9 @@ void ASFTableHUD::DrawHUD()
 				{
 					// the captain is doing something other than the order: amber ring and a mark
 					Ring(P, Off + 5, A(Amber, 0.9f), false, FString());
-					DrawText(TEXT("!"), Amber, P.X - 3, P.Y - Off - 30, GEngine->GetMediumFont()); // above the ring, clear of labels
-					Placed.Add(FBox2D(FVector2D(P.X - 6, P.Y - Off - 30), FVector2D(P.X + 8, P.Y - Off - 10)));
+					const float Top = P.Y - (Off + 5) * TiltY - 25; // above the ring (squeezed when tilted), clear of labels
+					DrawText(TEXT("!"), Amber, P.X - 3, Top, GEngine->GetMediumFont());
+					Placed.Add(FBox2D(FVector2D(P.X - 6, Top), FVector2D(P.X + 8, Top + 20)));
 				}
 				if (M.FoldedTypes.Num())
 				{

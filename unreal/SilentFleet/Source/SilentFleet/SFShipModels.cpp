@@ -187,6 +187,7 @@ ASFShipModels::FModel ASFShipModels::Acquire(const FString& Type, bool bOwn, boo
 			const double K = 100.0 / TS->LengthCm;
 			UStaticMeshComponent* H = Part(TS->Hull);
 			H->SetRelativeScale3D(FVector(K));
+			M.LiftZ = -TS->Hull->GetBounds().Origin.Z * K; // the models' origin is at deck height
 			M.bImported = true; M.Parts.Add(H);
 			for (const FTurretSet::FMount& Mt : TS->Mounts)
 			{
@@ -205,6 +206,7 @@ ASFShipModels::FModel ASFShipModels::Acquire(const FString& Type, bool bOwn, boo
 			UStaticMeshComponent* C = Part(Real);
 			const float Len = FMath::Max(1.f, float(Real->GetBounds().BoxExtent.X * 2.0));
 			C->SetRelativeScale3D(FVector(100.f / Len));
+			M.LiftZ = -Real->GetBounds().Origin.Z * 100.0 / Len;
 			M.bImported = true; M.Parts.Add(C);
 		}
 		else
@@ -335,7 +337,8 @@ void ASFShipModels::Tick(float DeltaSeconds)
 		if (!M) M = &Live.Add(Key, Acquire(Type, bOwn, bWreck));
 		else if (M->bOwn != bOwn || M->bWreck != bWreck) Paint(*M, bOwn, bWreck);
 		const double L = LenKm * B->UnitsPerKm; // ship length in uu
-		M->Root->SetWorldLocationAndRotation(FVector(At.X, At.Y, -Sink * L), FRotator(0.f, Heading, Roll));
+		// the ship's middle sits at table height, so a tilted view keeps it centred on its marker
+		M->Root->SetWorldLocationAndRotation(FVector(At.X, At.Y, (M->LiftZ / 100.0 - Sink) * L), FRotator(0.f, Heading, Roll));
 		M->Root->SetWorldScale3D(FVector(L / 100.0));
 		Want.Add(Key);
 		++Shown;

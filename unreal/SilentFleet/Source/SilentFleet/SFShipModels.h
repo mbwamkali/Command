@@ -56,6 +56,7 @@ private:
 		bool bUsed = false;
 		bool bWreck = false;
 		TArray<FTurret> Turrets;
+		double LiftZ = 0.0; // root units (ship length = 100): raises an imported model so its middle, not its deck, is at table height
 		FVector AimAt = FVector::ZeroVector; double AimUntil = -1.0; // where its guns last fired (world), and until when to hold it
 	};
 	const FTurretSet* TurretSetFor(const FString& Type);

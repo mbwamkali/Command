@@ -23,3 +23,26 @@ Findings
 - More draws everywhere; experience matters less: vet v green wins 75% -> 19% (1 CV), 94% -> 50% (3 CV),
   100% -> 94% (10 CV). Target is > 80%.
 - Conclusion: as built, two runs breaks the late-WWII balance (carriers dominate at range). Kept off by default.
+
+Round 3 (Ice 2026-12-23 "try all five"), commit b4bc460, 288 battles, 16 seeds per row.
+today = bomber_runs=1; no-flak = bomber_runs=2, reload 90 s by skill, strike together, escort_flak, breakoff 0.5; all five = no-flak + bomber_flak_first.
+
+carriers  matchup      setup     A/B/draw   points lost A/B  carriers sunk A/B  AA cruisers sunk (B)  sorties A/B
+1         vet v green  today     12/1/3     17 / 63          0.00 / 0.56        0.56                  176 / 86
+1         vet v green  no-flak    2/1/13    18 / 18          0.00 / 0.00        0.00                  111 / 91
+1         vet v green  all five   5/0/11    17 / 25          0.00 / 0.06        0.19                  115 / 91
+3         vet v green  today     15/0/1     19 / 50          0.62 / 2.25        0.69                  527 / 244
+3         vet v green  no-flak    9/2/5     14 / 22          0.50 / 0.88        0.31                  342 / 304
+3         vet v green  all five   9/3/4     16 / 25          0.50 / 0.88        0.88                  341 / 300
+10        vet v green  today     16/0/0      9 / 28          0.81 / 4.94        2.31                  1725 / 1156
+10        vet v green  no-flak   13/0/3      8 / 20          0.50 / 2.38        1.06                  1200 / 1222
+10        vet v green  all five  14/0/2      9 / 26          0.50 / 2.94        3.31                  1254 / 1152
+regular v regular, carriers sunk per battle (both sides): today 0.25 / 2.75 / 5.19; no-flak 0 / 1.44 / 3.31; all five 0 / 1.50 / 3.69.
+
+Findings
+- Better than plain two runs (round 1) at 10 carriers (green carriers sunk 1.88 -> 2.94), about the same at 1 and 3.
+- Flak-first works as meant: AA cruisers sunk 1.06 -> 3.31 at 10 carriers, 0.31 -> 0.88 at 3.
+- Still ~40-100% fewer carriers sunk than today, and veterans win 31% / 56% / 88% vs 75% / 94% / 100% today.
+- Main cost: a two-pass strike ties up the deck longer, so veterans fly ~30-35% fewer sorties; their edge came from
+  cycling the deck faster. A cloud try with quicker reload (45 s) and shorter holds didn't change that clearly.
+- Recommendation: keep it off by default; merge the settings so they can be used (scenarios, later tuning).

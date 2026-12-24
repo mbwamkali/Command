@@ -6,6 +6,9 @@
 #include "Engine/Font.h"
 #include "RenderUtils.h"
 #include "SFBattleManager.h"
+#include "EngineUtils.h"
+#include "SFShipModels.h"
+#include "SFShipRecipes.h"
 #include "SFTableController.h"
 
 namespace
@@ -52,6 +55,17 @@ namespace
 
 void ASFTableHUD::Line(double X0, double Y0, double X1, double Y1, const FLinearColor& Col, float Thick)
 {
+	if (bWorldTable && Col.A < 0.999f && Canvas)
+	{
+		// over 3D ships, a faded line must really be see-through: draw it as a thin translucent quad
+		const FVector2D A0(X0, Y0), A1(X1, Y1), D = A1 - A0; const double L = D.Size(); if (L < 0.01) return;
+		const FVector2D N = FVector2D(-D.Y, D.X) / L * (Thick * 0.5);
+		TArray<FCanvasUVTri> Tris; FCanvasUVTri T; T.V0_Color = T.V1_Color = T.V2_Color = Col;
+		T.V0_Pos = A0 + N; T.V1_Pos = A1 + N; T.V2_Pos = A1 - N; Tris.Add(T);
+		T.V0_Pos = A0 + N; T.V1_Pos = A1 - N; T.V2_Pos = A0 - N; Tris.Add(T);
+		FCanvasTriangleItem Item(Tris, GWhiteTexture); Item.BlendMode = SE_BLEND_Translucent; Canvas->DrawItem(Item);
+		return;
+	}
 	// canvas lines draw opaque, so fade toward the table colour instead of using alpha
 	const FLinearColor C = Col.A >= 0.999f ? Col : FMath::Lerp(Table, Col.CopyWithNewOpacity(1.f), Col.A).CopyWithNewOpacity(1.f);
 	DrawLine(float(X0), float(Y0), float(X1), float(Y1), C, Thick);
@@ -197,6 +211,12 @@ void ASFTableHUD::Ship(const FSFTableMarker& M, const FVector2D& P, const FLinea
 	}
 }
 
+float ASFTableHUD::ModelBlendFor(const FSFTableMarker& M) const
+{
+	if (!bWorldTable || !SFShips::ShowsModel(M.bOwn, M.Kind == ESFObjKind::Ship, M.Level == ESFContactLevel::Identified, M.bLost, M.TypeCode)) return 0.f;
+	return SFShips::ModelBlend(float(M.LengthKm * PxPerKm));
+}
+
 float ASFTableHUD::ShipLenPx(const FSFTableMarker& M) const
 {
 	return FMath::Max(ShapeFor(M.TypeCode).Len, float(M.LengthKm * PxPerKm));
@@ -303,7 +323,9 @@ void ASFTableHUD::DrawHUD()
 	const float W = Canvas->SizeX, H = Canvas->SizeY;
 	ASFTableController* PC = Cast<ASFTableController>(GetOwningPlayerController());
 	ASFBattleManager* B = PC ? PC->Battle() : nullptr;
-	DrawRect(Table, 0, 0, W, H);
+	if (!Models.IsValid()) { TActorIterator<ASFShipModels> It(GetWorld()); if (It) Models = *It; }
+	bWorldTable = Models.IsValid() && Models->IsDrawingTable();
+	if (!bWorldTable) DrawRect(Table, 0, 0, W, H); // else the world's backdrop plane is the table, under the 3D ships
 	Placed.Reset();
 	if (!PC || !B) { DrawText(TEXT("No battle running"), Ink, 40, 40, GEngine->GetLargeFont()); return; }
 	{ float MX = 0, MY = 0; MouseAt = PC->GetMousePosition(MX, MY) ? FVector2D(MX, MY) : FVector2D(-1e4, -1e4); }
@@ -342,8 +364,10 @@ void ASFTableHUD::DrawHUD()
 		const FVector2D P = Map.ToScreen(K.Location);
 		if (P.X < -60 || P.Y < -60 || P.X > W + 60 || P.Y > H + 60) continue;
 		FSFTableMarker Hulk; Hulk.TypeCode = K.TypeCode; Hulk.Heading = K.Heading; Hulk.bOwn = false;
+		Hulk.Kind = ESFObjKind::Ship; Hulk.LengthKm = float(SFShips::LengthKm(K.TypeCode)); Hulk.bOwn = true; // own: so its model counts as seen
+		const float Hb = ModelBlendFor(Hulk); Hulk.bOwn = false;
 		const float Al = 0.25f + 0.55f * Fade;
-		Ship(Hulk, P, Wreck, Al);
+		if (Hb < 1.f) Ship(Hulk, P, Wreck, Al * (1.f - Hb));
 		Line(P.X - 7, P.Y - 7, P.X + 7, P.Y + 7, A(K.bOwn ? Own : Foe, Al), 1.5f);
 		Line(P.X - 7, P.Y + 7, P.X + 7, P.Y - 7, A(K.bOwn ? Own : Foe, Al), 1.5f);
 		if (PC->bNames && Fade > 0.3f) DrawText(TEXT("wreck ") + K.Label, A(Wreck, Al), P.X + 12, P.Y + 6, GEngine->GetSmallFont());
@@ -405,7 +429,8 @@ void ASFTableHUD::DrawHUD()
 			else
 			{
 				const FLinearColor& Col = M.bOwn ? Own : Foe;
-				Ship(M, P, Col, Alpha);
+				const float Mb = ModelBlendFor(M);
+				if (Mb < 1.f) Ship(M, P, Col, Alpha * (1.f - Mb)); // the silhouette gives way to the 3D ship up close
 				const float Off = ShipLenPx(M) * 0.5f + 8;
 				if (M.bOwn && M.bOffOrders)
 				{
@@ -430,6 +455,12 @@ void ASFTableHUD::DrawHUD()
 			}
 			if (IsSel(M)) Ring(P, ShipLenPx(M) * 0.5f + 6, &M == Sel ? FLinearColor::White : A(FLinearColor::White, 0.6f), false, FString());
 		}
+	// effects over the ships: engine glow, hits, smoke, weapons fire
+	{
+		const double Now = GetWorld()->GetRealTimeSeconds();
+		Effects.Update(*B, Markers, Now);
+		Effects.Draw(Canvas, Map, PxPerKm, Markers, B->GetWrecks(), Now, bWorldTable);
+	}
 	// torpedo groups: one label per cluster, "TORP x4"
 	{
 		TArray<bool> Done; Done.Init(false, Markers.Num());

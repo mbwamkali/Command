@@ -358,6 +358,7 @@ public:
     Vec2 shellPos(const Salvo& sv, int shell, double t) const; // where a shell in flight is at time t
     std::vector<ViewObject> view(int side) const;       // fog-of-war filtered picture for one side
     std::vector<Impact> impacts;                        // landings during the last step (all sides)
+    std::vector<Impact> aaFire;                         // AA fire during the last step: p = squadron under fire, side = firing side, ship = squadron id (views only)
 
     // space terrain (Jared 2026-12-21): zones, lanes and glare. Views may draw it (it is the same for every side).
     Terrain terrain;

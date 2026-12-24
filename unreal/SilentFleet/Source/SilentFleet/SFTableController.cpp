@@ -65,7 +65,7 @@ void ASFTableController::FitAll()
 void ASFTableController::ZoomAt(const FVector2D& Screen, double Factor)
 {
 	const FVector Before = Map.ToWorld(Screen);
-	UnitsPerPixel = FMath::Clamp(UnitsPerPixel * Factor, 0.5, 20000.0); // 0.5 uu/px: a battleship about 140 px long
+	UnitsPerPixel = FMath::Clamp(UnitsPerPixel * Factor, 0.125, 20000.0); // 0.125 uu/px: a battleship about 560 px long, for the 3D ships
 	UpdateMap();
 	const FVector After = Map.ToWorld(Screen);
 	Center += FVector2D(Before.X - After.X, Before.Y - After.Y);
@@ -193,6 +193,17 @@ void ASFTableController::PlayerTick(float DeltaTime)
 		if (FParse::Param(FCommandLine::Get(), TEXT("SFMenu"))) OpenGameMenu();
 		if (FParse::Param(FCommandLine::Get(), TEXT("SFHelp"))) bHelp = true;
 		if (FParse::Value(FCommandLine::Get(), TEXT("SFOrder="), Arg, false)) Say(B->ExecCommand(Arg));
+		// close-up hooks: -SFZoom=0.25 (uu per pixel) -SFFocus=bb1 (follow that ship)
+		double Zoom = 0.0;
+		if (FParse::Value(FCommandLine::Get(), TEXT("SFZoom="), Zoom) && Zoom > 0.0) { UnitsPerPixel = FMath::Clamp(Zoom, 0.125, 20000.0); UpdateMap(); }
+		if (FParse::Value(FCommandLine::Get(), TEXT("SFFocus="), Arg))
+			for (const FSFTableMarker& M : B->GetMarkers()) if (M.bOwn && M.Desig == Arg) FollowId = M.Id;
+	}
+	if (FollowId >= 0)
+	{
+		const TArray<FSFTableMarker> Ms = B->GetMarkers();
+		const FSFTableMarker* F = Ms.FindByPredicate([&](const FSFTableMarker& M) { return M.Id == FollowId; });
+		if (F) { Center = FVector2D(F->Location.X, F->Location.Y); UpdateMap(); } else FollowId = -1;
 	}
 	if (ToastLeft > 0.f) ToastLeft -= DeltaTime;
 	if (ShotInFrames > 0 && --ShotInFrames == 0)
@@ -250,7 +261,7 @@ void ASFTableController::PlayerTick(float DeltaTime)
 	if (WasInputKeyJustPressed(EKeys::G)) bAllGuns = !bAllGuns;
 	if (WasInputKeyJustPressed(EKeys::N)) bNames = !bNames;
 	if (WasInputKeyJustPressed(EKeys::O)) bPanelOpen = !bPanelOpen;
-	if (WasInputKeyJustPressed(EKeys::Home)) FitAll();
+	if (WasInputKeyJustPressed(EKeys::Home)) { FollowId = -1; FitAll(); }
 	if (WasInputKeyJustPressed(EKeys::H)) bHelp = !bHelp;
 	if (WasInputKeyJustPressed(EKeys::E))
 	{

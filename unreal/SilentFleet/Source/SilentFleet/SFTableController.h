@@ -62,6 +62,7 @@ private:
 	FVector2D Center = FVector2D::ZeroVector;
 	double UnitsPerPixel = 600.0;
 	bool bPressed = false, bDragging = false, bFitted = false, bPressOnButton = false;
+	int32 FollowId = -1; // -SFFocus: keep this ship in the middle (screenshots of the 3D ships)
 	bool bPanning = false; FVector2D PanLast;
 	FVector2D PressPos, LastPos;
 	float RateBeforeMenu = 1.f;

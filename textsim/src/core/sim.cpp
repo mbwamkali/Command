@@ -21,7 +21,7 @@ bool isBomber(const CraftClass* c) { return c->role == CraftRole::Bomber || c->r
 void World::step() {
     if (result_.over) return;
     t_ += DT;
-    impacts.clear();
+    impacts.clear(); aaFire.clear();
     for (auto& s : ships) { s.prevPos = s.pos; s.prevHeading = s.heading; }
     for (auto& q : squads) { q.prevPos = q.pos; q.prevHeading = q.heading; }
     for (auto& t : torps) t.prevPos = t.pos;
@@ -1006,6 +1006,7 @@ void World::doAA() {
                 if (kills > 0) { int left = best->count - kills; loseCraft(*best, kills, s.side); if (left > 0) ev(s.side, 1, Ev::AirKills, s.id, best->id, kills); }
                 if (s.cloaked) { s.cloaked = false; ev(s.side, 1, Ev::CloakOff, s.id); }
                 s.lastFiredT = t_;
+                { Impact f; f.p = best->pos; f.side = s.side; f.ship = best->id; f.type = DmgType::Beam; aaFire.push_back(f); }   // for the views (flak bursts)
             }
         }
         if (s.cls->pd_rating > 0) {

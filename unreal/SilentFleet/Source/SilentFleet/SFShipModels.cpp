@@ -1,0 +1,269 @@
+#include "SFShipModels.h"
+
+#include "Components/DirectionalLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/CommandLine.h"
+#include "Misc/PackageName.h"
+#include "Misc/Parse.h"
+#include "SFBattleManager.h"
+#include "SFTableController.h"
+
+namespace
+{
+	const float WreckRollS = 150.f;   // a fresh wreck rolls over and settles during this long (game seconds)
+	const float WreckShowS = 600.f;   // and stays on the table as long as its HUD marker does
+	const float WreckRollDeg = 70.f;
+
+	// basic colours by part and look (own, enemy, wreck); the side shows mostly in the hull tint
+	FLinearColor RoleColor(ESFPartRole R, int32 Look)
+	{
+		const FLinearColor OwnTint = FLinearColor::FromSRGBColor(FColor(150, 185, 215));
+		const FLinearColor FoeTint = FLinearColor::FromSRGBColor(FColor(215, 150, 140));
+		const FLinearColor WreckC = FLinearColor::FromSRGBColor(FColor(70, 72, 70));
+		const FLinearColor& Tint = Look == 0 ? OwnTint : FoeTint;
+		if (Look == 2) return R == ESFPartRole::Engine || R == ESFPartRole::Emitter || R == ESFPartRole::Glass ? WreckC * 0.5f : WreckC;
+		switch (R)
+		{
+		case ESFPartRole::Hull: return Tint;
+		case ESFPartRole::Armor: return Tint * 0.62f;
+		case ESFPartRole::Deck: return FLinearColor::FromSRGBColor(FColor(120, 124, 126));
+		case ESFPartRole::Frame: return FLinearColor::FromSRGBColor(FColor(52, 56, 60));
+		case ESFPartRole::Emitter: return FLinearColor(1.f, 0.97f, 0.9f);   // white hot, never blue
+		case ESFPartRole::Engine: return Look == 0 ? FLinearColor(0.55f, 0.85f, 1.f) : FLinearColor(1.f, 0.55f, 0.35f);
+		case ESFPartRole::Glass: return FLinearColor::FromSRGBColor(FColor(30, 70, 90));
+		default: return Tint;
+		}
+	}
+	ESFPartRole RoleFromSlot(const FString& Name)
+	{
+		if (Name.Contains(TEXT("Armor"))) return ESFPartRole::Armor;
+		if (Name.Contains(TEXT("EngineGlow"))) return ESFPartRole::Engine;
+		if (Name.Contains(TEXT("Emitter")) || Name.Contains(TEXT("Lance"))) return ESFPartRole::Emitter;
+		if (Name.Contains(TEXT("Glass"))) return ESFPartRole::Glass;
+		if (Name.Contains(TEXT("Frame")) || Name.Contains(TEXT("Radiator"))) return ESFPartRole::Frame;
+		if (Name.Contains(TEXT("Crew"))) return ESFPartRole::Deck;
+		return ESFPartRole::Hull;
+	}
+	template <class T> T* Load(const TCHAR* Path) { return LoadObject<T>(nullptr, Path, nullptr, LOAD_NoWarn | LOAD_Quiet); }
+}
+
+FLinearColor ASFShipModels::TableColor() { return FLinearColor::FromSRGBColor(FColor(18, 48, 47)); }
+
+ASFShipModels::ASFShipModels()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickGroup = TG_PostUpdateWork; // after the controller has moved the view
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+void ASFShipModels::BeginPlay()
+{
+	Super::BeginPlay();
+	bOff = FParse::Param(FCommandLine::Get(), TEXT("SFNoModels"));
+	if (bOff) return;
+	Cube = Load<UStaticMesh>(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	Cylinder = Load<UStaticMesh>(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	Cone = Load<UStaticMesh>(TEXT("/Engine/BasicShapes/Cone.Cone"));
+	Sphere = Load<UStaticMesh>(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
+	UStaticMesh* Plane = Load<UStaticMesh>(TEXT("/Engine/BasicShapes/Plane.Plane"));
+	// the ship material made by Tools/import_models.py (Color x baked vertex shading, emissive Glow), else the engine's basic one
+	UMaterialInterface* Base = FPackageName::DoesPackageExist(TEXT("/Game/SF/M_SFShip")) ? Load<UMaterialInterface>(TEXT("/Game/SF/M_SFShip.M_SFShip")) : nullptr;
+	if (!Base) Base = Load<UMaterialInterface>(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	if (!Cube || !Cylinder || !Cone || !Sphere || !Plane || !Base) { UE_LOG(LogTemp, Warning, TEXT("SFShipModels: engine basic shapes missing, no 3D ships")); bOff = true; return; }
+
+	// materials: one per part role and look, shared by every ship
+	for (int32 Look = 0; Look < 3; ++Look)
+		for (int32 R = 0; R < int32(ESFPartRole::Count); ++R)
+		{
+			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(Base, this);
+			M->SetVectorParameterValue(TEXT("Color"), RoleColor(ESFPartRole(R), Look));
+			const bool bHot = Look != 2 && (ESFPartRole(R) == ESFPartRole::Emitter || ESFPartRole(R) == ESFPartRole::Engine);
+			M->SetScalarParameterValue(TEXT("Glow"), bHot ? 3.f : 0.f); // only on M_SFShip; the basic material has no glow
+			Mats.Add(M);
+		}
+
+	// the table itself: a big plane under the ships, kept under the camera. Lit like the ships, so its colour is
+	// scaled to land near the HUD's table colour (tune with -SFBackdropGain=).
+	float Gain = 1.0f; FParse::Value(FCommandLine::Get(), TEXT("SFBackdropGain="), Gain);
+	Backdrop = NewObject<UStaticMeshComponent>(this, TEXT("Backdrop"));
+	Backdrop->SetStaticMesh(Plane);
+	Backdrop->SetupAttachment(RootComponent);
+	Backdrop->SetCastShadow(false);
+	Backdrop->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	UMaterialInstanceDynamic* BM = UMaterialInstanceDynamic::Create(Base, this);
+	BM->SetVectorParameterValue(TEXT("Color"), TableColor() * Gain);
+	BM->SetScalarParameterValue(TEXT("Roughness"), 1.f);
+	BM->SetScalarParameterValue(TEXT("Specular"), 0.f);
+	Backdrop->SetMaterial(0, BM);
+	Backdrop->RegisterComponent();
+	Keep.Add(BM);
+
+	// light: a key from high up the north-west, a weak fill from the other side, no shadows (ships float in space)
+	auto Light = [&](FRotator Rot, float Intensity)
+	{
+		UDirectionalLightComponent* C = NewObject<UDirectionalLightComponent>(this);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetupAttachment(RootComponent);
+		C->SetWorldRotation(Rot);
+		C->SetIntensity(Intensity);
+		C->SetCastShadows(false);
+		C->RegisterComponent();
+		Keep.Add(C);
+	};
+	float Lux = 3.0f; FParse::Value(FCommandLine::Get(), TEXT("SFLightLux="), Lux);
+	Light(FRotator(-58.f, -35.f, 0.f), Lux);
+	Light(FRotator(-40.f, 150.f, 0.f), Lux * 0.3f);
+	bReady = true;
+}
+
+UStaticMesh* ASFShipModels::MeshFor(ESFPartShape S) const
+{
+	switch (S) { case ESFPartShape::Cylinder: return Cylinder; case ESFPartShape::Cone: return Cone; case ESFPartShape::Ball: return Sphere; default: return Cube; }
+}
+
+UMaterialInstanceDynamic* ASFShipModels::Mat(ESFPartRole Role, int32 Look) { return Mats[Look * int32(ESFPartRole::Count) + int32(Role)]; }
+
+void ASFShipModels::Paint(FModel& M, bool bOwn, bool bWreck)
+{
+	const int32 Look = bWreck ? 2 : bOwn ? 0 : 1;
+	if (M.bImported)
+	{
+		UStaticMeshComponent* C = M.Parts[0];
+		for (int32 i = 0; i < C->GetNumMaterials(); ++i) C->SetMaterial(i, Mat(M.Roles.IsValidIndex(i) ? M.Roles[i] : ESFPartRole::Hull, Look));
+	}
+	else for (int32 i = 0; i < M.Parts.Num(); ++i) M.Parts[i]->SetMaterial(0, Mat(M.Roles[i], Look));
+	M.bOwn = bOwn; M.bWreck = bWreck;
+}
+
+ASFShipModels::FModel ASFShipModels::Acquire(const FString& Type, bool bOwn, bool bWreck)
+{
+	FModel M;
+	const int32 Idx = Free.IndexOfByPredicate([&](const FModel& F) { return F.Type == Type; });
+	if (Idx != INDEX_NONE) { M = Free[Idx]; Free.RemoveAtSwap(Idx); }
+	else
+	{
+		M.Type = Type;
+		M.Root = NewObject<USceneComponent>(this);
+		M.Root->SetupAttachment(RootComponent);
+		M.Root->RegisterComponent();
+		Keep.Add(M.Root);
+		auto Part = [&](UStaticMesh* Mesh) -> UStaticMeshComponent*
+		{
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+			C->SetStaticMesh(Mesh);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetCastShadow(false);
+			C->SetupAttachment(M.Root);
+			C->RegisterComponent();
+			Keep.Add(C);
+			return C;
+		};
+		// a real model from the art thread wins over the recipe (imported to /Game/Ships/<TYPE>)
+		if (!Imported.Contains(Type))
+		{
+			UStaticMesh* Found = nullptr;
+			const FString Pkg = FString::Printf(TEXT("/Game/Ships/%s"), *Type);
+			if (FPackageName::DoesPackageExist(Pkg)) Found = Load<UStaticMesh>(*FString::Printf(TEXT("%s.%s"), *Pkg, *Type));
+			if (Found) { Keep.Add(Found); UE_LOG(LogTemp, Log, TEXT("SFShipModels: using imported %s"), *Pkg); }
+			Imported.Add(Type, Found);
+		}
+		UStaticMesh* Real = Imported.FindRef(Type);
+		if (Real)
+		{
+			// imported at 1 uu = 1 cm, bow +X, centred: scale so its length is one ship length (100 uu at root scale 1)
+			UStaticMeshComponent* C = Part(Real);
+			const float Len = FMath::Max(1.f, float(Real->GetBounds().BoxExtent.X * 2.0));
+			C->SetRelativeScale3D(FVector(100.f / Len));
+			M.bImported = true; M.Parts.Add(C);
+			for (const FStaticMaterial& S : Real->GetStaticMaterials()) M.Roles.Add(RoleFromSlot(S.MaterialSlotName.ToString()));
+		}
+		else
+			for (const FSFShipPart& Pt : SFShips::Recipe(Type))
+			{
+				// basic shapes are 100 uu across, centred; cylinders and cones stand on Z, so lay them along X
+				UStaticMeshComponent* C = Part(MeshFor(Pt.Shape));
+				C->SetRelativeLocation(Pt.Pos * 100.f);
+				const bool bLay = (Pt.Shape == ESFPartShape::Cylinder || Pt.Shape == ESFPartShape::Cone) && Pt.bAlongX;
+				if (bLay)
+				{
+					// pitch -90 turns the shape's +Z to +X (bow); its local X then runs down and Y stays starboard
+					C->SetRelativeRotation(FRotator(Pt.bBack ? 90.f : -90.f, 0.f, 0.f));
+					C->SetRelativeScale3D(FVector(Pt.Size.Z, Pt.Size.Y, Pt.Size.X));
+				}
+				else C->SetRelativeScale3D(Pt.Size);
+				M.Parts.Add(C); M.Roles.Add(Pt.Role);
+			}
+		M.bOwn = !bOwn; // force a paint below
+	}
+	if (M.bOwn != bOwn || M.bWreck != bWreck || !M.bUsed) Paint(M, bOwn, bWreck);
+	M.bUsed = true;
+	M.Root->SetVisibility(true, true);
+	return M;
+}
+
+void ASFShipModels::Release(int32 Key)
+{
+	FModel M;
+	if (!Live.RemoveAndCopyValue(Key, M)) return;
+	M.Root->SetVisibility(false, true);
+	Free.Add(M);
+}
+
+void ASFShipModels::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	Shown = 0;
+	if (!bReady) return;
+	ASFTableController* PC = Cast<ASFTableController>(GetWorld()->GetFirstPlayerController());
+	ASFBattleManager* B = PC ? PC->Battle() : nullptr;
+	if (!B) return;
+	const FSFTableMap& Map = PC->Map;
+	const double PxPerKm = B->UnitsPerKm / Map.UnitsPerPixel;
+
+	// backdrop: centred under the view and a little bigger than it (the plane mesh is 100 uu square)
+	const double Span = FMath::Max(Map.W, Map.H) * Map.UnitsPerPixel * 1.6;
+	Backdrop->SetWorldLocation(FVector(Map.Center.X, Map.Center.Y, -2000.0));
+	Backdrop->SetWorldScale3D(FVector(Span / 100.0, Span / 100.0, 1.0));
+
+	TSet<int32> Want;
+	auto OnScreen = [&](const FVector& L, double Px) { const FVector2D P = Map.ToScreen(L); return P.X > -Px && P.Y > -Px && P.X < Map.W + Px && P.Y < Map.H + Px; };
+	auto Place = [&](int32 Key, const FString& Type, bool bOwn, bool bWreck, const FVector& At, float Heading, double LenKm, float Roll, float Sink)
+	{
+		FModel* M = Live.Find(Key);
+		if (M && (M->Type != Type)) { Release(Key); M = nullptr; }
+		if (!M) M = &Live.Add(Key, Acquire(Type, bOwn, bWreck));
+		else if (M->bOwn != bOwn || M->bWreck != bWreck) Paint(*M, bOwn, bWreck);
+		const double L = LenKm * B->UnitsPerKm; // ship length in uu
+		M->Root->SetWorldLocationAndRotation(FVector(At.X, At.Y, -Sink * L), FRotator(0.f, Heading, Roll));
+		M->Root->SetWorldScale3D(FVector(L / 100.0));
+		Want.Add(Key);
+		++Shown;
+	};
+
+	for (const FSFTableMarker& Mk : B->GetMarkers())
+	{
+		const bool bShip = Mk.Kind == ESFObjKind::Ship;
+		if (!SFShips::ShowsModel(Mk.bOwn, bShip, Mk.Level == ESFContactLevel::Identified, Mk.bLost, Mk.TypeCode)) continue;
+		const double LenPx = Mk.LengthKm * PxPerKm;
+		if (LenPx < SFShips::ModelStartPx || !OnScreen(Mk.Location, LenPx)) continue;
+		Place(Mk.Id, Mk.TypeCode, Mk.bOwn, false, Mk.Location, Mk.Heading, Mk.LengthKm, 0.f, 0.f);
+	}
+	// wrecks roll over and settle, then stay as dark hulks while their marker lasts
+	for (const FSFWreck& K : B->GetWrecks())
+	{
+		if (K.AgeSeconds > WreckShowS || K.TypeCode == TEXT("?") || K.TypeCode.IsEmpty()) continue;
+		const double LenKm = SFShips::LengthKm(K.TypeCode);
+		const double LenPx = LenKm * PxPerKm;
+		if (LenPx < SFShips::ModelStartPx || !OnScreen(K.Location, LenPx)) continue;
+		const float T = FMath::Clamp(K.AgeSeconds / WreckRollS, 0.f, 1.f), Ease = T * T * (3.f - 2.f * T);
+		Place(-1000000 - K.Id, K.TypeCode, K.bOwn, true, K.Location, K.Heading, LenKm, WreckRollDeg * Ease, 0.08f * Ease);
+	}
+	TArray<int32> Drop;
+	for (const TPair<int32, FModel>& E : Live) if (!Want.Contains(E.Key)) Drop.Add(E.Key);
+	for (int32 K : Drop) Release(K);
+}

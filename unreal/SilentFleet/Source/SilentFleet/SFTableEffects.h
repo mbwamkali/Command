@@ -20,7 +20,7 @@ public:
 
 private:
 	enum class EBurst : uint8 { Shield, Hull, Torpedo, Miss, Muzzle, Launch, Flak };
-	struct FBurst { EBurst Kind; FVector At; int32 ShipId; bool bOwnFire; double Start; float Life; uint32 Seed; };
+	struct FBurst { EBurst Kind; FVector At; int32 ShipId; bool bOwnFire; double Start; float Life; uint32 Seed; int32 Count = 1; };
 	TArray<FBurst> Bursts;
 	TArray<FSFShot> Shots;
 	TMap<int32, TArray<FVector>> Trails; // torpedo id -> recent positions, newest last

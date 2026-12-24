@@ -82,7 +82,14 @@ void FSFTableEffects::Update(const ASFBattleManager& B, const TArray<FSFTableMar
 	B.GetWeaponsFire(Shots, Hits, Flak, SimTime);
 	const bool bNewStep = SimTime != LastSimTime;
 	LastSimTime = SimTime;
-	auto Add = [&](EBurst K, const FVector& At, int32 Ship, bool bOwnFire, float Life, uint32 Seed) { Bursts.Add({K, At, Ship, bOwnFire, Now, Life, Seed}); };
+	auto Add = [&](EBurst K, const FVector& At, int32 Ship, bool bOwnFire, float Life, uint32 Seed)
+	{
+		// several hits on one ship in one step make one bigger burst, not a pile of glows that adds up to white
+		if (Ship >= 0 && K != EBurst::Flak && K != EBurst::Launch)
+			for (FBurst& B0 : Bursts)
+				if (B0.Start == Now && B0.ShipId == Ship && B0.Kind == K) { ++B0.Count; return; }
+		Bursts.Add({K, At, Ship, bOwnFire, Now, Life, Seed, 1});
+	};
 	if (bNewStep && bPrimed)
 	{
 		for (const FSFHit& H : Hits)
@@ -221,16 +228,17 @@ void FSFTableEffects::Draw(UCanvas* C, const FSFTableMap& Map, double PxPerKm, c
 		const float LenPx = Ship ? FMath::Max(14.f, float(Ship->LengthKm * PxPerKm)) : 14.f;
 		if (!Visible(P, LenPx * 1.5f)) continue;
 		const float Fade = 1.f - T;
+		const float Many = FMath::Sqrt(float(FMath::Min(X.Count, 9))); // 1 .. 3
 		switch (X.Kind)
 		{
 		case EBurst::Shield:
 			// the shield lights up around the ship and a ripple runs out from where it was hit
-			if (Ship) { const FVector2D SP = Map.ToScreen(Ship->Location); Halo(C, SP, LenPx * (0.6f + 0.15f * T), LenPx * 0.08f + 2.f, ShieldC, 0.7f * Fade * Fade); }
-			Glow(C, P, (6.f + LenPx * 0.15f) * (0.6f + T), ShieldC, 0.9f * Fade);
+			if (Ship) { const FVector2D SP = Map.ToScreen(Ship->Location); Halo(C, SP, LenPx * (0.6f + 0.15f * T), LenPx * 0.08f + 2.f, ShieldC, FMath::Min(1.f, 0.5f + 0.15f * Many) * Fade * Fade); }
+			Glow(C, P, (5.f + LenPx * 0.1f) * (0.6f + T) * Many, ShieldC, 0.45f * Fade);
 			break;
 		case EBurst::Hull:
-			Glow(C, P, (5.f + LenPx * 0.1f) * (0.5f + T), FireC, Fade);
-			for (int32 i = 0; i < 5; ++i)
+			Glow(C, P, (5.f + LenPx * 0.1f) * (0.5f + T) * Many, FireC, 0.7f * Fade);
+			for (int32 i = 0; i < 4 + X.Count; ++i)
 			{
 				const float A = 2 * PI * Hash(X.Seed + i), D = (8.f + LenPx * 0.2f) * T * (0.5f + Hash(X.Seed + 7 * i));
 				const FVector2D Q = P + FVector2D(FMath::Cos(A), FMath::Sin(A)) * D;
@@ -238,8 +246,8 @@ void FSFTableEffects::Draw(UCanvas* C, const FSFTableMap& Map, double PxPerKm, c
 			}
 			break;
 		case EBurst::Torpedo:
-			Glow(C, P, (10.f + LenPx * 0.35f) * (0.4f + T), FLinearColor(1.f, 0.85f, 0.6f), 1.2f * Fade);
-			Glow(C, P, (6.f + LenPx * 0.2f) * (0.8f + T), FireC, Fade);
+			Glow(C, P, (10.f + LenPx * 0.3f) * (0.4f + T) * Many, FLinearColor(1.f, 0.85f, 0.6f), 0.8f * Fade);
+			Glow(C, P, (6.f + LenPx * 0.2f) * (0.8f + T) * Many, FireC, 0.7f * Fade);
 			break;
 		case EBurst::Miss:
 			Glow(C, P, 4.f + 5.f * T, X.bOwnFire ? OwnFire : FoeFire, 0.5f * Fade);

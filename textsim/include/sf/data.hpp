@@ -117,7 +117,12 @@ struct Tuning {
     double strike_coord = 0, strike_cap_light = 8, strike_cap_capital = 24;       // 1: the fleet caps bombers sent at one target (any battle)
     double deck_reserve = 0, deck_reserve_h = 2;                                                      // > 0: share of carriers holding their deck until enemy carriers are found
     double bb_screen = 0, bb_screen_km = 90;                                      // 1: battleships ride with the carriers and engage only what comes near them
-    double bomber_runs = 1, bomber_swing_km = 22, bomber_first_frac = 0.5;   // first_frac: share of the load dropped on the first pass
+    double bomber_runs = 1, bomber_swing_km = 22;                                 // 2: two launchers: fire a pair, loop wide and reload, come back for the second pair
+    double bomber_reload_s = 0, bomber_reload_skill_s = 150;                      // > 0: launcher reload time for a 0.5 crew; minus this per 1.0 of skill above 0.5
+    double bomber_together = 0, bomber_setup_km = 20, bomber_hold_s = 120;        // 1: a strike's squadrons gather outside the AA and fire together, from two sides
+    double bomber_flak_first = 0, bomber_flak_km = 15;                            // 1: the first pass goes for the escorts' point defence, the second for the target
+    double escort_flak = 0;                                                       // 1: escort fighters strafe the AA ship while the bombers reload
+    double bomber_breakoff = 0;                                                   // e.g. 0.5: after a pass, a squadron below this share of its planes goes home
                                     // 2: bombers drop half the load, open out past the target and come back for a second pass
     double break_off_hull = 0;                                                    // > 0: a gun ship below this share of hull falls back to the carriers (any battle)
     // card 6: repair time grows with how advanced a system is (x the ship's repair_s, or x rebuild_base_h for a station's yard)

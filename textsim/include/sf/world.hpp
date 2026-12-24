@@ -110,8 +110,11 @@ struct Squadron {
     int target = -1;      // Strike: enemy object id
     Vec2 point;           // Scout / Strike fallback point
     int torpsEach = 0;
-    int runsLeft = 1;     // bomber passes still to make (tuning bomber_runs); each drops an equal share of the load
-    bool swinging = false; // between passes: opening out past the target before turning in again (toward point)
+    int runsLeft = 1;     // bomber passes still to make (tuning bomber_runs): two launchers, fire a pair, reload, fire again
+    bool swinging = false; // between passes: looping wide outside the AA (toward point) while the launchers reload
+    double reloadUntil = -1;   // launchers loaded again at this time
+    bool holding = false, setupDone = false; double holdUntil = -1;   // bomber_together: waiting at the set-up point for the rest of the strike
+    int mainTarget = -1;  // bomber_flak_first: the strike's real target while the first pass goes for its escorts' point defence
     double launchedT = 0, enduranceLeft_s = 0, boostLeft_s = 0;
     int engagedWith = -1; bool arrivedReported = false, bingoReported = false;
     double searchUntil = -1;

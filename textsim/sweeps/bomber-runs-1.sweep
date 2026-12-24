@@ -1,11 +1,12 @@
-# Two-run bombers (Ice 2026-12-23): bomber_runs=2 drops half the torpedoes per pass, swings wide and comes back.
+# Two-launcher bombers (Ice 2026-12-23): a bomber fires two torpedoes, loops wide and reloads, then fires two more.
 # Before and after, open-space fleet battle, 1 carrier group(s) a side, 24 h. bomber_runs=1 is today's game.
-# Round 2: bomber_first_frac=0.75 drops 3 of 4 torpedoes on the first pass, then 1.
+# Round 3 (Ice 2026-12-23, "try all five"): two launchers, reload loop by crew skill, strike fires together from two sides,
+# escort fighters strafe the AA ship during the reload, squadrons under half strength go home; with and without flak-first.
 # Watch: carriers sunk, points lost, sorties lost, and whether veteran v green still wins over 80%.
 engine = build/arena
 args = fleet 1 1 24
 seed_env = SIEGE_FIRST
 seeds = 0-15
 show = winner, lost_a_pct, lost_b_pct, cv_sunk_a, cv_sunk_b, found_cv_a_h, found_cv_b_h
-vary SF_TUNE = bomber_runs=1, bomber_runs=2, bomber_runs=2;bomber_first_frac=0.75
+vary SF_TUNE = bomber_runs=1, bomber_runs=2;bomber_reload_s=90;bomber_together=1;escort_flak=1;bomber_breakoff=0.5, bomber_runs=2;bomber_reload_s=90;bomber_together=1;escort_flak=1;bomber_breakoff=0.5;bomber_flak_first=1
 vary FLEET_CREW_A+FLEET_CMD_A|FLEET_CREW_B+FLEET_CMD_B = regular|regular, veteran|green

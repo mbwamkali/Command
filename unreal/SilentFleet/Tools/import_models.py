@@ -2,7 +2,7 @@
 
 Run headless from the project folder (Python and the glTF importer are engine plugins; Python is switched on for this run only):
   UnrealEditor-Cmd SilentFleet.uproject -run=pythonscript -EnablePlugins=PythonScriptPlugin \
-      -script="Tools/import_models.py /path/to/designs/game-models" -unattended -AllowCommandletRendering
+      -script="<full path>/Tools/import_models.py /path/to/designs/game-models" -unattended -AllowCommandletRendering
 (give the full path to SilentFleet.uproject; -nullrhi can't compile the material.)
 
 At run time SFShipModels uses /Game/Ships/<TYPE> in place of a class's simple-shape recipe, and M_SFShip in place of the

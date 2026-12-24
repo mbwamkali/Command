@@ -287,7 +287,13 @@ void ASFShipModels::AimTurrets(FModel& M, const FVector* Target, float RealDt)
 			// the target in the mount's own frame (X along the guns at rest, Z its up); Unreal yaw is minus the models' angle
 			const FTransform MountW = FTransform(T.Mount, T.C->GetRelativeLocation()) * M.Root->GetComponentTransform();
 			const FVector D = MountW.InverseTransformVectorNoScale(*Target - MountW.GetLocation());
-			if (FVector2D(D.X, D.Y).SizeSquared() > 1e-6) Want = SFShips::TurretAngle(-FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X)), T.Min, T.Max);
+			if (FVector2D(D.X, D.Y).SizeSquared() > 1e-6)
+			{
+				// a target this mount can't reach across its own ship: stay at rest rather than swing the long way to a stop
+				const float Raw = -FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X));
+				const float A = SFShips::TurretAngle(Raw, T.Min, T.Max);
+				if (FMath::Abs(FMath::FindDeltaAngleDegrees(A, Raw)) < 0.5f) Want = A;
+			}
 		}
 		T.Angle += FMath::Clamp(Want - T.Angle, -MaxStep, MaxStep); // the range is one stretch, so turn straight through it
 		T.C->SetRelativeRotation(T.Mount * FRotator(0.f, -T.Angle, 0.f).Quaternion());

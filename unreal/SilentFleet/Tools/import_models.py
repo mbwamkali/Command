@@ -2,7 +2,8 @@
 
 Run headless from the project folder (Python and the glTF importer are engine plugins; Python is switched on for this run only):
   UnrealEditor-Cmd SilentFleet.uproject -run=pythonscript -EnablePlugins=PythonScriptPlugin \
-      -script="Tools/import_models.py /path/to/designs/game-models" -unattended -nullrhi
+      -script="Tools/import_models.py /path/to/designs/game-models" -unattended -AllowCommandletRendering
+(give the full path to SilentFleet.uproject; -nullrhi can't compile the material.)
 
 At run time SFShipModels uses /Game/Ships/<TYPE> in place of a class's simple-shape recipe, and M_SFShip in place of the
 engine's basic material: base colour = Color x vertex colour (the models' baked shading), emissive = Color x Glow.
@@ -29,6 +30,7 @@ def make_material():
     if lib.does_asset_exist(path):
         lib.delete_asset(path)
     m = tools.create_asset("M_SFShip", "/Game/SF", unreal.Material, unreal.MaterialFactoryNew())
+    m.set_editor_property("used_with_nanite", True)  # imported meshes may come in as Nanite
     col = mel.create_material_expression(m, unreal.MaterialExpressionVectorParameter, -700, -100)
     col.set_editor_property("parameter_name", "Color")
     col.set_editor_property("default_value", unreal.LinearColor(0.5, 0.5, 0.5, 1.0))

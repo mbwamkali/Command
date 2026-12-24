@@ -104,7 +104,7 @@ void ASFShipModels::BeginPlay()
 	Keep.Add(BM);
 
 	// light: a key from high up the north-west, a weak fill from the other side, no shadows (ships float in space)
-	auto Light = [&](FRotator Rot, float Intensity)
+	auto Light = [&](FRotator Rot, float Intensity, int32 Priority)
 	{
 		UDirectionalLightComponent* C = NewObject<UDirectionalLightComponent>(this);
 		C->SetMobility(EComponentMobility::Movable);
@@ -112,12 +112,13 @@ void ASFShipModels::BeginPlay()
 		C->SetWorldRotation(Rot);
 		C->SetIntensity(Intensity);
 		C->SetCastShadows(false);
+		C->ForwardShadingPriority = Priority; // the key light wins forward shading; the fill only adds light
 		C->RegisterComponent();
 		Keep.Add(C);
 	};
 	float Lux = 3.0f; FParse::Value(FCommandLine::Get(), TEXT("SFLightLux="), Lux);
-	Light(FRotator(-58.f, -35.f, 0.f), Lux);
-	Light(FRotator(-40.f, 150.f, 0.f), Lux * 0.3f);
+	Light(FRotator(-58.f, -35.f, 0.f), Lux, 1);
+	Light(FRotator(-40.f, 150.f, 0.f), Lux * 0.3f, 0);
 	bReady = true;
 }
 

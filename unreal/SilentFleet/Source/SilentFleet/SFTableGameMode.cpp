@@ -38,11 +38,20 @@ void ASFTableGameMode::StartPlay()
 	if (FParse::Value(FCommandLine::Get(), TEXT("SFRate="), Rate)) B->SetTimeRate(Rate);
 	if (FParse::Param(FCommandLine::Get(), TEXT("SFNoSlow"))) B->SlowDownTo = 600.f; // screenshots: don't drop to 10x on news
 	FParse::Value(FCommandLine::Get(), TEXT("SFShot="), ShotAfter);
+	FParse::Value(FCommandLine::Get(), TEXT("SFSlowAt="), SlowAt);
+	FParse::Value(FCommandLine::Get(), TEXT("SFSlowRate="), SlowRate);
 }
 
 void ASFTableGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (SlowAt >= 0.f)
+		for (TActorIterator<ASFBattleManager> It(GetWorld()); It; ++It)
+		{
+			TArray<FSFShot> S; TArray<FSFHit> Hi; TArray<FSFFlak> Fl; float T = 0.f;
+			It->GetWeaponsFire(S, Hi, Fl, T);
+			if (T >= SlowAt) { It->SetTimeRate(SlowRate); SlowAt = -1.f; }
+		}
 	if (ShotAfter < 0.f) return;
 	Elapsed += DeltaSeconds;
 	if (ShotStage == 0 && Elapsed >= ShotAfter)

@@ -23,5 +23,6 @@ public:
 
 private:
 	float ShotAfter = -1.f, Elapsed = 0.f;
+	float SlowAt = -1.f, SlowRate = 10.f; // -SFSlowAt=<game s> -SFSlowRate=<x>: fast-forward, then play at this rate (screenshots)
 	int32 ShotStage = 0;
 };

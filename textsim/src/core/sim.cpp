@@ -602,8 +602,14 @@ int World::pickGunTarget(Ship& s) {
     return best;
 }
 
-void World::fireSalvo(Ship& s, int targetObj, const Contact& c, bool secondary) {
+bool World::fireSalvo(Ship& s, int targetObj, const Contact& c, bool secondary) {
     const auto& g = secondary ? s.cls->sec : s.cls->gun;
+    // turret arcs (Jared 2026-12-24): only the turrets that can point at the target fire; none bears, hold fire
+    int shells = g.shells;
+    if (db_.tuning.gun_arcs > 0 && !g.arcs.empty()) {
+        shells = int(std::lround(g.shells * g.bearShare(bearingDeg(s.pos, c.estPos) - s.heading)));
+        if (shells <= 0) return false;
+    }
     double r = dist(s.pos, c.estPos);
     double flight = r / g.shell_kms;
     Vec2 aim = c.estPos + c.estVel * flight;
@@ -627,12 +633,12 @@ void World::fireSalvo(Ship& s, int targetObj, const Contact& c, bool secondary) 
             if (L > 1e-6) { Vec2 perp(-los.y / L, los.x / L); aim = aim + perp * (rng_.normal() * sj); }
         }
     }
-    for (int k = 0; k < g.shells; ++k) sv.points.push_back(aim + Vec2(rng_.normal() * sigma, rng_.normal() * sigma));
+    for (int k = 0; k < shells; ++k) sv.points.push_back(aim + Vec2(rng_.normal() * sigma, rng_.normal() * sigma));
     salvos.push_back(sv);
     if (secondary) {
         s.secLeft--; s.lastFiredT = t_;
         s.secReadyT = t_ + g.reload_s * db_.tuning.sk(db_.tuning.gun_reload, crewSkill(s.side, s.skill)) * (s.comp[size_t(Comp::Guns)] == CompState::Damaged ? 2 : 1);
-        return;
+        return true;
     }
     s.salvosLeft--; s.lastFiredT = t_;
     double reload = g.reload_s * db_.tuning.sk(db_.tuning.gun_reload, crewSkill(s.side, s.skill)) * (s.comp[size_t(Comp::Guns)] == CompState::Damaged ? 2 : 1);
@@ -640,6 +646,7 @@ void World::fireSalvo(Ship& s, int targetObj, const Contact& c, bool secondary) 
     if (targetObj != s.lastEngagedTarget) { s.lastEngagedTarget = targetObj; ev(s.side, 2, Ev::Engaging, s.id, targetObj, 0, r); }
     if (s.salvosLeft == g.salvos / 4) ev(s.side, 2, Ev::AmmoLow, s.id, -1, s.salvosLeft, 0, "main battery");
     if (s.salvosLeft == 0) ev(s.side, 2, Ev::AmmoOut, s.id, -1, 0, 0, "main battery");
+    return true;
 }
 
 void World::doGunnery() {

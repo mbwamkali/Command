@@ -99,6 +99,8 @@ private:
     double temperScale(double aggressive, double cautious) const { return temper == Aggressive ? aggressive : temper == Cautious ? cautious : 1.0; }    // card 7: sail to the station, hand over the cargo, go home and jump out   // anti-radiation missile ship: creep in, kill radars, go home
     bool keepWithCarriers(World& w, Ship& s);
     bool advanceDecoy(World& w, Ship& s);
+    int aimFor(World& w, const Ship& st, Comp usual) const;   // coast guns: which part the fleet hits next
+    int secondProng(World& w, const Ship& s) const;           // coast guns: 1 = this ship belongs to the force that comes in from the other side
     static Comp nextPart(const Ship& st, std::initializer_list<Comp> order);
     bool pursueObjective(World& w, Ship& s);
     void runCarrier(World& w, Ship& s);

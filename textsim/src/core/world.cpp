@@ -8,6 +8,7 @@
 namespace sf {
 
 const char* compName(Comp c) {
+    if (int(c) >= int(Comp::Count)) return "coast battery";
     switch (c) {
     case Comp::Engines: return "engines"; case Comp::Sensors: return "sensors"; case Comp::Guns: return "main guns";
     case Comp::ShieldGen: return "shield generator"; case Comp::Bays: return "launch bays"; case Comp::Stores: return "supply silos"; case Comp::Yard: return "repair yard"; default: return "?";
@@ -45,6 +46,7 @@ int World::addShip(int side, const std::string& cls, const std::string& callsign
     s.shield = c->shield; s.hull = c->hull; s.shellLeft = c->shell_t * db_.tuning.t_raw; s.shellSpare = db_.tuning.shell_refit > 0 ? c->shell_spare_t * db_.tuning.t_raw : 0; s.secLeft = c->sec.salvos; s.salvosLeft = c->gun.salvos; s.torpsLeft = c->torp_count; s.armsLeft = c->arm_count; s.marinesLeft = c->marines;
     for (auto& h : s.heldBy) h = side;
     if (c->station && c->garrison > 0) for (Comp p : {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores, Comp::Yard}) s.garrison[size_t(p)] = c->garrison / 5.0;
+    if (db_.tuning.coast_guns > 0 && c->station && c->coast.present()) for (double f : c->coast_facings) { CoastBattery b; b.facing = f; b.rounds = c->coast.salvos; s.coast.push_back(b); }
     s.battery_s = c->cloak_battery_min * 60; s.airTorps = c->air_torps; s.supplyLeft = c->supply;
     for (auto& h : c->hangar) s.hangar[h.first] += h.second;
     s.speedSet = SpeedSet::Stop;
@@ -337,6 +339,7 @@ std::string World::orderLand(int id, int stn) {
         if (s->marinesLeft <= 0) return s->callsign + " has no marines aboard";
         Ship* st = ship(stn); if (!st || !st->alive() || !st->cls->station || st->side == s->side) return "no enemy station there";
         if (st->comp[size_t(Comp::Guns)] != CompState::Destroyed) return "the station's guns would cut the boats to pieces";
+        if (coastCovers(*st, s->pos)) return "a coast battery covers this approach";
         if (dist(s->pos, st->pos) > db_.tuning.land_km + st->cls->radius_km) return "too far out to land";
         if (st->boarderSide >= 0 && st->boarderSide != s->side) return "someone else is already aboard";
         // land on the section with the fewest defenders still holding out
@@ -503,7 +506,8 @@ uint64_t World::stateDigest() const {
     auto i = [&](long long v) { mix(&v, sizeof v); };
     d(t_);
     for (auto& s : ships) { i(s.id); i(s.side); i(int(s.status)); d(s.pos.x); d(s.pos.y); d(s.heading); d(s.speed); d(s.hull); d(s.shield); i(s.salvosLeft); i(s.torpsLeft);
-        for (auto c : s.comp) i(int(c)); }
+        for (auto c : s.comp) i(int(c));
+        for (auto& b : s.coast) { i(int(b.state)); i(b.rounds); } }
     for (auto& q : squads) { i(q.id); i(q.count); d(q.pos.x); d(q.pos.y); }
     for (auto& t : torps) { i(t.id); i(t.alive); d(t.pos.x); d(t.pos.y); d(t.hp); }
     for (auto& sd : sides) for (auto& [id, c] : sd.contacts) { i(id); i(int(c.level)); d(c.estPos.x); d(c.estPos.y); }

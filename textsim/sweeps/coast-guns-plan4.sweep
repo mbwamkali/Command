@@ -1,0 +1,14 @@
+# Coast guns, small outpost test (Jared 2026-12-24: "a small test"). Attack plan 4: suppress the station, then storm it.
+# Three ways, same battles, same seeds: today's outpost; coast guns and turning added; the same with 18 main guns, not 24.
+engine = build/arena
+args = siege 1 10 4
+seed_env = SIEGE_FIRST
+seeds = 0-15
+show = def_lost_pct, att_lost_pct, coast_shots, coast_hits
+set MIDWAY_EW = 1
+set MIDWAY_CONVOY = near
+set MIDWAY_CMD_D = regular
+set MIDWAY_CMD_A = regular
+set MIDWAY_CREW_D = regular
+set MIDWAY_CREW_A = regular
+vary SF_TUNE = coast_guns=0, coast_guns=1, coast_guns=1;station_main_guns=18

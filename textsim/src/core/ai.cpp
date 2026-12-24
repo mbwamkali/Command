@@ -253,6 +253,13 @@ bool AIController::runMarines(World& w, Ship& s) {
     bool transport = s.cls->tier == Tier::Auxiliary;
     double d = dist(s.pos, st->pos);
     if (!transport && d > 60) return false;   // big ships land their detachment only if they are already close
+    if (!st->coast.empty() && w.coastCovers(*st, st->pos + (s.pos - st->pos) * (20 / std::max(20.0, d)))) {   // a coast battery covers the way in: wait outside its reach
+        if (!transport) return false;
+        const double hold = st->cls->coast.range_km + 8; Vec2 spot = st->pos + (s.pos - st->pos) * (hold / std::max(1.0, d));
+        if (d > hold - 3 && d < hold + 6) { if (s.order.kind != ShipOrder::None) w.orderMove(s.id, s.pos); return true; }
+        if (s.order.kind != ShipOrder::Move || dist(s.order.dest, spot) > 5) w.orderMove(s.id, spot);
+        return true;
+    }
     if (d <= w.db().tuning.land_km + st->cls->radius_km) { w.orderLand(s.id, st->id); return true; }
     if (s.order.kind != ShipOrder::Move || dist(s.order.dest, st->pos) > 1) w.orderMove(s.id, st->pos);
     if (s.speedSet != SpeedSet::Flank) w.orderSpeed(s.id, SpeedSet::Flank);
@@ -549,7 +556,7 @@ void AIController::update(World& w) {
         if (goRearm(w, s)) continue;
         if (keepWithCarriers(w, s)) continue;
         if ((plan == 3 || plan == 6) && decoy.count(s.id) && s.cls->bays == 0 && advanceDecoy(w, s)) continue;
-        if (plan > 0 && takeObjective >= 0 && s.cls->bays > 0) { if (const Ship* st = enemyStation(w)) w.ship(st->id)->aimPart = int(plan == 4 || plan == 6 ? nextPart(*st, {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores}) : nextPart(*st, {Comp::Guns, Comp::Stores, Comp::Bays, Comp::ShieldGen})); }
+        if (plan > 0 && takeObjective >= 0 && s.cls->bays > 0) { if (const Ship* st = enemyStation(w)) w.ship(st->id)->aimPart = aimFor(w, *st, plan == 4 || plan == 6 ? nextPart(*st, {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores}) : nextPart(*st, {Comp::Guns, Comp::Stores, Comp::Bays, Comp::ShieldGen})); }
         if (s.cls->bays > 0) { if (s.airTask == int(AirTask::None)) runCarrier(w, s); else carrierKeepClear(w, s); }
         else if (s.cls->arm_count > 0) runArmShip(w, s);
         else if (s.cls->can_cloak) { if (has(ShadeStandoff)) runShade2(w, s); else runShade(w, s); }
@@ -935,6 +942,29 @@ Comp AIController::nextPart(const Ship& st, std::initializer_list<Comp> order) {
     return Comp::Guns;
 }
 
+// Coast guns don't threaten aircraft, so a strike goes for one only when it stands in the way of our big ships or
+// transports: the main guns are wrecked, and a working battery covers one of ours that is close to going in.
+int AIController::aimFor(World& w, const Ship& st, Comp usual) const {
+    if (st.coast.empty() || usual == Comp::Guns) return int(usual);
+    for (size_t i = 0; i < st.coast.size(); ++i)
+        for (auto& x : w.ships) if (x.alive() && x.side == side_ && x.cls->bays == 0 && (x.cls->tier <= Tier::Capital || x.marinesLeft > 0) && w.coastBears(st, i, x.pos, 20)) return int(Comp::Count) + int(i);
+    return int(usual);
+}
+
+// Two sides at once: a station can only turn its coast guns to one of them. The second half of the battle line (in the
+// order the ships joined, so losses never reshuffle it) goes round, and escorts go with the nearest big gun ship.
+int AIController::secondProng(World& w, const Ship& s) const {
+    auto heavy = [&](const Ship& x) { return x.side == side_ && x.cls->tier <= Tier::Capital && x.cls->bays == 0 && !x.cls->station && x.cls->gun.present(); };
+    int n = 0; for (auto& x : w.ships) n += heavy(x);
+    if (n < 2) return 0;
+    int k = 0, own = 0; double bd = 1e18;
+    for (auto& x : w.ships) if (heavy(x)) { const int prong = k++ >= (n + 1) / 2;
+        if (!x.alive()) continue;
+        if (x.id == s.id) return prong;
+        if (double d = dist(x.pos, s.pos); d < bd) { bd = d; own = prong; } }
+    return own;
+}
+
 bool AIController::enemyCarriersKnown(World& w) const {
     for (auto& [id, c] : plot_) {
         if (c.kind != ObjKind::Ship || c.gone || w.time() - c.lastSeen > 3 * 3600) continue;
@@ -958,6 +988,10 @@ bool AIController::pursueObjective(World& w, Ship& s) {
         if (c && !c->gone && st && st->alive()) {
             if (plan > 0 && stationGunsUp(w)) {   // guns still working: wait just outside their reach
                 Vec2 spot = st->pos + (s.pos - st->pos) * (55 / std::max(1.0, dist(s.pos, st->pos)));
+                if (!st->coast.empty() && w.db().tuning.coast_two_sides > 0 && cmdSkill >= 0.45 && secondProng(w, s)) {   // the second force circles outside the guns' reach
+                    const double now = bearingDeg(st->pos, s.pos), to = normDeg(bearingDeg({0, 0}, w.sides[side_].searchDir) + 180 + 150), off = angleDiff(now, to);
+                    if (std::fabs(off) > 10) spot = st->pos + headingVec(normDeg(now + std::clamp(off, -25.0, 25.0))) * 70;
+                }
                 if (s.order.kind != ShipOrder::Move || dist(s.order.dest, spot) > 8) w.orderMove(s.id, spot);
                 return true;
             }
@@ -1365,7 +1399,7 @@ bool AIController::regroupShip(World& w, Ship& s) {
     }
     if (s.cls->bays > 0 || s.cls->supply > 0 || (!s.cls->gun.present() && s.cls->torp_count == 0)) return false;
     if (goRearm(w, s)) return true;
-    w.ship(st->id)->aimPart = int(nextPart(*st, {Comp::Guns, Comp::Stores, Comp::Bays, Comp::ShieldGen}));
+    w.ship(st->id)->aimPart = aimFor(w, *st, nextPart(*st, {Comp::Guns, Comp::Stores, Comp::Bays, Comp::ShieldGen}));
     attackIfNew(w, s, takeObjective);
     if (s.speedSet != SpeedSet::Flank && dist(s.pos, st->pos) > 60) w.orderSpeed(s.id, SpeedSet::Flank);
     return true;

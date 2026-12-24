@@ -42,6 +42,7 @@ struct ShipClass {
     double torp_track = 1;   // how well this ship tracks a cold-running torpedo (escort pickets are better)
     double shield = 0, shield_threshold = 0, shield_regen = 0, hull = 100;
     GunSpec gun;
+    GunSpec coast; std::vector<double> coast_facings; double coast_arc_deg = 120;   // station coast guns (tuning coast_guns): one battery per facing (degrees from the bow), each its own part
     GunSpec sec;              // secondary battery (follow-up 1): fires on its own at destroyers and smaller
     double sec_aa = 0;        // AA the secondary battery adds
     double shell_spare_t = 0; // spare shell modules carried, in T (follow-up 5)
@@ -122,6 +123,11 @@ struct Tuning {
     double deck_reserve = 0, deck_reserve_h = 2;                                                      // > 0: share of carriers holding their deck until enemy carriers are found
     double bb_screen = 0, bb_screen_km = 90;                                      // 1: battleships ride with the carriers and engage only what comes near them
     double gun_arcs = 0;                                                          // 1: guns whose turrets can't bear on the target hold fire (class gun_arcs / sec_arcs)
+    // coast guns (Jared 2026-12-24, outpost test; plan doc "How stations fight"). 0: no coast guns, stations never turn.
+    double coast_guns = 0;
+    double coast_turn_dpm = 3;                                                    // how fast a station turns, degrees a minute (0: fixed); a wrecked yard stops it
+    double coast_two_sides = 1;                                                   // 1: attackers (not green ones) split the waiting battle line over two bearings
+    double station_main_guns = 0;                                                 // > 0: main guns a station has with coast_guns on (0: what its class says)
     double break_off_hull = 0;                                                    // > 0: a gun ship below this share of hull falls back to the carriers (any battle)
     // card 6: repair time grows with how advanced a system is (x the ship's repair_s, or x rebuild_base_h for a station's yard)
     double tech_engines = 1.5, tech_sensors = 3, tech_guns = 2, tech_shieldgen = 4, tech_bays = 2, tech_stores = 1, tech_yard = 1.5;

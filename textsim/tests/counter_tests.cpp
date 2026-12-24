@@ -735,6 +735,22 @@ int main(int argc, char** argv) {
             check("Nebula hides Shades; radiation drains and delays; glare dazzles", shadeOpen && shadeHid && drained && delayed && glareBlind && glareSide && replayOk ? 1 : 0, 1, 1.0);
         }
     }
+    { // Coast guns (tuning coast_guns, off by default): a stopped battleship 40 km off the dock side is safe until the
+      // station has turned its batteries onto it. A wrecked yard stops the turn, and a wrecked battery stays silent.
+        ClassDB dbC = db; dbC.tuning.coast_guns = 1;
+        auto siege = [&](const ClassDB& d) { auto w = std::make_unique<World>(d); w->sides.resize(2); w->sides[0].name = "Blue"; w->sides[1].name = "Red"; w->seed = 5;
+            w->sides[0].searchDir = {1, 0}; w->sides[1].searchDir = {-1, 0}; std::string err;
+            w->addShip(0, "outpost", "stn", "stn", Vec2(0, 0), 90, 0.5, err); w->addShip(1, "battleship", "bb", "bb", Vec2(40, 0), 270, 0.5, err); w->start(); return w; };
+        auto run = [](World& w, double minutes) { const double end = w.time() + minutes * 60; while (w.time() < end && !w.result().over) { w.step(); w.drainEvents(); } };
+        auto a = siege(dbC); run(*a, 15); const Ship& s = a->ships[0]; const int early = s.coastShots; run(*a, 45); const int shots = s.coastShots, hits = s.coastHits; const double turned = s.turnedDeg;
+        auto b = siege(dbC); b->ships[0].comp[size_t(Comp::Yard)] = CompState::Destroyed; b->ships[0].compDmg[size_t(Comp::Yard)] = 1e9; run(*b, 60);
+        auto c = siege(dbC); for (auto& g : c->ships[0].coast) { g.state = CompState::Destroyed; g.dmg = 1e9; } run(*c, 60);
+        auto d = siege(db); run(*d, 60);
+        if (verbose) std::printf("  [coast guns] early %d shots %d hits %d turned %.0f; yard wrecked: %d shots, %.0f deg; batteries wrecked: %d; switch off: %d batteries, heading %.0f\n", early, shots, hits, turned,
+            b->ships[0].coastShots, b->ships[0].turnedDeg, c->ships[0].coastShots, int(d->ships[0].coast.size()), d->ships[0].heading);
+        check("Coast guns: the station turns, then hits a stopped ship", early == 0 && shots > 0 && hits > 0 && turned > 100 && b->ships[0].coastShots == 0 && b->ships[0].turnedDeg == 0
+            && c->ships[0].coastShots == 0 && d->ships[0].coast.empty() && d->ships[0].heading == 90 ? 1 : 0, 1, 1.0);
+    }
     std::printf(failures ? "\n%d check(s) failed\n" : "\nall checks passed\n", failures);
     return failures ? 1 : 0;
 }

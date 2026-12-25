@@ -30,8 +30,13 @@ namespace SFShips
 	double LengthKm(const FString& TypeCode);
 	// every type code the recipes know
 	TArray<FString> KnownTypes();
-	// engine exhausts, in ship lengths (stern end of each Engine part): engine glow is drawn there
-	TArray<FVector> EnginePoints(const FString& TypeCode);
+	// engine exhausts, in ship lengths (stern end of each Engine part): engine glow is drawn there.
+	// bModel: the imported model is on screen, so use its Engine_ empties (from Content/Ships/<TYPE>.mounts.json or
+	// <TYPE>.model.json, written by Tools/import_models.py) when it has any; the recipe stays the fallback.
+	TArray<FVector> EnginePoints(const FString& TypeCode, bool bModel = false);
+	// the imported model's Engine_ empties in ship lengths (X bow, Y starboard, Z up), points that overlap seen from
+	// above merged; empty when the model or its json isn't there. Read once per type.
+	const TArray<FVector>& ModelEnginePoints(const FString& TypeCode);
 	// a 3D model is shown only for what the player is allowed to see in detail: own ships, and enemy ships
 	// identified and still held (not "?" contacts, lost tracks, aircraft or torpedoes)
 	bool ShowsModel(bool bOwn, bool bShip, bool bIdentified, bool bLost, const FString& TypeCode);

@@ -1,4 +1,9 @@
 #include "SFShipRecipes.h"
+#include "Dom/JsonObject.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 
 namespace
 {
@@ -227,8 +232,35 @@ bool SFShips::HasRecipe(const FString& TypeCode) { return All().Contains(TypeCod
 
 TArray<FString> SFShips::KnownTypes() { TArray<FString> K; All().GetKeys(K); return K; }
 
-TArray<FVector> SFShips::EnginePoints(const FString& TypeCode)
+const TArray<FVector>& SFShips::ModelEnginePoints(const FString& TypeCode)
 {
+	static TMap<FString, TArray<FVector>> Cache;
+	if (const TArray<FVector>* Found = Cache.Find(TypeCode)) return *Found;
+	TArray<FVector>& Out = Cache.Add(TypeCode);
+	const FString Dir = FPaths::Combine(FPaths::ProjectContentDir(), TEXT("Ships"));
+	FString Text;
+	if (!FFileHelper::LoadFileToString(Text, *FPaths::Combine(Dir, TypeCode + TEXT(".mounts.json")))
+	    && !FFileHelper::LoadFileToString(Text, *FPaths::Combine(Dir, TypeCode + TEXT(".model.json")))) return Out;
+	TSharedPtr<FJsonObject> Root;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid()) return Out;
+	const double Len = Root->HasField(TEXT("length_m")) ? Root->GetNumberField(TEXT("length_m")) : 0.0;
+	const TArray<TSharedPtr<FJsonValue>>* Empties = nullptr;
+	if (Len <= 0 || !Root->TryGetArrayField(TEXT("empties"), Empties)) return Out;
+	for (const TSharedPtr<FJsonValue>& V : *Empties)
+	{
+		const TSharedPtr<FJsonObject> O = V->AsObject(); FString Name;
+		const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
+		if (!O || !O->TryGetStringField(TEXT("name"), Name) || !Name.StartsWith(TEXT("Engine")) || !O->TryGetArrayField(TEXT("pos"), A) || A->Num() < 3) continue;
+		const FVector P = FromGltf((*A)[0]->AsNumber(), (*A)[1]->AsNumber(), (*A)[2]->AsNumber(), 1.0 / Len);
+		// a second row of nozzles below the first sits on the same spot seen from above: one glow for both
+		if (!Out.ContainsByPredicate([&](const FVector& Q) { return FVector2D::Distance(FVector2D(Q), FVector2D(P)) < 0.01; })) Out.Add(P);
+	}
+	return Out;
+}
+
+TArray<FVector> SFShips::EnginePoints(const FString& TypeCode, bool bModel)
+{
+	if (bModel) if (const TArray<FVector>& M = ModelEnginePoints(TypeCode); M.Num() > 0) return M;
 	TArray<FVector> Out;
 	for (const FSFShipPart& Pt : Recipe(TypeCode))
 		if (Pt.Role == ESFPartRole::Engine) Out.Add(Pt.Pos - FVector(Pt.Size.X * 0.5f, 0, 0));

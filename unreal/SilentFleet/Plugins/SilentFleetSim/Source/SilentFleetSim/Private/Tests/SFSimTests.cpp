@@ -197,4 +197,28 @@ bool FSFWeaponsFire::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSFAirDefence, "SilentFleet.Sim.AirDefenceSeen",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+// Air defence mix (tuning aa_mix): the table gets AA missiles in flight and the AA cruiser's missile count (Carrier Duel).
+bool FSFAirDefence::RunTest(const FString& Parameters)
+{
+	FSFSimSession Session; FString Error;
+	if (!TestTrue(TEXT("Loads carrier_duel"), Session.Load(TEXT("carrier_duel"), Error))) return false;
+	if (Session.World()->db().tuning.aa_mix <= 0) { AddInfo(TEXT("aa_mix is off in this data: nothing to check")); return true; }
+	for (auto& Sd : Session.World()->sides) Sd.ai = true;
+	int64 Missiles = 0; int32 MaxSams = 0, MinLeft = 1 << 30;
+	while (Session.World()->time() < 4 * 3600.0 && !Session.World()->result().over && Missiles == 0)
+	{
+		Session.Step();
+		const sf::TableFrame F = Session.Table()->frame(0.0);
+		Missiles += F.missiles.size();
+		for (const sf::TableMarker& M : F.markers) if (M.samsMax > 0) { MaxSams = FMath::Max(MaxSams, M.samsMax); MinLeft = FMath::Min(MinLeft, M.samsLeft); }
+	}
+	TestTrue(TEXT("Carrier Duel: AA missiles in flight"), Missiles > 0);
+	TestTrue(TEXT("Carrier Duel: own AA cruiser shows its missile load"), MaxSams > 0);
+	TestTrue(TEXT("Carrier Duel: missiles left fall as they fire"), MinLeft < MaxSams);
+	return true;
+}
+
 #endif

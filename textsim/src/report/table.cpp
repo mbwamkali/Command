@@ -29,6 +29,7 @@ TableFrame TableView::frame(double foldKm) const {
                 m.ranges = w_.sensorRanges(*s);
                 m.hullFrac = s->cls->hull > 0 ? s->hull / s->cls->hull : 1;
                 m.shieldFrac = s->cls->shield > 0 ? s->shield / s->cls->shield : 0;
+                if (w_.db().tuning.aa_mix > 0 && s->cls->sam_count > 0) { m.samsLeft = s->samsLeft; m.samsMax = s->cls->sam_count; }
                 m.speed = speedName(s->speedSet);
                 m.lengthKm = 2 * s->cls->radius_km;
                 orderedAndDoing(m, *s);
@@ -115,6 +116,20 @@ TableFrame TableView::frame(double foldKm) const {
         if (!seen) { const Squadron* q = w_.squad(fl.ship); seen = q && q->side == side_; }
         if (!seen) for (auto& m : f.markers) if (m.v.own && dist(m.v.pos, fl.p) < 30) { seen = true; break; }
         if (seen) f.flak.push_back(fl);
+    }
+    // air defence mix: missiles (ours, at our squadrons, or near something we can see) and close-in fire
+    auto nearOwn = [&](Vec2 p) { for (auto& m : f.markers) if (m.v.own && dist(m.v.pos, p) < 30) return true; return false; };
+    for (auto& ms : w_.sams) {
+        if (!ms.alive) continue;
+        const Squadron* q = w_.squad(ms.target);
+        bool own = ms.side == side_;
+        if (!own && !(q && q->side == side_) && !nearOwn(ms.pos)) continue;
+        f.missiles.push_back({ms.pos, ms.from, q ? q->pos : ms.pos, own});
+    }
+    for (auto& g : w_.ciwsFire) {
+        bool own = g.side == side_;
+        if (!own && !nearOwn(g.from)) continue;
+        f.ciws.push_back({g.to, g.from, g.to, own});
     }
     return f;
 }

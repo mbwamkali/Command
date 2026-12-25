@@ -48,6 +48,9 @@ public:
 	// weapons fire this side can see: shells in flight, and hits and AA fire from the last sim step. SimTime tells
 	// which step they belong to (the same step is returned until the sim moves on).
 	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") void GetWeaponsFire(TArray<FSFShot>& Shots, TArray<FSFHit>& Hits, TArray<FSFFlak>& Flak, float& SimTime) const;
+	// air defence mix: AA missiles in flight (Location = missile, Origin = launch point, Aim = target squadron) and
+	// close-in mounts firing at torpedoes this step (Origin = ship, Location = torpedo). Both empty when the mix is off.
+	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") void GetAirDefence(TArray<FSFShot>& Missiles, TArray<FSFShot>& Ciws) const;
 	// testing: enemy hull and shields shown exactly once identified, instead of sensor estimates
 	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") void SetExactEnemyStatus(bool bExact);
 	UFUNCTION(BlueprintPure, Category = "Silent Fleet") bool GetExactEnemyStatus() const;

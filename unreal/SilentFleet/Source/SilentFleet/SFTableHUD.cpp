@@ -564,6 +564,7 @@ void ASFTableHUD::DrawHUD()
 			Lines.Add(Sel->ClassName + TEXT(" · ") + Sel->UnitLabel);
 			Lines.Add(FString::Printf(TEXT("Course %s   Speed %s"), *Pad3(Sel->Heading), *Sel->Speed));
 			Lines.Add(FString::Printf(TEXT("Hull %d%%   Shields %d%%"), FMath::RoundToInt(Sel->HullFrac * 100), FMath::RoundToInt(Sel->ShieldFrac * 100)));
+			if (Sel->SamsMax > 0) Lines.Add(FString::Printf(TEXT("AA missiles %d of %d"), Sel->SamsLeft, Sel->SamsMax));
 			Lines.Add(Sel->GunMaxKm > Sel->GunKm ? FString::Printf(TEXT("Radar %.1f spans   Guns %.1f (max %.1f) spans"), Sel->RadarKm / 10.f, Sel->GunKm / 10.f, Sel->GunMaxKm / 10.f)
 			                                     : FString::Printf(TEXT("Radar %.1f spans   Guns %.1f spans"), Sel->RadarKm / 10.f, Sel->GunKm / 10.f));
 			Lines.Add(TEXT("Ordered: ") + Sel->Ordered);

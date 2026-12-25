@@ -150,7 +150,8 @@ struct Torpedo {
 
 struct ShellImpact { Vec2 p; };
 // An anti-air missile in flight (tuning aa_mix): it chases one squadron and kills one craft on a hit.
-struct AAMissile { int side = 0, firer = -1, target = -1; Vec2 pos, prevPos; double t0 = 0; bool alive = true; };
+struct AAMissile { int side = 0, firer = -1, target = -1; Vec2 pos, prevPos, from; double t0 = 0; bool alive = true; };   // from = launch point (views draw the trail)
+struct GunStreak { Vec2 from, to; int side = 0, firer = -1; };   // a close-in mount firing at a torpedo (views only)
 
 struct Salvo {
     int side = 0, firer = -1, target = -1;
@@ -386,6 +387,7 @@ public:
     std::vector<ViewObject> view(int side) const;       // fog-of-war filtered picture for one side
     std::vector<Impact> impacts;                        // landings during the last step (all sides)
     std::vector<Impact> aaFire;                         // AA fire during the last step: p = squadron under fire, side = firing side, ship = squadron id (views only)
+    std::vector<GunStreak> ciwsFire;                    // close-in mounts firing at torpedoes during the last step (views only)
 
     // space terrain (Jared 2026-12-21): zones, lanes and glare. Views may draw it (it is the same for every side).
     Terrain terrain;

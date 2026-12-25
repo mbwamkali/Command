@@ -21,7 +21,7 @@ bool isBomber(const CraftClass* c) { return c->role == CraftRole::Bomber || c->r
 void World::step() {
     if (result_.over) return;
     t_ += DT;
-    impacts.clear(); aaFire.clear();
+    impacts.clear(); aaFire.clear(); ciwsFire.clear();
     for (auto& s : ships) { s.prevPos = s.pos; s.prevHeading = s.heading; }
     for (auto& q : squads) { q.prevPos = q.pos; q.prevHeading = q.heading; }
     for (auto& t : torps) t.prevPos = t.pos;
@@ -1218,6 +1218,7 @@ void World::doAAMix(Ship& s, const std::vector<int>& live, SensorGrid& grid, std
             if (mounts == 0) break;
             --mounts;
             t->hp -= c.ciws_rate * DT * rng_.range(0.5, 1.5) * std::sqrt(std::max(1.0, t->cls->hp / 1.5));   // heavier torpedoes take a mount longer, but not in proportion to their hp (rate set against the 1.5 hp air torpedo)
+            ciwsFire.push_back({s.pos, t->pos, s.side, s.id});
             if (t->hp <= 0) { t->alive = false; ev(s.side, 1, Ev::TorpsShotDown, s.id, -1, 1); }
         }
         if (mounts > 0) if (Squadron* q = pick(reach)) hurt(*q, mounts * c.ciws_air);
@@ -1239,7 +1240,7 @@ void World::doAAMix(Ship& s, const std::vector<int>& live, SensorGrid& grid, std
         int fired = 0;
         for (auto& [sc, q] : cand) {
             while (fired < launchers && inAir < 2 * launchers && s.samsLeft > 0 && onSquad[q->id] < q->count) {
-                AAMissile m; m.side = s.side; m.firer = s.id; m.target = q->id; m.pos = m.prevPos = s.pos; m.t0 = t_;
+                AAMissile m; m.side = s.side; m.firer = s.id; m.target = q->id; m.pos = m.prevPos = m.from = s.pos; m.t0 = t_;
                 sams.push_back(m); ++fired; ++inAir; --s.samsLeft; onSquad[q->id]++;
             }
             if (fired >= launchers || inAir >= 2 * launchers || s.samsLeft <= 0) break;

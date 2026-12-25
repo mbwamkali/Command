@@ -37,6 +37,7 @@ struct TableMarker {
     // enemy ships: what our sensors make of their state. statusLevel: 0 nothing yet, 1 rough bands, 2 close look
     // (bands of 10%), 3 exact (testing). hullEst/shieldEst are 0..1 midpoints, -1 unknown; status is the words.
     int statusLevel = 0; double hullEst = -1, shieldEst = -1; std::string status;
+    int samsLeft = 0, samsMax = 0;  // own ships with AA missiles (air defence mix): left / full load; samsMax 0 = none
 };
 
 // A ship destroyed during the battle, where it died (own losses, and enemy ships this side saw go).
@@ -52,6 +53,8 @@ struct TableFrame {
     std::vector<TableShell> shells;
     std::vector<Impact> impacts;     // landings during the last step that this side can see
     std::vector<Impact> flak;        // AA fire during the last step that this side can see (p = squadron under fire, side = firing side)
+    std::vector<TableShell> missiles; // AA missiles in flight this side can see: pos, origin = launch point, aim = target squadron
+    std::vector<TableShell> ciws;     // close-in mounts firing at torpedoes during the last step: origin = ship, pos = torpedo
     const std::deque<TableLogLine>* log = nullptr; // newest first
     std::vector<TableWreck> wrecks;  // newest first
 };

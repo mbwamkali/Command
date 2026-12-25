@@ -29,7 +29,9 @@ std::string tableFrameJson(const TableFrame& f, uint64_t logSeqNow, uint64_t cli
            + ",\"hull\":" + exact(m.hullFrac) + ",\"shield\":" + exact(m.shieldFrac) + ",\"speed\":" + quote(m.speed) + ",\"length\":" + exact(m.lengthKm)
            + ",\"gun\":" + exact(m.gunKm) + ",\"gun_max\":" + exact(m.gunMaxKm) + ",\"ordered\":" + quote(m.ordered) + ",\"doing\":" + quote(m.doing)
            + ",\"off_orders\":" + b(m.offOrders) + ",\"status_level\":" + std::to_string(m.statusLevel) + ",\"hull_est\":" + exact(m.hullEst)
-           + ",\"shield_est\":" + exact(m.shieldEst) + ",\"status\":" + quote(m.status) + "}";
+           + ",\"shield_est\":" + exact(m.shieldEst) + ",\"status\":" + quote(m.status);
+        if (m.samsMax > 0) o += ",\"sams\":[" + std::to_string(m.samsLeft) + "," + std::to_string(m.samsMax) + "]";   // only with the air defence mix
+        o += "}";
     }
     o += "],\"shells\":[";
     for (size_t k = 0; k < f.shells.size(); ++k) { auto& s = f.shells[k]; o += (k ? "," : "") + std::string("{\"pos\":") + v2(s.pos) + ",\"origin\":" + v2(s.origin) + ",\"aim\":" + v2(s.aim) + ",\"own\":" + b(s.own) + "}"; }
@@ -37,7 +39,15 @@ std::string tableFrameJson(const TableFrame& f, uint64_t logSeqNow, uint64_t cli
     for (size_t k = 0; k < f.flak.size(); ++k) { auto& i = f.flak[k]; o += (k ? "," : "") + std::string("{\"p\":") + v2(i.p) + ",\"side\":" + std::to_string(i.side) + ",\"squad\":" + std::to_string(i.ship) + "}"; }
     o += "],\"impacts\":[";
     for (size_t k = 0; k < f.impacts.size(); ++k) { auto& i = f.impacts[k]; o += (k ? "," : "") + std::string("{\"p\":") + v2(i.p) + ",\"side\":" + std::to_string(i.side) + ",\"ship\":" + std::to_string(i.ship) + ",\"type\":" + std::to_string(int(i.type)) + "}"; }
-    o += "],\"wrecks\":[";
+    o += "]";
+    auto streaks = [&](const char* key, const std::vector<TableShell>& v) {   // written only when there are any (air defence mix)
+        if (v.empty()) return;
+        o += std::string(",\"") + key + "\":[";
+        for (size_t k = 0; k < v.size(); ++k) { auto& s = v[k]; o += (k ? "," : "") + std::string("{\"pos\":") + v2(s.pos) + ",\"origin\":" + v2(s.origin) + ",\"aim\":" + v2(s.aim) + ",\"own\":" + b(s.own) + "}"; }
+        o += "]";
+    };
+    streaks("missiles", f.missiles); streaks("ciws", f.ciws);
+    o += ",\"wrecks\":[";
     for (size_t k = 0; k < f.wrecks.size(); ++k) { auto& w = f.wrecks[k];
         o += (k ? "," : "") + std::string("{\"id\":") + std::to_string(w.id) + ",\"pos\":" + v2(w.pos) + ",\"own\":" + b(w.own) + ",\"type_code\":" + quote(w.typeCode)
            + ",\"label\":" + quote(w.label) + ",\"hdg\":" + exact(w.heading) + ",\"sunk_t\":" + exact(w.sunkT) + "}"; }
@@ -51,7 +61,7 @@ std::string tableFrameJson(const TableFrame& f, uint64_t logSeqNow, uint64_t cli
 
 bool tableFrameFromJson(const json::Node& m, TableFrame& f, std::deque<TableLogLine>& log, size_t maxLog) {
     if (m.kind != json::Node::Obj) return false;
-    f.t = m.n("t"); f.markers.clear(); f.shells.clear(); f.impacts.clear(); f.flak.clear(); f.wrecks.clear();
+    f.t = m.n("t"); f.markers.clear(); f.shells.clear(); f.impacts.clear(); f.flak.clear(); f.wrecks.clear(); f.missiles.clear(); f.ciws.clear();
     if (auto a = m.get("markers")) for (auto& n : a->arr) {
         TableMarker k; ViewObject& v = k.v;
         v.id = int(n.n("id", -1)); v.kind = ObjKind(int(n.n("kind"))); v.side = int(n.n("side")); v.own = n.flag("own");
@@ -69,10 +79,13 @@ bool tableFrameFromJson(const json::Node& m, TableFrame& f, std::deque<TableLogL
         k.hullFrac = n.n("hull", 1); k.shieldFrac = n.n("shield", 1); k.speed = n.s("speed"); k.lengthKm = n.n("length"); k.gunKm = n.n("gun"); k.gunMaxKm = n.n("gun_max");
         k.ordered = n.s("ordered"); k.doing = n.s("doing"); k.offOrders = n.flag("off_orders"); k.statusLevel = int(n.n("status_level"));
         k.hullEst = n.n("hull_est", -1); k.shieldEst = n.n("shield_est", -1); k.status = n.s("status");
+        if (auto sm = n.get("sams"); sm && sm->arr.size() >= 2) { k.samsLeft = int(sm->arr[0].num); k.samsMax = int(sm->arr[1].num); }
         f.markers.push_back(std::move(k));
     }
     if (auto a = m.get("shells")) for (auto& n : a->arr) f.shells.push_back({rv(n.get("pos")), rv(n.get("origin")), rv(n.get("aim")), n.flag("own", true)});
     if (auto a = m.get("impacts")) for (auto& n : a->arr) { Impact i; i.p = rv(n.get("p")); i.side = int(n.n("side")); i.ship = int(n.n("ship", -1)); i.type = DmgType(int(n.n("type"))); f.impacts.push_back(i); }
+    for (auto [key, dst] : {std::pair<const char*, std::vector<TableShell>*>{"missiles", &f.missiles}, {"ciws", &f.ciws}})
+        if (auto a = m.get(key)) for (auto& n : a->arr) dst->push_back({rv(n.get("pos")), rv(n.get("origin")), rv(n.get("aim")), n.flag("own", true)});
     if (auto a = m.get("flak")) for (auto& n : a->arr) { Impact i; i.p = rv(n.get("p")); i.side = int(n.n("side")); i.ship = int(n.n("squad", -1)); i.type = DmgType::Beam; f.flak.push_back(i); }
     if (auto a = m.get("wrecks")) for (auto& n : a->arr) { TableWreck w; w.id = int(n.n("id", -1)); w.pos = rv(n.get("pos")); w.own = n.flag("own"); w.typeCode = n.s("type_code");
         w.label = n.s("label"); w.heading = n.n("hdg"); w.sunkT = n.n("sunk_t"); f.wrecks.push_back(w); }

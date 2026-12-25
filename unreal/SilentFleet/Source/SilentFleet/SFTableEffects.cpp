@@ -81,6 +81,11 @@ void FSFTableEffects::Update(const ASFBattleManager& B, const TArray<FSFTableMar
 	TArray<FSFHit> Hits; TArray<FSFFlak> Flak; float SimTime = 0.f;
 	B.GetWeaponsFire(Shots, Hits, Flak, SimTime);
 	const bool bNewStep = SimTime != LastSimTime;
+	{
+		TArray<FSFShot> NewCiws;
+		B.GetAirDefence(Missiles, NewCiws);
+		if (bNewStep) { Ciws = MoveTemp(NewCiws); CiwsAt = Now; }
+	}
 	LastSimTime = SimTime;
 	auto Add = [&](EBurst K, const FVector& At, int32 Ship, bool bOwnFire, float Life, uint32 Seed)
 	{
@@ -219,6 +224,36 @@ void FSFTableEffects::Draw(UCanvas* C, const FSFTableMap& Map, double PxPerKm, c
 		const FLinearColor& Col = S.bOwn ? OwnFire : FoeFire;
 		Streak(C, P - D * Tail, P, 2.f, Col, 0.7f);
 		Glow(C, P, 2.5f, Col, 0.6f);
+	}
+	// AA missiles: a pale smoke trail back toward the launcher (a few km at most) and a hot head
+	for (const FSFShot& S : Missiles)
+	{
+		const FVector2D P = Map.ToScreen(S.Location), O = Map.ToScreen(S.Origin);
+		if (!Visible(P, 60)) continue;
+		const FVector2D D = (P - O).GetSafeNormal();
+		const float Tail = FMath::Min(float(FVector2D::Distance(P, O)), FMath::Max(18.f, float(5.0 * PxPerKm)));
+		const FLinearColor Trail = S.bOwn ? FLinearColor(0.75f, 0.9f, 1.f) : FLinearColor(1.f, 0.8f, 0.7f);
+		Streak(C, P - D * Tail, P - D * (Tail * 0.4f), 1.5f, Trail, 0.18f);
+		Streak(C, P - D * (Tail * 0.4f), P, 2.f, Trail, 0.45f);
+		Glow(C, P, 3.5f, FLinearColor(1.f, 0.95f, 0.75f), 0.9f * Flick);
+	}
+	// close-in mounts: short bright bursts of fire from the ship at the torpedo, shown for a moment each step
+	if (CiwsAt >= 0.0 && Now - CiwsAt < 0.35)
+	{
+		const float Fade = 1.f - float((Now - CiwsAt) / 0.35);
+		for (const FSFShot& S : Ciws)
+		{
+			const FVector2D P = Map.ToScreen(S.Location), O = Map.ToScreen(S.Origin);
+			if (!Visible(P, 40) && !Visible(O, 40)) continue;
+			const FLinearColor& Col = S.bOwn ? OwnFire : FoeFire;
+			const FVector2D D = P - O;
+			for (int32 k = 0; k < 4; ++k)   // a dashed stream of rounds
+			{
+				const float A = (float(k) + FMath::Fmod(float(Now) * 9.f, 1.f)) / 4.f, B2 = FMath::Min(1.f, A + 0.12f);
+				Streak(C, O + D * A, O + D * B2, 1.5f, Col, 0.8f * Fade);
+			}
+			Glow(C, P, 4.f, FLinearColor(1.f, 0.85f, 0.5f), 0.7f * Fade * Flick);
+		}
 	}
 	// bursts
 	for (const FBurst& X : Bursts)

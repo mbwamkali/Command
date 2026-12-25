@@ -3,7 +3,7 @@
 engine = build/arena
 args = siege 1 10 1
 seed_env = SIEGE_FIRST
-seeds = 0-15
+seeds = 0-31
 show = def_lost_pct, att_lost_pct, air_lost_a, air_sorties_a
 set MIDWAY_EW = 1
 set MIDWAY_CONVOY = near

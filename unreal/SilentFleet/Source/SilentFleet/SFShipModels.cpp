@@ -190,6 +190,7 @@ ASFShipModels::FModel ASFShipModels::Acquire(const FString& Type, bool bOwn, boo
 			// the models' origin is at deck height: put the drive line (engines, the hull's long axis) at table height,
 			// so a tilted view keeps the hull and engine glow on the marker; else the middle of its bounds
 			M.LiftZ = -(TS->bHasHub ? TS->HubCm.Z : TS->bHasEngines ? TS->EngineZCm : TS->Hull->GetBounds().Origin.Z) * K;
+			for (const FVector& Mz : TS->CoastCm) M.CoastLocal.Add(Mz * K);
 			if (TS->bHasHub) M.Pivot = FVector2D(TS->HubCm.X, TS->HubCm.Y) * K;
 			M.bImported = true; M.Parts.Add(H);
 			for (const FTurretSet::FMount& Mt : TS->Mounts)
@@ -267,6 +268,7 @@ const ASFShipModels::FTurretSet* ASFShipModels::TurretSetFor(const FString& Type
 			const TSharedPtr<FJsonObject> O = V->AsObject(); FString Name;
 			if (!O || !O->TryGetStringField(TEXT("name"), Name)) continue;
 			if (Name.StartsWith(TEXT("Engine"))) { Sum += Vec(O, TEXT("pos"), 100.0).Z; ++N; }
+			else if (Name.StartsWith(TEXT("Coast_"))) S->CoastCm.Add(Vec(O, TEXT("pos"), 100.0));
 			else if (Name == TEXT("Hub_01")) { S->HubCm = Vec(O, TEXT("pos"), 100.0); S->bHasHub = true; }
 		}
 		if (N) { S->EngineZCm = Sum / N; S->bHasEngines = true; }
@@ -312,7 +314,8 @@ void ASFShipModels::AimTurrets(FModel& M, const FVector* GunTarget, const FVecto
 				// a target this mount can't reach across its own ship: stay at rest rather than swing the long way to a stop
 				const float Raw = -FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X));
 				const float A = SFShips::TurretAngle(Raw, T.Min, T.Max);
-				if (FMath::Abs(FMath::FindDeltaAngleDegrees(A, Raw)) < 0.5f) Want = A;
+				// a coast battery whose target is just past its stop (the sim measures its arc from the station's centre) waits at the stop
+				if (FMath::Abs(FMath::FindDeltaAngleDegrees(A, Raw)) < (T.bCoast ? 15.f : 0.5f)) Want = A;
 			}
 		}
 		T.Angle += FMath::Clamp(Want - T.Angle, -MaxStep, MaxStep); // the range is one stretch, so turn straight through it
@@ -361,6 +364,8 @@ void ASFShipModels::Tick(float DeltaSeconds)
 		const FVector Off = Rot.RotateVector(FVector(M->Pivot.X, M->Pivot.Y, 0.0)) * (L / 100.0);
 		M->Root->SetWorldLocationAndRotation(FVector(At.X - Off.X, At.Y - Off.Y, (M->LiftZ / 100.0 - Sink) * L), Rot);
 		M->Root->SetWorldScale3D(FVector(L / 100.0));
+		M->MarkerAt = At; M->CoastWorld.Reset();
+		for (const FVector& Mz : M->CoastLocal) M->CoastWorld.Add(M->Root->GetComponentTransform().TransformPosition(Mz));
 		Want.Add(Key);
 		++Shown;
 	};
@@ -418,4 +423,23 @@ void ASFShipModels::Tick(float DeltaSeconds)
 	TArray<int32> Drop;
 	for (const TPair<int32, FModel>& E : Live) if (!Want.Contains(E.Key)) Drop.Add(E.Key);
 	for (int32 K : Drop) Release(K);
+}
+
+void ASFShipModels::MoveCoastShots(TArray<FSFShot>& Shots) const
+{
+	for (FSFShot& S : Shots)
+	{
+		if (!S.bCoast) continue;
+		for (const TPair<int32, FModel>& E : Live)
+		{
+			const FModel& M = E.Value;
+			if (M.CoastWorld.Num() == 0 || FVector::Dist2D(M.MarkerAt, S.Origin) > 50.0) continue; // within 500 m of the station's centre
+			const FVector* Best = nullptr; double BestD = 0;
+			for (const FVector& W : M.CoastWorld) { const double D = FVector::DistSquared2D(W, S.Aim); if (!Best || D < BestD) { Best = &W; BestD = D; } }
+			const double All = FVector::Dist2D(S.Origin, S.Aim), Frac = All > 0 ? FMath::Clamp(FVector::Dist2D(S.Origin, S.Location) / All, 0.0, 1.0) : 1.0;
+			const FVector From(Best->X, Best->Y, S.Origin.Z);
+			S.Location = FMath::Lerp(From, S.Aim, Frac); S.Origin = From;
+			break;
+		}
+	}
 }

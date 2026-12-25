@@ -3,7 +3,9 @@
 #include "CanvasItem.h"
 #include "Engine/Canvas.h"
 #include "RenderUtils.h"
+#include "EngineUtils.h"
 #include "SFBattleManager.h"
+#include "SFShipModels.h"
 #include "SFShipRecipes.h"
 
 namespace
@@ -80,6 +82,7 @@ void FSFTableEffects::Update(const ASFBattleManager& B, const TArray<FSFTableMar
 {
 	TArray<FSFHit> Hits; TArray<FSFFlak> Flak; float SimTime = 0.f;
 	B.GetWeaponsFire(Shots, Hits, Flak, SimTime);
+	for (TActorIterator<ASFShipModels> It(B.GetWorld()); It; ++It) It->MoveCoastShots(Shots);
 	const bool bNewStep = SimTime != LastSimTime;
 	LastSimTime = SimTime;
 	auto Add = [&](EBurst K, const FVector& At, int32 Ship, bool bOwnFire, float Life, uint32 Seed)

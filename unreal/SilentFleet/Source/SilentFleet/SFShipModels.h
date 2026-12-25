@@ -40,6 +40,7 @@ private:
 		float Min = -180.f, Max = 180.f;  // turn range, models' sign (positive to port)
 		float Angle = 0.f;
 		bool bCoast = false;              // a station's coast battery: aims only where coast shells go
+		FVector Muzzle = FVector::ZeroVector; bool bHasMuzzle = false; // its Coast_ muzzle in the turret part's own space, so it turns with it
 	};
 	// a ship model in parts: hull and turret meshes, with the mounts from <TYPE>.mounts.json
 	struct FTurretSet
@@ -66,7 +67,7 @@ private:
 		double LiftZ = 0.0; // root units (ship length = 100): raises an imported model so its middle, not its deck, is at table height
 		FVector AimAt = FVector::ZeroVector; double AimUntil = -1.0; // where its guns last fired (world), and until when to hold it
 		FVector CoastAt = FVector::ZeroVector; double CoastUntil = -1.0; // the same for its coast batteries
-		TArray<FVector> CoastLocal, CoastWorld; // coast muzzles in root units, and where they are now
+		TArray<FVector> CoastWorld; // where the coast muzzles are now (they turn with their turrets)
 		FVector MarkerAt = FVector::ZeroVector;
 		FVector2D Pivot = FVector2D::ZeroVector; // root units: the point (Hub_01) that sits on the marker and that it turns about
 	};

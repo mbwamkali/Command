@@ -51,6 +51,7 @@ struct TableFrame {
     std::vector<TableMarker> markers;
     std::vector<TableShell> shells;
     std::vector<Impact> impacts;     // landings during the last step that this side can see
+    std::vector<Impact> flak;        // AA fire during the last step that this side can see (p = squadron under fire, side = firing side)
     const std::deque<TableLogLine>* log = nullptr; // newest first
     std::vector<TableWreck> wrecks;  // newest first
 };

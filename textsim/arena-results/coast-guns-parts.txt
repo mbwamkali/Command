@@ -1,0 +1,9 @@
+Which part does the work? 4 battleships attack the outpost, no carriers, 32 battles each, seeds 0-31 (cloud, commit 03afcc1; silent = coast_salvos 0)
+one-guns-noturn      attacker wins 21 of 32, attacker lost 61%, defender lost 34%, coast hits 0.8
+one-guns-turn        attacker wins 11 of 32, attacker lost 77%, defender lost 27%, coast hits 3.7
+one-silent-noturn    attacker wins 22 of 32, attacker lost 59%, defender lost 34%, coast hits 0.0
+one-silent-turn      attacker wins 25 of 32, attacker lost 61%, defender lost 34%, coast hits 0.0
+today                attacker wins 22 of 32, attacker lost 59%, defender lost 34%, coast hits 0.0
+two-guns-turn        attacker wins 23 of 32, attacker lost 57%, defender lost 31%, coast hits 3.2
+two-silent-noturn    attacker wins 27 of 32, attacker lost 45%, defender lost 36%, coast hits 0.0
+two-silent-turn      attacker wins 28 of 32, attacker lost 52%, defender lost 36%, coast hits 0.0

@@ -364,6 +364,7 @@ std::string Console::cmdStatus(const std::string& arg) {
             if (s.fire != FireMode::Free) notes += s.fire == FireMode::Hold ? ", holding fire" : ", return fire";
             if (s.jumping) notes += fmt(", JUMP in %.0f s", s.jumpDoneT - w_.time());
             for (size_t k = 0; k < s.comp.size(); ++k) if (s.comp[k] != CompState::Ok) notes += std::string(", ") + compName(Comp(k)) + (s.comp[k] == CompState::Damaged ? " dmg" : " OUT");
+            for (size_t k = 0; k < s.coast.size(); ++k) if (s.coast[k].state != CompState::Ok) notes += ", coast battery " + std::to_string(k + 1) + (s.coast[k].state == CompState::Damaged ? " dmg" : " OUT");
             if (s.cls->bays > 0) { notes += ", aboard:"; for (auto& [k, n] : s.hangar) if (n) notes += fmt(" %s %d", k.c_str(), n); if (s.airTorps) notes += fmt(", air torps %d", s.airTorps); }
             if (auto g = w_.group(s.unit)) notes += ", TU " + g->number + " " + g->name + (g->leader == s.id ? " lead" : "") + (s.role ? std::string(" (") + roleLabel(Role(s.role)) + ")" : "");
             notes += ", " + w_.db().tuning.gradeName(s.skill) + " crew";

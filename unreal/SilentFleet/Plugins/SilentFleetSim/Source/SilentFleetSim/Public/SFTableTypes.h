@@ -112,3 +112,36 @@ struct SILENTFLEETSIM_API FSFLogLine
 	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") int32 Priority = 1;
 	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FString Text;
 };
+
+// Weapons fire seen this step, for the table's effects (zoom-in ships, 2026-12-24).
+USTRUCT(BlueprintType)
+struct SILENTFLEETSIM_API FSFShot   // a shell in flight
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FVector Location = FVector::ZeroVector;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FVector Origin = FVector::ZeroVector;   // where it was fired from
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FVector Aim = FVector::ZeroVector;      // where it will land
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") bool bOwn = true;
+};
+
+UENUM(BlueprintType)
+enum class ESFHitType : uint8 { AP, HE, Beam, Torpedo };
+
+USTRUCT(BlueprintType)
+struct SILENTFLEETSIM_API FSFHit     // something landed during the last step (a ship hit, or a miss when ShipId is -1)
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FVector Location = FVector::ZeroVector;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") int32 ShipId = -1;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") bool bOwnFire = true;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") ESFHitType Type = ESFHitType::AP;
+};
+
+USTRUCT(BlueprintType)
+struct SILENTFLEETSIM_API FSFFlak    // AA fire at a squadron during the last step
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FVector Location = FVector::ZeroVector;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") int32 SquadronId = -1;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") bool bOwnFire = true;
+};

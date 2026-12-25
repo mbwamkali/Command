@@ -6,6 +6,9 @@
 #include "Engine/Font.h"
 #include "RenderUtils.h"
 #include "SFBattleManager.h"
+#include "EngineUtils.h"
+#include "SFShipModels.h"
+#include "SFShipRecipes.h"
 #include "SFTableController.h"
 
 namespace
@@ -52,6 +55,17 @@ namespace
 
 void ASFTableHUD::Line(double X0, double Y0, double X1, double Y1, const FLinearColor& Col, float Thick)
 {
+	if (bWorldTable && Col.A < 0.999f && Canvas)
+	{
+		// over 3D ships, a faded line must really be see-through: draw it as a thin translucent quad
+		const FVector2D A0(X0, Y0), A1(X1, Y1), D = A1 - A0; const double L = D.Size(); if (L < 0.01) return;
+		const FVector2D N = FVector2D(-D.Y, D.X) / L * (Thick * 0.5);
+		TArray<FCanvasUVTri> Tris; FCanvasUVTri T; T.V0_Color = T.V1_Color = T.V2_Color = Col;
+		T.V0_Pos = A0 + N; T.V1_Pos = A1 + N; T.V2_Pos = A1 - N; Tris.Add(T);
+		T.V0_Pos = A0 + N; T.V1_Pos = A1 - N; T.V2_Pos = A0 - N; Tris.Add(T);
+		FCanvasTriangleItem Item(Tris, GWhiteTexture); Item.BlendMode = SE_BLEND_Translucent; Canvas->DrawItem(Item);
+		return;
+	}
 	// canvas lines draw opaque, so fade toward the table colour instead of using alpha
 	const FLinearColor C = Col.A >= 0.999f ? Col : FMath::Lerp(Table, Col.CopyWithNewOpacity(1.f), Col.A).CopyWithNewOpacity(1.f);
 	DrawLine(float(X0), float(Y0), float(X1), float(Y1), C, Thick);
@@ -134,9 +148,9 @@ void ASFTableHUD::Ring(const FVector2D& C, double R, const FLinearColor& Col, bo
 	{
 		if (bDashed && (i & 1)) continue;
 		const double A0 = 2 * PI * i / N, A1 = 2 * PI * (i + 1) / N;
-		Line(C.X + R * FMath::Cos(A0), C.Y + R * FMath::Sin(A0), C.X + R * FMath::Cos(A1), C.Y + R * FMath::Sin(A1), Col, 1.2f);
+		Line(C.X + R * FMath::Cos(A0), C.Y + R * TiltY * FMath::Sin(A0), C.X + R * FMath::Cos(A1), C.Y + R * TiltY * FMath::Sin(A1), Col, 1.2f); // a circle on the table
 	}
-	if (!Text.IsEmpty() && R > 30.0) DrawText(Text, Col, C.X + R * 0.707 + 3, C.Y - R * 0.707 - 16, GEngine->GetSmallFont());
+	if (!Text.IsEmpty() && R > 30.0) DrawText(Text, Col, C.X + R * 0.707 + 3, C.Y - R * TiltY * 0.707 - 16, GEngine->GetSmallFont());
 }
 
 void ASFTableHUD::Fill(const TArray<FVector2D>& Poly, const FVector2D& About, const FLinearColor& Col)
@@ -176,7 +190,7 @@ void ASFTableHUD::Ship(const FSFTableMarker& M, const FVector2D& P, const FLinea
 	}
 	// compass heading -> screen: 0 = up, 90 = right
 	const float Rad = FMath::DegreesToRadians(M.Heading);
-	const FVector2D Fwd(FMath::Sin(Rad), -FMath::Cos(Rad)), Side(FMath::Cos(Rad), FMath::Sin(Rad));
+	const FVector2D Fwd(FMath::Sin(Rad), -FMath::Cos(Rad) * TiltY), Side(FMath::Cos(Rad), FMath::Sin(Rad) * TiltY); // on the (tilted) table
 	TArray<FVector2D> Poly;
 	for (const FVector2D& V : L) Poly.Add(P + Fwd * V.X + Side * V.Y);
 	Fill(Poly, P, A(Col, 0.27f * Alpha));
@@ -197,6 +211,12 @@ void ASFTableHUD::Ship(const FSFTableMarker& M, const FVector2D& P, const FLinea
 	}
 }
 
+float ASFTableHUD::ModelBlendFor(const FSFTableMarker& M) const
+{
+	if (!bWorldTable || !SFShips::ShowsModel(M.bOwn, M.Kind == ESFObjKind::Ship, M.Level == ESFContactLevel::Identified, M.bLost, M.TypeCode)) return 0.f;
+	return SFShips::ModelBlend(float(M.LengthKm * PxPerKm));
+}
+
 float ASFTableHUD::ShipLenPx(const FSFTableMarker& M) const
 {
 	return FMath::Max(ShapeFor(M.TypeCode).Len, float(M.LengthKm * PxPerKm));
@@ -206,7 +226,7 @@ void ASFTableHUD::Torpedo(const FSFTableMarker& M, const FVector2D& P, const FLi
 {
 	// a slim dart along its heading with a wake behind it, so torpedoes read as torpedoes, not specks
 	const float Rad = FMath::DegreesToRadians(M.Heading);
-	const FVector2D Fwd(FMath::Sin(Rad), -FMath::Cos(Rad)), Side(FMath::Cos(Rad), FMath::Sin(Rad));
+	const FVector2D Fwd(FMath::Sin(Rad), -FMath::Cos(Rad) * TiltY), Side(FMath::Cos(Rad), FMath::Sin(Rad) * TiltY); // on the (tilted) table
 	const TArray<FVector2D> Dart = {P + Fwd * 7.f, P - Fwd * 5.f + Side * 3.5f, P - Fwd * 2.5f, P - Fwd * 5.f - Side * 3.5f};
 	Fill(Dart, P, A(Col, 0.85f * Alpha));
 	Outline(Dart, A(Col, Alpha), 1.2f);
@@ -245,6 +265,7 @@ void ASFTableHUD::DrawHelp(float W, float H)
 		{TEXT("Q  C  F"), TEXT("quiet, cruise, flank speed")},
 		{TEXT("R  G"), TEXT("all radar rings, all gun rings")},
 		{TEXT("N"), TEXT("names")},
+		{TEXT("T"), TEXT("tilt the table to see the ships from the side")},
 		{TEXT("O"), TEXT("fold the orders panel")},
 		{TEXT("E"), TEXT("exact enemy damage (testing)")},
 		{TEXT("Hover"), TEXT("shows a label left out where ships bunch up")},
@@ -303,13 +324,16 @@ void ASFTableHUD::DrawHUD()
 	const float W = Canvas->SizeX, H = Canvas->SizeY;
 	ASFTableController* PC = Cast<ASFTableController>(GetOwningPlayerController());
 	ASFBattleManager* B = PC ? PC->Battle() : nullptr;
-	DrawRect(Table, 0, 0, W, H);
+	if (!Models.IsValid()) { TActorIterator<ASFShipModels> It(GetWorld()); if (It) Models = *It; }
+	bWorldTable = Models.IsValid() && Models->IsDrawingTable();
+	if (!bWorldTable) DrawRect(Table, 0, 0, W, H); // else the world's backdrop plane is the table, under the 3D ships
 	Placed.Reset();
 	if (!PC || !B) { DrawText(TEXT("No battle running"), Ink, 40, 40, GEngine->GetLargeFont()); return; }
 	{ float MX = 0, MY = 0; MouseAt = PC->GetMousePosition(MX, MY) ? FVector2D(MX, MY) : FVector2D(-1e4, -1e4); }
 	const FSFTableMap& Map = PC->Map;
 	const double SpanUU = 10.0 * B->UnitsPerKm;
 	PxPerKm = B->UnitsPerKm / Map.UnitsPerPixel;
+	TiltY = float(Map.Tilt);
 
 	// grid every 1/5/10/25/50 spans, heavier every fifth line
 	double Step = 100.0;
@@ -342,8 +366,10 @@ void ASFTableHUD::DrawHUD()
 		const FVector2D P = Map.ToScreen(K.Location);
 		if (P.X < -60 || P.Y < -60 || P.X > W + 60 || P.Y > H + 60) continue;
 		FSFTableMarker Hulk; Hulk.TypeCode = K.TypeCode; Hulk.Heading = K.Heading; Hulk.bOwn = false;
+		Hulk.Kind = ESFObjKind::Ship; Hulk.LengthKm = float(SFShips::LengthKm(K.TypeCode)); Hulk.bOwn = true; // own: so its model counts as seen
+		const float Hb = ModelBlendFor(Hulk); Hulk.bOwn = false;
 		const float Al = 0.25f + 0.55f * Fade;
-		Ship(Hulk, P, Wreck, Al);
+		if (Hb < 1.f) Ship(Hulk, P, Wreck, Al * (1.f - Hb));
 		Line(P.X - 7, P.Y - 7, P.X + 7, P.Y + 7, A(K.bOwn ? Own : Foe, Al), 1.5f);
 		Line(P.X - 7, P.Y + 7, P.X + 7, P.Y - 7, A(K.bOwn ? Own : Foe, Al), 1.5f);
 		if (PC->bNames && Fade > 0.3f) DrawText(TEXT("wreck ") + K.Label, A(Wreck, Al), P.X + 12, P.Y + 6, GEngine->GetSmallFont());
@@ -405,14 +431,16 @@ void ASFTableHUD::DrawHUD()
 			else
 			{
 				const FLinearColor& Col = M.bOwn ? Own : Foe;
-				Ship(M, P, Col, Alpha);
+				const float Mb = ModelBlendFor(M);
+				if (Mb < 1.f) Ship(M, P, Col, Alpha * (1.f - Mb)); // the silhouette gives way to the 3D ship up close
 				const float Off = ShipLenPx(M) * 0.5f + 8;
 				if (M.bOwn && M.bOffOrders)
 				{
 					// the captain is doing something other than the order: amber ring and a mark
 					Ring(P, Off + 5, A(Amber, 0.9f), false, FString());
-					DrawText(TEXT("!"), Amber, P.X - 3, P.Y - Off - 30, GEngine->GetMediumFont()); // above the ring, clear of labels
-					Placed.Add(FBox2D(FVector2D(P.X - 6, P.Y - Off - 30), FVector2D(P.X + 8, P.Y - Off - 10)));
+					const float Top = P.Y - (Off + 5) * TiltY - 25; // above the ring (squeezed when tilted), clear of labels
+					DrawText(TEXT("!"), Amber, P.X - 3, Top, GEngine->GetMediumFont());
+					Placed.Add(FBox2D(FVector2D(P.X - 6, Top), FVector2D(P.X + 8, Top + 20)));
 				}
 				if (M.FoldedTypes.Num())
 				{
@@ -430,6 +458,12 @@ void ASFTableHUD::DrawHUD()
 			}
 			if (IsSel(M)) Ring(P, ShipLenPx(M) * 0.5f + 6, &M == Sel ? FLinearColor::White : A(FLinearColor::White, 0.6f), false, FString());
 		}
+	// effects over the ships: engine glow, hits, smoke, weapons fire
+	{
+		const double Now = GetWorld()->GetRealTimeSeconds();
+		Effects.Update(*B, Markers, Now);
+		Effects.Draw(Canvas, Map, PxPerKm, Markers, B->GetWrecks(), Now, bWorldTable);
+	}
 	// torpedo groups: one label per cluster, "TORP x4"
 	{
 		TArray<bool> Done; Done.Init(false, Markers.Num());

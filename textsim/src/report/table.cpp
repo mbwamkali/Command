@@ -109,6 +109,13 @@ TableFrame TableView::frame(double foldKm) const {
         if (!seen) for (auto& m : f.markers) if (m.v.own && dist(m.v.pos, im.p) < 30) { seen = true; break; }
         if (seen) f.impacts.push_back(im);
     }
+    // flak: our own AA, and AA fired at our squadrons or near something we can see
+    for (auto& fl : w_.aaFire) {
+        bool seen = fl.side == side_;
+        if (!seen) { const Squadron* q = w_.squad(fl.ship); seen = q && q->side == side_; }
+        if (!seen) for (auto& m : f.markers) if (m.v.own && dist(m.v.pos, fl.p) < 30) { seen = true; break; }
+        if (seen) f.flak.push_back(fl);
+    }
     return f;
 }
 

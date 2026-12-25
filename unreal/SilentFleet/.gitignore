@@ -9,3 +9,5 @@ Plugins/*/Intermediate/
 Makefile
 CMakeLists.txt
 compile_commands.json
+# imported ship models (private art, the repo is public): Tools/import_models.py makes them on each machine
+Content/

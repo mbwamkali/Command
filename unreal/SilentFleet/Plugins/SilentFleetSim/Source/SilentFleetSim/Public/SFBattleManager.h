@@ -45,6 +45,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") TArray<FSFLogLine> GetLog(int32 MaxLines = 50, int32 Skip = 0) const;
 	UFUNCTION(BlueprintPure, Category = "Silent Fleet") int32 GetLogCount() const;
 	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") TArray<FSFWreck> GetWrecks() const;
+	// weapons fire this side can see: shells in flight, and hits and AA fire from the last sim step. SimTime tells
+	// which step they belong to (the same step is returned until the sim moves on).
+	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") void GetWeaponsFire(TArray<FSFShot>& Shots, TArray<FSFHit>& Hits, TArray<FSFFlak>& Flak, float& SimTime) const;
 	// testing: enemy hull and shields shown exactly once identified, instead of sensor estimates
 	UFUNCTION(BlueprintCallable, Category = "Silent Fleet") void SetExactEnemyStatus(bool bExact);
 	UFUNCTION(BlueprintPure, Category = "Silent Fleet") bool GetExactEnemyStatus() const;

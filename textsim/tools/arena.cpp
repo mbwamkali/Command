@@ -166,6 +166,17 @@ int main(int argc, char** argv) {
             {"battleship", 600, -20}, {"battleship", 600, -12}, {"aa_cruiser", 594, -16}, {"aa_cruiser", 606, -16}, {"destroyer", 592, -24}, {"destroyer", 592, -8},
             {"troop_transport", 620, 40}, {"troop_transport", 624, 46}, {"troop_transport", 616, 34}, {"destroyer", 612, 40},
             {"shade_killer", 330, 30}, {"shade_killer", 340, 70}, {"shade_hunter", 320, 50}};
+        // gun-line assault on the outpost (Jared 2026-12-24): MIDWAY_GUNLINE = number of attacking battleships. No carriers on either
+        // side; the station keeps its own air wing. Each pair of battleships brings 2 heavy cruisers, an AA cruiser and 4 destroyers.
+        if (const char* x = std::getenv("MIDWAY_GUNLINE"); x && std::atoi(x) > 0) {
+            D = {{"outpost", 0, 0}, {"heavy_cruiser", 20, 14}, {"heavy_cruiser", 20, -14}, {"destroyer", 28, 20}, {"destroyer", 28, -20}, {"destroyer", 30, 6}, {"destroyer", 30, -6}, {"frigate", 90, 40}, {"frigate", 90, -40}};
+            A.clear();
+            for (int k = 0; k < std::atoi(x); ++k) {
+                const double ax = 250 + 14 * (k / 2), ay = (k % 2 ? 1 : -1) * 6 + (k / 2 % 2 ? 30 : -30);
+                A.push_back({"battleship", ax, ay}); A.push_back({"heavy_cruiser", ax - 8, ay + 4}); A.push_back({"destroyer", ax - 14, ay - 4}); A.push_back({"destroyer", ax + 8, ay + 8});
+                if (k % 2 == 0) A.push_back({"aa_cruiser", ax - 4, ay + 6});
+            }
+        }
         if (const char* x = std::getenv("MIDWAY_EXTRA_CV")) for (int k = 0; k < std::atoi(x); ++k) {   // what-if: a bigger attacking carrier force (each CV + AA cruiser + 2 DD)
             double yy = 100 + 14 * k; A.push_back({"carrier", 452, yy}); A.push_back({"aa_cruiser", 444, yy + 4}); A.push_back({"destroyer", 440, yy - 4}); A.push_back({"destroyer", 464, yy + 6}); }
         if (const char* x = std::getenv("MIDWAY_DE")) for (int k = 0; k < std::atoi(x); ++k) {   // what-if (weapons follow-up 4): shield-wall escorts with each side's carriers
@@ -362,12 +373,15 @@ int main(int argc, char** argv) {
                     std::fprintf(rfp, "{\"seed\":%d,\"winner\":%s,\"end\":%s,\"hours\":%.2f,\"cmd\":[%.2f,%.2f],\n\"ships\":{", i, jstr(win == 1 ? "attacker" : win == 0 ? "defender" : "draw").c_str(), jstr(endWhy).c_str(), w.time() / 3600, w.sides[0].cmdSkill, w.sides[1].cmdSkill);
                     bool f = true; for (auto& s : w.ships) if (s.side == 0 || s.side == 1) { std::fprintf(rfp, "%s\"%d\":[%d,%s,%s,%s,%d]", f ? "" : ",", s.id, s.side, jstr(s.cls->abbrev).c_str(), jstr(s.cls->name).c_str(), jstr(s.callsign).c_str(), s.cls->station ? 1 : 0); f = false; }
                     std::fprintf(rfp, "},\n\"frames\":[%s],\n\"log\":[%s]}\n", rf.str().c_str(), rl.str().c_str()); std::fclose(rfp); }
-                csvRow("mode,seed,plan,days,cmd_d,cmd_a,crew_d,crew_a,ew,convoy,winner,end,hours,def_lost_pct,att_lost_pct,guns,bays,shieldgen,silos,yard,outpost_hull_pct,garrison,convoys_sent,convoys_in,convoys_sunk,found_by_d_h,found_by_a_h,air_sorties_d,air_lost_d,air_sorties_a,air_lost_a,sunk_d,sunk_a,hunch_ok_d,hunch_bad_d,hunch_ok_a,hunch_bad_a,rep_wrong_d,rep_fixed_d,rep_wrong_a,rep_fixed_a,ships_d,ships_a,craft_d,craft_a,pts_d,pts_a,waves_d,waves_a,pushes_a", std::string(b) + "," + std::to_string(ai0.hunchesRight) + "," + std::to_string(ai0.hunchesWrong) + "," + std::to_string(ai1.hunchesRight) + "," + std::to_string(ai1.hunchesWrong) + "," + std::to_string(w.sides[0].reportsWrong) + "," + std::to_string(w.sides[0].reportsFixed) + "," + std::to_string(w.sides[1].reportsWrong) + "," + std::to_string(w.sides[1].reportsFixed) + "," + fleet[0] + "," + fleet[1] + "," + std::to_string(craft0[0]) + "," + std::to_string(craft0[1]) + "," + std::to_string(pts0[0]) + "," + std::to_string(pts0[1]) + "," + std::to_string(ai0.waves) + "," + std::to_string(ai1.waves) + "," + std::to_string(ai1.pushes));
+                std::string coastCol = "-,0,0,0";   // coast guns: each battery's state, shells fired, hits, degrees the station turned
+                if (stn && !stn->coast.empty()) { coastCol.clear(); for (auto& bt : stn->coast) coastCol += bt.state == CompState::Destroyed ? 'X' : bt.state == CompState::Damaged ? 'd' : 'o';
+                    coastCol += "," + std::to_string(stn->coastShots) + "," + std::to_string(stn->coastHits) + "," + std::to_string(int(stn->turnedDeg)); }
+                csvRow("mode,seed,plan,days,cmd_d,cmd_a,crew_d,crew_a,ew,convoy,winner,end,hours,def_lost_pct,att_lost_pct,guns,bays,shieldgen,silos,yard,outpost_hull_pct,garrison,convoys_sent,convoys_in,convoys_sunk,found_by_d_h,found_by_a_h,air_sorties_d,air_lost_d,air_sorties_a,air_lost_a,sunk_d,sunk_a,hunch_ok_d,hunch_bad_d,hunch_ok_a,hunch_bad_a,rep_wrong_d,rep_fixed_d,rep_wrong_a,rep_fixed_a,ships_d,ships_a,craft_d,craft_a,pts_d,pts_a,waves_d,waves_a,pushes_a,coast,coast_shots,coast_hits,turned_deg,tune", std::string(b) + "," + std::to_string(ai0.hunchesRight) + "," + std::to_string(ai0.hunchesWrong) + "," + std::to_string(ai1.hunchesRight) + "," + std::to_string(ai1.hunchesWrong) + "," + std::to_string(w.sides[0].reportsWrong) + "," + std::to_string(w.sides[0].reportsFixed) + "," + std::to_string(w.sides[1].reportsWrong) + "," + std::to_string(w.sides[1].reportsFixed) + "," + fleet[0] + "," + fleet[1] + "," + std::to_string(craft0[0]) + "," + std::to_string(craft0[1]) + "," + std::to_string(pts0[0]) + "," + std::to_string(pts0[1]) + "," + std::to_string(ai0.waves) + "," + std::to_string(ai1.waves) + "," + std::to_string(ai1.pushes) + "," + coastCol + "," + envCsv("SF_TUNE", ""));
             }
         }
         auto lst = [](const std::map<std::string, int>& m, int n) { std::string r; for (auto& [k, v] : m) { char b[64]; std::snprintf(b, sizeof b, "%s %.1f  ", k.c_str(), double(v) / n); r += b; } return r.empty() ? std::string("none") : r; };
-        static const char* planNames[] = {"none (naive)", "carrier knockout", "Shade ambush first", "decoy and hammer", "suppress the station, then storm", "starve it (not built)", "draw them out, then hit the Outpost"};
-        std::printf("\nAttacker plan %d: %s\n", plan, planNames[std::clamp(plan, 0, 6)]);
+        static const char* planNames[] = {"none (naive)", "carrier knockout", "Shade ambush first", "decoy and hammer", "suppress the station, then storm", "starve it (not built)", "draw them out, then hit the Outpost", "gun-line assault"};
+        std::printf("\nAttacker plan %d: %s\n", plan, planNames[std::clamp(plan, 0, 7)]);
         if (siege) std::printf("\nOutpost siege at Midway scale: %d runs of up to %.0f days. Attacker wins only by putting the Outpost out of commission\n(guns, bays, shield generator and silos all wrecked); otherwise the defence wins. Ended by: Outpost out %d, attacker spent %d, 10-day limit %d; mean length %.1f days.\n", seeds, hours / 24, endedAtt, endedSpent, endedTime, endDaySum / seeds);
         else std::printf("\nMidway day one: %d runs of up to %.0f h. Winner on points lost (time limit) or last side standing.\n", seeds, hours);
         std::printf("  attacker wins %d (by capture %d), defender wins %d, draws %d; Outpost out of commission (bays+guns+shield gen) in %d\n", g.attWin, g.captured, g.defWin, g.draw, g.outpostOut);

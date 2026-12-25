@@ -437,11 +437,18 @@ int main(int argc, char** argv) {
         check("Reports arrive late; green commanders wait for confirmation", !vetEarly && vetLate && !greenLate && greenConfirmed && !silent, 1, 1.0);
     }
     { // 23. Card 8 (Jared 2026-12-18): marines need about 3 to 1 to take a sheltered section; fewer bog down and die.
+      // With coast guns (2026-12-24) they also can't land under a working battery, so the batteries are wrecked first.
+        bool battery = true;
         auto board = [&](int marines, double hours) {
             auto w = makeWorld(db, 2300, {{0, "outpost", "op", 0, 0, 90}, {1, "troop_transport", "ap", 3, 0, 270}}, {1, 0}, {-1, 0});
             w->timeLimit_s = 1e7;
             Ship* op = const_cast<Ship*>(find(*w, "op")); Ship* ap = const_cast<Ship*>(find(*w, "ap"));
             op->comp[size_t(Comp::Guns)] = CompState::Destroyed; ap->marinesLeft = marines;
+            if (!op->coast.empty()) {
+                op->heading = normDeg(bearingDeg(op->pos, ap->pos) - op->coast[0].facing);   // turn a battery onto the transport
+                battery = battery && !w->orderLand(ap->id, op->id).empty();
+                for (auto& b : op->coast) b.state = CompState::Destroyed;
+            }
             std::string r = w->orderLand(ap->id, op->id);
             if (!r.empty()) { std::printf("    land refused: %s\n", r.c_str()); return -1; }
             for (int t = 0; t < hours * 3600 && !w->result().over; ++t) { w->step(); w->drainEvents(); }
@@ -450,7 +457,7 @@ int main(int argc, char** argv) {
         };
         int big = board(900, 6), small = board(300, 6), all = board(4000, 48);
         if (verbose) std::printf("  [board] sections taken: 900 marines %d, 300 marines %d, 4000 marines (48 h) %d\n", big, small, all);
-        check("Boarding: 3 to 1 takes a section, 1 to 1 doesn't", big >= 1 && small == 0 && all == 5, 1, 1.0);
+        check("Boarding: 3 to 1 takes a section, 1 to 1 doesn't", battery && big >= 1 && small == 0 && all == 5, 1, 1.0);
     }
     { // 24. Card 2 (Jared 2026-12-18): an experienced commander vectors fighters onto a raid by radar, so fewer bombers reach the drop.
         auto run = [&](double cmd, int seed) {
@@ -733,6 +740,24 @@ int main(int argc, char** argv) {
               replayOk = hash(*a) == hash(*r); }
             if (verbose) std::printf("  [nebula/radiation/glare] shadeOpen %d hid %d drained %d delayed %d glare %d side %d replay %d\n", shadeOpen, shadeHid, drained, delayed, glareBlind, glareSide, replayOk);
             check("Nebula hides Shades; radiation drains and delays; glare dazzles", shadeOpen && shadeHid && drained && delayed && glareBlind && glareSide && replayOk ? 1 : 0, 1, 1.0);
+        }
+    }
+    { // Coast guns (tuning coast_guns): a stopped battleship 40 km off the dock side is safe until the
+      // station has turned its batteries onto it. A wrecked yard stops the turn, and a wrecked battery stays silent.
+        if (db.ship("outpost")->coast.present()) {   // older data sets have no coast guns
+        ClassDB dbC = db, dbOff = db; dbC.tuning.coast_guns = 1; dbOff.tuning.coast_guns = 0;
+        auto siege = [&](const ClassDB& d) { auto w = std::make_unique<World>(d); w->sides.resize(2); w->sides[0].name = "Blue"; w->sides[1].name = "Red"; w->seed = 5;
+            w->sides[0].searchDir = {1, 0}; w->sides[1].searchDir = {-1, 0}; std::string err;
+            w->addShip(0, "outpost", "stn", "stn", Vec2(0, 0), 90, 0.5, err); w->addShip(1, "battleship", "bb", "bb", Vec2(40, 0), 270, 0.5, err); w->start(); return w; };
+        auto run = [](World& w, double minutes) { const double end = w.time() + minutes * 60; while (w.time() < end && !w.result().over) { w.step(); w.drainEvents(); } };
+        auto a = siege(dbC); run(*a, 15); const Ship& s = a->ships[0]; const int early = s.coastShots; run(*a, 45); const int shots = s.coastShots, hits = s.coastHits; const double turned = s.turnedDeg;
+        auto b = siege(dbC); b->ships[0].comp[size_t(Comp::Yard)] = CompState::Destroyed; b->ships[0].compDmg[size_t(Comp::Yard)] = 1e9; run(*b, 60);
+        auto c = siege(dbC); for (auto& g : c->ships[0].coast) { g.state = CompState::Destroyed; g.dmg = 1e9; } run(*c, 60);
+        auto d = siege(dbOff); run(*d, 60);
+        if (verbose) std::printf("  [coast guns] early %d shots %d hits %d turned %.0f; yard wrecked: %d shots, %.0f deg; batteries wrecked: %d; switch off: %d batteries, heading %.0f\n", early, shots, hits, turned,
+            b->ships[0].coastShots, b->ships[0].turnedDeg, c->ships[0].coastShots, int(d->ships[0].coast.size()), d->ships[0].heading);
+        check("Coast guns: the station turns, then hits a stopped ship", early == 0 && shots > 0 && hits > 0 && turned > 100 && b->ships[0].coastShots == 0 && b->ships[0].turnedDeg == 0
+            && c->ships[0].coastShots == 0 && d->ships[0].coast.empty() && d->ships[0].heading == 90 ? 1 : 0, 1, 1.0);
         }
     }
     std::printf(failures ? "\n%d check(s) failed\n" : "\nall checks passed\n", failures);

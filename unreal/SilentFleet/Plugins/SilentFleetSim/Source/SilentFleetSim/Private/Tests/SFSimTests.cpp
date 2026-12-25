@@ -167,4 +167,34 @@ bool FSFFoldEscorts::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FSFWeaponsFire, "SilentFleet.Sim.WeaponsFireSeen",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+// The table gets what the zoom-in effects draw: shells in flight and hits (Cruiser Clash), AA fire at squadrons (First Contact).
+bool FSFWeaponsFire::RunTest(const FString& Parameters)
+{
+	struct FCount { int64 Shells = 0, Hits = 0, Flak = 0; bool bOwnShell = false; };
+	auto Run = [&](const TCHAR* Scenario, double Seconds) -> FCount
+	{
+		FCount C; FSFSimSession Session; FString Error;
+		if (!TestTrue(FString(TEXT("Loads ")) + Scenario, Session.Load(Scenario, Error))) return C;
+		Session.World()->sides[Session.PlayerSide].ai = true;
+		while (Session.World()->time() < Seconds && !Session.World()->result().over)
+		{
+			Session.Step();
+			const sf::TableFrame F = Session.Table()->frame(0.0);
+			C.Shells += F.shells.size(); C.Hits += F.impacts.size(); C.Flak += F.flak.size();
+			for (const sf::TableShell& S : F.shells) C.bOwnShell |= S.own;
+		}
+		return C;
+	};
+	const FCount Guns = Run(TEXT("cruiser_clash"), 1800.0);
+	TestTrue(TEXT("Cruiser Clash: shells in flight"), Guns.Shells > 0);
+	TestTrue(TEXT("Cruiser Clash: our own guns fire too"), Guns.bOwnShell);
+	TestTrue(TEXT("Cruiser Clash: hits land"), Guns.Hits > 0);
+	const FCount Air = Run(TEXT("first_contact"), 4200.0);
+	TestTrue(TEXT("First Contact: AA fire at squadrons"), Air.Flak > 0);
+	return true;
+}
+
 #endif

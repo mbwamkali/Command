@@ -1,0 +1,27 @@
+# Ship parade: one of every ship class, spread out and holding still, for close-up screenshots of the 3D models.
+# Unreal: play.sh ship_parade -SFTour=all -SFRate=0 (each ship framed and saved as Saved/Screenshots/.../SFTour-<callsign>.png).
+name Ship Parade
+brief One of every class, holding station for inspection.
+seed 1
+limit 60
+side 0 player Hearth Directorate
+side 1 ai Reach Assembly
+ship 0 battleship p01 0 0 90 0.5 Battleship
+ship 0 carrier p02 4 0 90 0.5 Carrier
+ship 0 light_carrier p03 8 0 90 0.5 Light Carrier
+ship 0 heavy_cruiser p04 12 0 90 0.5 Heavy Cruiser
+ship 0 aa_cruiser p05 16 0 90 0.5 Aa Cruiser
+ship 0 destroyer p06 20 0 90 0.5 Destroyer
+ship 0 ew_destroyer p07 0 4 90 0.5 Ew Destroyer
+ship 0 destroyer_escort p08 4 4 90 0.5 Destroyer Escort
+ship 0 frigate p09 8 4 90 0.5 Frigate
+ship 0 corvette_aa p10 12 4 90 0.5 Corvette Aa
+ship 0 corvette_torpedo p11 16 4 90 0.5 Corvette Torpedo
+ship 0 corvette_hunter p12 20 4 90 0.5 Corvette Hunter
+ship 0 gunboat p13 0 8 90 0.5 Gunboat
+ship 0 troop_transport p14 4 8 90 0.5 Troop Transport
+ship 0 ammo_ship p15 8 8 90 0.5 Ammo Ship
+ship 0 shade_hunter p16 12 8 90 0.5 Shade Hunter
+ship 0 shade_killer p17 16 8 90 0.5 Shade Killer
+ship 0 shade_artillery p18 20 8 90 0.5 Shade Artillery
+ship 1 frigate e1 80 80 270 0.5 Watcher

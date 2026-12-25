@@ -9,6 +9,8 @@
 #include "SFTablePawn.h"
 #include "Misc/DateTime.h"
 #include "Misc/Paths.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "UnrealClient.h"
 
 ASFTableController::ASFTableController()
@@ -24,6 +26,29 @@ void ASFTableController::BeginPlay()
 	Mode.SetHideCursorDuringCapture(false);
 	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
 	SetInputMode(Mode);
+}
+
+void ASFTableController::TickTour(float DeltaTime)
+{
+	ASFBattleManager* B = Battle(); if (!B) return;
+	if (TourAt >= Tour.Num()) { if ((TourClock += DeltaTime) > 2.f) Quit(); return; }
+	if (TourClock == 0.f)
+	{
+		// frame the next ship: its hull fills TourFill of the screen width
+		FollowId = -1; FocusWanted = Tour[TourAt]; bTourShot = false;
+		for (const FSFTableMarker& M : B->GetMarkers()) if (M.Desig == FocusWanted && M.LengthKm > 0.f)
+		{
+			FVector2D Vp(1920, 1080); if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Vp);
+			UnitsPerPixel = FMath::Clamp(double(M.LengthKm) * B->UnitsPerKm / (TourFill * FMath::Max(1.0, double(Vp.X))), 0.125, 20000.0); UpdateMap();
+		}
+	}
+	TourClock += DeltaTime;
+	if (!bTourShot && TourClock > 2.5f)   // give the models and effects a couple of seconds to settle
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ScreenShotDir(), TEXT("SFTour-") + Tour[TourAt] + TEXT(".png"))), false, false);
+		bTourShot = true;
+	}
+	if (TourClock > 3.5f) { ++TourAt; TourClock = 0.f; }
 }
 
 ASFBattleManager* ASFTableController::Battle() const
@@ -199,7 +224,16 @@ void ASFTableController::PlayerTick(float DeltaTime)
 		double Zoom = 0.0;
 		if (FParse::Value(FCommandLine::Get(), TEXT("SFZoom="), Zoom) && Zoom > 0.0) { UnitsPerPixel = FMath::Clamp(Zoom, 0.125, 20000.0); UpdateMap(); }
 		if (FParse::Value(FCommandLine::Get(), TEXT("SFFocus="), Arg)) FocusWanted = Arg;
+		if (FParse::Value(FCommandLine::Get(), TEXT("SFTour="), Arg, false))
+		{
+			if (Arg == TEXT("all")) { for (const FSFTableMarker& M : B->GetMarkers()) if (M.bOwn && M.Kind == ESFObjKind::Ship) Tour.Add(M.Desig); }
+			else Arg.ParseIntoArray(Tour, TEXT(","), true);
+			FParse::Value(FCommandLine::Get(), TEXT("SFTourFill="), TourFill);
+			bPanelOpen = false;
+			if (Tour.Num() > 0) TourAt = 0;
+		}
 	}
+	if (TourAt >= 0) TickTour(DeltaTime);
 	if (!FocusWanted.IsEmpty() && FollowId < 0)
 		// own bb1 at once, or a contact like K1 once it has been seen
 		for (const FSFTableMarker& M : B->GetMarkers()) if (M.Desig == FocusWanted || M.Label == FocusWanted) { FollowId = M.Id; break; }

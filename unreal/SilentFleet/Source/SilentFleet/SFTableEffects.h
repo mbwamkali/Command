@@ -1,6 +1,6 @@
 // Close-range effects on the table, drawn on the HUD canvas over the ships: engine glow, shield flashes and hull
 // hits, damage smoke and fires, wreck fires, and weapons fire (tracers, muzzle flashes, torpedo launches and trails,
-// flak bursts). Only what the player's side can see reaches here: the sim filters fire and hits by side.
+// flak bursts, AA missile trails, close-in mount fire). Only what the player's side can see reaches here: the sim filters fire and hits by side.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -23,6 +23,8 @@ private:
 	struct FBurst { EBurst Kind; FVector At; int32 ShipId; bool bOwnFire; double Start; float Life; uint32 Seed; int32 Count = 1; };
 	TArray<FBurst> Bursts;
 	TArray<FSFShot> Shots;
+	TArray<FSFShot> Missiles, Ciws; // air defence mix: AA missiles in flight; close-in mounts firing this step
+	double CiwsAt = -1.0;           // real time the current close-in fire arrived (it shows briefly)
 	TMap<int32, TArray<FVector>> Trails; // torpedo id -> recent positions, newest last
 	TSet<int32> SeenTorps;
 	float LastSimTime = -1.f;

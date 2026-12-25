@@ -21,7 +21,7 @@ bool isBomber(const CraftClass* c) { return c->role == CraftRole::Bomber || c->r
 void World::step() {
     if (result_.over) return;
     t_ += DT;
-    impacts.clear(); aaFire.clear();
+    impacts.clear(); aaFire.clear(); ciwsFire.clear();
     for (auto& s : ships) { s.prevPos = s.pos; s.prevHeading = s.heading; }
     for (auto& q : squads) { q.prevPos = q.pos; q.prevHeading = q.heading; }
     for (auto& t : torps) t.prevPos = t.pos;
@@ -36,6 +36,7 @@ void World::step() {
     doGunnery();
     doAirCombat();
     doAA();
+    if (!sams.empty()) doMissiles();
     doShieldsAndRepair();
     if (!terrain.zones.empty()) doTerrain();
     if (int(t_) % 60 == 0) { if (db_.tuning.coast_guns > 0) faceThreats(); doSupply(); doBoarding(); if (db_.tuning.shell_refit > 0) doShellRefit(); }
@@ -308,7 +309,7 @@ void World::doLaunches() {
         if (!sides[s.side].ai) std::transform(q.callsign.begin(), q.callsign.end(), q.callsign.begin(), ::tolower);
         q.count = q.launched = n; q.home = s.id; q.pos = s.pos; q.prevPos = s.pos; q.heading = s.heading; q.prevHeading = s.heading;
         q.skill = s.skill; q.mission = Mission(r.mission); q.target = r.target; q.point = r.point; q.guard = r.guard; q.groupTag = r.groupTag;
-        if (cc->torps > 0) { int each = std::min(cc->torps, s.airTorps / n); q.torpsEach = each; s.airTorps -= each * n; }
+        if (cc->torps > 0) { int each = std::min(cc->torps, s.airTorps / n); q.torpsEach = each; s.airTorps -= each * n; q.runsLeft = std::max(1, std::min(each, int(db_.tuning.bomber_runs))); }
         q.launchedT = t_; q.enduranceLeft_s = cc->endurance_min * 60; q.boostLeft_s = cc->boost_min * 60;
         s.lastLaunchT = t_; s.baysOpenUntil = t_ + (30 + db_.tuning.bay_raise_s) * deckMul(s.side);
         squads.push_back(q);
@@ -370,6 +371,15 @@ void World::doSquadronMovement() {
         }
         Vec2 goal = q.pos; bool haveGoal = false;
         q.engagedWith = -1;
+        // two-launcher bombers: the ship with the most AA and point defence within bomber_flak_km of a target (the target itself counts)
+        auto flakShip = [&](int targetId, int viewer) -> Ship* {
+            Ship* t0 = ship(targetId); if (!t0 || !t0->alive()) return nullptr;
+            Ship* best = nullptr; double bs = 0;
+            for (auto& o : ships) if (o.alive() && o.side == t0->side && dist(o.pos, t0->pos) <= db_.tuning.bomber_flak_km) {
+                if (o.id != targetId) { const Contact* k = contact(viewer, o.id); if (!k || k->gone) continue; }
+                double sc = db_.tuning.aa_mix > 0 && o.cls->aaMix() ? o.cls->ciws_mounts + 2.0 * o.cls->sam_launchers + 0.5 * o.cls->flak_mounts : o.cls->aa_rating + o.cls->pd_rating; if (sc > bs) { bs = sc; best = &o; } }
+            return best;
+        };
         auto nearestEnemyAir = [&](Vec2 around, double radius, bool includeTorps) {
             int best = -1; double bd = radius;
             for (auto& [id, c] : sides[q.side].contacts) {
@@ -409,6 +419,12 @@ void World::doSquadronMovement() {
                 if (dist(q.pos, ts->pos) <= 2.0) for (int k = 0; k < q.count; ++k) applyDamage(*ts, q.cls->ship_attack, DmgType::Beam, q.side, q.id, true);
                 haveGoal = true; break;
             }
+            // two-launcher bombers: while the bombers loop and reload, escorts with guns strafe the AA ship (escort_flak)
+            if (tgt < 0 && q.cls->ship_attack > 0 && db_.tuning.escort_flak > 0 && g->swinging) if (Ship* fs = flakShip(g->target, q.side)) if (dist(q.pos, fs->pos) < 40) {
+                goal = fs->pos; useBoost = true;
+                if (dist(q.pos, fs->pos) <= 2.0) for (int k = 0; k < q.count; ++k) applyDamage(*fs, q.cls->ship_attack, DmgType::Beam, q.side, q.id, true);
+                haveGoal = true; break;
+            }
             if (tgt >= 0) { goal = contact(q.side, tgt)->estPos; q.engagedWith = tgt; }
             else goal = g->pos + headingVec(g->heading + 150) * 1.5;
             cruise = std::max(cruise, g->cls->speed_kmh); useBoost = tgt >= 0;
@@ -433,12 +449,65 @@ void World::doSquadronMovement() {
             if (ownEyes) tp = ts->pos;
             if (!q.arrivedReported && dist(q.pos, tp) < 40) { q.arrivedReported = true; ev(q.side, 2, Ev::SquadronOnTarget, q.id, q.target, q.count); }
             useBoost = true;
-            if (ownEyes && q.torpsEach > 0 && dTrue <= q.cls->release_km) {
+            const Tuning& TB = db_.tuning;
+            if (q.swinging) {
+                // between passes: loop wide outside the AA while the launchers reload, then turn in for the next run
+                if (dist(q.pos, q.point) >= 2) { goal = q.point; haveGoal = true; break; }
+                bool go = t_ >= q.reloadUntil;
+                if (go && TB.bomber_together > 0 && q.groupTag && t_ < q.holdUntil)   // the whole strike turns in together
+                    for (auto& b : squads) if (&b != &q && b.alive() && b.side == q.side && b.groupTag == q.groupTag && b.swinging && (dist(b.pos, b.point) >= 2 || t_ < b.reloadUntil)) { go = false; break; }
+                if (!go) { goal = q.point + headingVec(normDeg(t_ * 6 + q.id * 40)) * 3; useBoost = false; haveGoal = true; break; }
+                q.swinging = false;
+                if (q.mainTarget >= 0 && q.mainTarget != q.target) if (Ship* m = ship(q.mainTarget)) if (m->alive()) { q.target = q.mainTarget; goal = m->pos; haveGoal = true; break; }
+            }
+            // first pass of a two-launcher strike: go for the escorts' point defence first (bomber_flak_first)
+            if (TB.bomber_runs > 1 && TB.bomber_flak_first > 0 && q.mainTarget < 0 && q.torpsEach > 0 && dist(q.pos, tp) < 40 && !(ts->cls->station && TB.bomber_flak_station == 0)) {   // a station is its own flak: strike it
+                q.mainTarget = q.target;
+                bool big = true;
+                if (TB.bomber_flak_first >= 2) {   // automatic: only a strike whose first pass can swamp the escort's close-in defence goes for it
+                    int n = 0;
+                    for (auto& b : squads) if (b.alive() && b.side == q.side && b.torpsEach > 0 && (&b == &q || (q.groupTag && b.groupTag == q.groupTag)))
+                        n += b.count * (b.runsLeft > 1 ? (b.torpsEach + b.runsLeft - 1) / b.runsLeft : b.torpsEach);
+                    big = n >= TB.bomber_flak_auto_torps;
+                }
+                if (big) if (Ship* fs = flakShip(ts->id, q.side)) if (fs->id != ts->id) { q.target = fs->id; goal = fs->pos; haveGoal = true; break; }
+            }
+            // the strike gathers outside the AA and fires together, from two sides (bomber_together)
+            if (TB.bomber_runs > 1 && TB.bomber_together > 0 && q.groupTag && q.torpsEach > 0 && !q.setupDone && dist(q.pos, tp) <= (TB.aa_mix > 0 && TB.bomber_setup_outside > 0 && ts->cls->station && ts->cls->sam_launchers > 0 ? std::max(TB.bomber_setup_km, ts->cls->sam_range_km + 3) : TB.bomber_setup_km) + 3) {
+                if (!q.holding) {
+                    int rank = 0; for (auto& b : squads) if (b.alive() && b.side == q.side && b.groupTag == q.groupTag && b.torpsEach > 0 && b.id < q.id) ++rank;
+                    q.holding = true; q.holdUntil = t_ + TB.bomber_hold_s;
+                    double setupKm = TB.bomber_setup_km;   // gather outside the target's missile reach (air defence mix), not under it
+                    if (TB.aa_mix > 0 && TB.bomber_setup_outside > 0 && ts->cls->station && ts->cls->sam_launchers > 0) setupKm = std::max(setupKm, ts->cls->sam_range_km + 3);
+                    q.point = tp + headingVec(normDeg(bearingDeg(tp, q.pos) + (rank % 2 ? 45 : -45))) * setupKm;
+                }
+                bool go = t_ >= q.holdUntil;
+                if (!go) { go = true; for (auto& b : squads) if (&b != &q && b.alive() && b.side == q.side && b.groupTag == q.groupTag && b.mission == Mission::Strike && b.torpsEach > 0 && !b.setupDone && !(b.holding && dist(b.pos, b.point) < 2)) { go = false; break; } }
+                if (go && dist(q.pos, q.point) >= 2 && t_ < q.holdUntil) go = false;
+                if (!go) { goal = dist(q.pos, q.point) < 2 ? q.point + headingVec(normDeg(t_ * 6 + q.id * 40)) * 3 : q.point; useBoost = false; haveGoal = true; break; }
+                q.setupDone = true; q.holding = false;
+                for (auto& b : squads) if (b.alive() && b.side == q.side && b.groupTag == q.groupTag && b.holding && dist(b.pos, b.point) < 2) { b.setupDone = true; b.holding = false; }
+            }
+            if (ownEyes && q.torpsEach > 0 && dTrue <= (TB.bomber_runs > 1 && TB.bomber_release_km > 0 ? TB.bomber_release_km : q.cls->release_km)) {
                 const TorpClass* tc = db_.torp(q.cls->torp_type);
-                int n = q.torpsEach * q.count;
+                if (ts->cls->station && TB.bomber_station_one_pass > 0) q.runsLeft = 1;   // a station can't dodge: reload on the spot and ripple the whole load in one run
+                const int drop = q.runsLeft > 1 ? (q.torpsEach + q.runsLeft - 1) / q.runsLeft : q.torpsEach;   // two launchers: a pair per pass
+                int n = drop * q.count;
                 if (tc) {
                     Vec2 lead = ts->pos + objVel(ts->id) * (dTrue / kmhToKms(tc->speed_kmh));
                     for (int k = 0; k < n; ++k) spawnTorp(q.side, q.id, tc, q.pos + Vec2(rng_.normal() * 0.3, rng_.normal() * 0.3), normDeg(bearingDeg(q.pos, lead) + rng_.normal() * 3 * db_.tuning.sk(db_.tuning.bomber_aim, crewSkill(q.side, q.skill))), ts->id);
+                }
+                q.torpsEach -= drop; --q.runsLeft;
+                if (q.torpsEach > 0 && q.runsLeft > 0 && !(TB.bomber_breakoff > 0 && q.count < q.launched * TB.bomber_breakoff)) {
+                    // fly on past the target and loop wide while the launchers reload, then come back for the next pass
+                    q.swinging = true;
+                    q.reloadUntil = TB.bomber_reload_s > 0 ? t_ + std::max(30.0, TB.bomber_reload_s - (q.skill - 0.5) * TB.bomber_reload_skill_s) : t_;
+                    q.holdUntil = q.reloadUntil + TB.bomber_hold_s;
+                    q.point = TB.bomber_turn_away > 0   // drop and turn away, back out of the AA the way they came, or fly on past the target
+                        ? ts->pos + headingVec(normDeg(bearingDeg(ts->pos, q.pos) + (q.id % 2 ? 20 : -20))) * db_.tuning.bomber_swing_km
+                        : ts->pos + headingVec(normDeg(q.heading + (q.id % 2 ? 50 : -50))) * db_.tuning.bomber_swing_km;
+                    ev(q.side, 2, Ev::StrikeReleased, q.id, q.target, n);
+                    goal = q.point; haveGoal = true; break;
                 }
                 q.torpsEach = 0;
                 ev(q.side, 2, Ev::StrikeReleased, q.id, q.target, n);
@@ -1068,7 +1137,9 @@ void World::doAA() {
     // cells, and the hits are put back in list order so ties go the same way as before
     SensorGrid grid; grid.build(live.size(), [&](size_t k) { return squads[size_t(live[k])].pos; });
     std::vector<int> near;
+    const bool mix = db_.tuning.aa_mix > 0;
     for (auto& s : ships) {
+        if (mix && s.alive() && s.cls->aaMix()) { doAAMix(s, live, grid, near); continue; }
         if (!s.alive() || (s.cls->aa_rating <= 0 && s.cls->pd_rating <= 0)) continue;
         double r = s.cls->aa_range_km;
         if (s.cls->aa_rating > 0) {
@@ -1099,11 +1170,114 @@ void World::doAA() {
             Torpedo* best = nullptr; double bd = std::min(r * 0.5, 3.0);
             for (auto& t : torps) if (t.alive && t.side != s.side) { double d = dist(t.pos, s.pos); if (d < bd) { bd = d; best = &t; } }
             if (best) {
-                best->hp -= s.cls->pd_rating * DT * rng_.range(0.5, 1.5);
+                double pdMul = 1;   // two-launcher flak rules: wrecked mounts cost point defence too
+                if ((db_.tuning.bomber_flak_first > 0 || db_.tuning.escort_flak > 0) && !s.cls->station) pdMul = s.comp[size_t(Comp::Guns)] == CompState::Destroyed ? 0.2 : s.comp[size_t(Comp::Guns)] == CompState::Damaged ? 0.5 : 1.0;
+                best->hp -= s.cls->pd_rating * DT * rng_.range(0.5, 1.5) * pdMul;
                 if (best->hp <= 0) { best->alive = false; ev(s.side, 1, Ev::TorpsShotDown, s.id, -1, 1); }
             }
         }
     }
+}
+
+// Air defence mix (tuning aa_mix, Jared 2026-12-25): three layers instead of one AA number.
+//  - missiles: a magazine, long reach, about an even chance to kill one craft each; a couple in the air per launcher; jamming spoils them
+//  - heavy flak: a few slow mounts reaching out far, killing a plane only now and then
+//  - close-in mounts (Phalanx style): each engages one thing at a time, a torpedo first, else a plane that came close.
+//    A salvo with more torpedoes than mounts gets through: saturation.
+// Wrecked or damaged guns cost all three.
+void World::doAAMix(Ship& s, const std::vector<int>& live, SensorGrid& grid, std::vector<int>& near) {
+    const ShipClass& c = *s.cls;
+    const auto& T = db_.tuning;
+    const CompState g = s.comp[size_t(Comp::Guns)];
+    const double gunMul = c.station ? (g == CompState::Destroyed ? 0.0 : g == CompState::Damaged ? 0.5 : 1.0) : (g == CompState::Destroyed ? 0.2 : g == CompState::Damaged ? 0.5 : 1.0);
+    if (gunMul <= 0) return;
+    const double skOwn = T.sk(T.aa_dealt, crewSkill(s.side, s.skill));
+    auto hurt = [&](Squadron& q, double rate) {   // aa_rating-style fire on one squadron for one step
+        q.dmgPool += rate * DT * q.cls->aa_vuln * rng_.range(0.5, 1.5) * skOwn * T.sk(T.aa_taken, crewSkill(q.side, q.skill));
+        int kills = 0;
+        while (q.dmgPool >= q.cls->hp && kills < q.count) { q.dmgPool -= q.cls->hp; ++kills; }
+        if (kills > 0) { int left = q.count - kills; loseCraft(q, kills, s.side); if (left > 0) ev(s.side, 1, Ev::AirKills, s.id, q.id, kills); }
+        if (s.cloaked) { s.cloaked = false; ev(s.side, 1, Ev::CloakOff, s.id); }
+        s.lastFiredT = t_;
+        Impact f; f.p = q.pos; f.side = s.side; f.ship = q.id; f.type = DmgType::Beam; aaFire.push_back(f);
+    };
+    auto pick = [&](double r) -> Squadron* {   // torpedo bombers first, then the nearest
+        Squadron* best = nullptr; double bd = 1e18;
+        grid.query(s.pos, r, near); std::sort(near.begin(), near.end());
+        for (int k : near) { auto& q = squads[size_t(live[size_t(k)])]; if (!q.alive() || q.side == s.side) continue;
+            double d = dist(q.pos, s.pos); if (d > r) continue;
+            double score = d - (q.torpsEach > 0 ? 100 : 0);
+            if (score < bd) { bd = score; best = &q; } }
+        return best;
+    };
+    // close-in mounts: one torpedo each, nearest first; spare mounts shoot planes that came close
+    int mounts = int(std::lround(c.ciws_mounts * gunMul));
+    if (mounts > 0) {
+        std::vector<std::pair<double, Torpedo*>> tq;
+        const double reach = c.ciws_range_km + c.radius_km;   // measured from the hull, not the centre
+        for (auto& t : torps) if (t.alive && t.side != s.side) { double d = dist(t.pos, s.pos); if (d <= reach) tq.push_back({d, &t}); }
+        std::sort(tq.begin(), tq.end(), [](const auto& a, const auto& b) { return a.first < b.first || (a.first == b.first && a.second->id < b.second->id); });
+        for (auto& [d, t] : tq) {
+            if (mounts == 0) break;
+            --mounts;
+            t->hp -= c.ciws_rate * DT * rng_.range(0.5, 1.5) * std::sqrt(std::max(1.0, t->cls->hp / 1.5));   // heavier torpedoes take a mount longer, but not in proportion to their hp (rate set against the 1.5 hp air torpedo)
+            ciwsFire.push_back({s.pos, t->pos, s.side, s.id});
+            if (t->hp <= 0) { t->alive = false; ev(s.side, 1, Ev::TorpsShotDown, s.id, -1, 1); }
+        }
+        if (mounts > 0) if (Squadron* q = pick(reach)) hurt(*q, mounts * c.ciws_air);
+    }
+    // heavy flak
+    if (c.flak_mounts > 0) if (Squadron* q = pick(c.flak_range_km)) hurt(*q, c.flak_mounts * c.flak_rate * gunMul);
+    // missiles: launchers fire one each per cycle, a couple in the air per launcher, never more at one squadron than it has craft
+    if (c.sam_launchers > 0 && s.samsLeft > 0 && t_ >= s.samNext) {
+        int launchers = std::max(1, int(std::lround(c.sam_launchers * gunMul)));
+        int inAir = 0; std::map<int, int> onSquad;
+        for (auto& m : sams) if (m.alive) { onSquad[m.target]++; if (m.firer == s.id) ++inAir; }
+        grid.query(s.pos, c.sam_range_km, near); std::sort(near.begin(), near.end());
+        std::vector<std::pair<double, Squadron*>> cand;
+        for (int k : near) { auto& q = squads[size_t(live[size_t(k)])]; if (!q.alive() || q.side == s.side) continue;
+            double d = dist(q.pos, s.pos); if (d > c.sam_range_km) continue;
+            if (!knows(s.side, q.id)) continue;   // missiles need a track
+            cand.push_back({d - (q.torpsEach > 0 ? 1000 : 0), &q}); }
+        std::sort(cand.begin(), cand.end(), [](const auto& a, const auto& b) { return a.first < b.first || (a.first == b.first && a.second->id < b.second->id); });
+        int fired = 0;
+        for (auto& [sc, q] : cand) {
+            while (fired < launchers && inAir < 2 * launchers && s.samsLeft > 0 && onSquad[q->id] < q->count) {
+                AAMissile m; m.side = s.side; m.firer = s.id; m.target = q->id; m.pos = m.prevPos = m.from = s.pos; m.t0 = t_;
+                sams.push_back(m); ++fired; ++inAir; --s.samsLeft; onSquad[q->id]++;
+            }
+            if (fired >= launchers || inAir >= 2 * launchers || s.samsLeft <= 0) break;
+        }
+        if (fired > 0) { s.samNext = t_ + c.sam_cycle_s; s.lastFiredT = t_; if (s.cloaked) { s.cloaked = false; ev(s.side, 1, Ev::CloakOff, s.id); } }
+    }
+}
+
+// Missiles fly at their squadron; on reaching it each kills one craft with the firer's kill chance, less under jamming.
+void World::doMissiles() {
+    const auto& T = db_.tuning;
+    for (auto& m : sams) {
+        if (!m.alive) continue;
+        m.prevPos = m.pos;
+        const Ship* f = ship(m.firer);
+        const ShipClass* fc = f ? f->cls : nullptr;
+        Squadron* q = squad(m.target);
+        const double speed = kmhToKms(fc ? fc->sam_kmh : 3000), life = fc ? fc->sam_range_km * 1.5 / speed : 20;
+        if (!q || !q->alive() || t_ - m.t0 > life) { m.alive = false; continue; }
+        const double d = dist(m.pos, q->pos), stepKm = speed * DT;
+        if (d > stepKm) { m.pos = m.pos + (q->pos - m.pos) * (stepKm / d); continue; }
+        m.pos = q->pos; m.alive = false;
+        double pk = fc ? fc->sam_pk : 0.5;
+        if (f) pk *= T.sk(T.aa_dealt, crewSkill(f->side, f->skill));
+        pk *= T.sk(T.aa_taken, crewSkill(q->side, q->skill));
+        for (auto& j : ships) if (j.alive() && j.side != m.side && j.jamming && !j.cloaked && (j.cls->jam_km > 0 || j.cls->jam_cover_km > 0)
+                                && ((f && dist(j.pos, f->pos) <= j.cls->jam_km) || dist(j.pos, q->pos) <= j.cls->jam_cover_km)) pk *= j.cls->jam_factor;
+        if (rng_.uni() < pk) {
+            int left = q->count - 1; loseCraft(*q, 1, m.side);
+            if (left > 0 && f) ev(m.side, 1, Ev::AirKills, f->id, q->id, 1);
+        }
+        Impact fx; fx.p = m.pos; fx.side = m.side; fx.ship = q->id; fx.type = DmgType::Beam; aaFire.push_back(fx);
+    }
+    sams.erase(std::remove_if(sams.begin(), sams.end(), [](const AAMissile& m) { return !m.alive; }), sams.end());
 }
 
 // ---------------------------------------------------------------- shields, damage control, jumps
@@ -1277,6 +1451,7 @@ void World::doSupply() {
             if (y.torpsLeft < y.cls->torp_count) y.torpsLeft += take(std::min(4, y.cls->torp_count - y.torpsLeft), 1);
             if (y.airTorps < y.cls->air_torps) y.airTorps += take(std::min(16, y.cls->air_torps - y.airTorps), 1);
             for (auto& b : y.coast) if (b.rounds < y.cls->coast.salvos) b.rounds += take(std::min(2, y.cls->coast.salvos - b.rounds), 2);
+            if (y.samsLeft < y.cls->sam_count) y.samsLeft += take(std::min(8, y.cls->sam_count - y.samsLeft), 0.5);
             if (y.salvosLeft < y.cls->gun.salvos) y.salvosLeft += take(std::min(10, y.cls->gun.salvos - y.salvosLeft), 0.25);
             if (x.supplyLeft <= 0) break;
         }

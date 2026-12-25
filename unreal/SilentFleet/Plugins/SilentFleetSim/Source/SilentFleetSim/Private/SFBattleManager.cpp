@@ -133,6 +133,7 @@ TArray<FSFTableMarker> ASFBattleManager::GetMarkers() const
 		R.RadarKm = float(M.ranges.radarSurface_km); R.AirRadarKm = float(M.ranges.radarAir_km);
 		R.GunKm = float(M.ranges.gun_km); R.HearingKm = float(M.ranges.hearing_km); R.PingKm = float(M.ranges.ping_km);
 		R.HullFrac = float(M.hullFrac); R.ShieldFrac = float(M.shieldFrac); R.Speed = ToF(M.speed);
+		R.SamsLeft = M.samsLeft; R.SamsMax = M.samsMax;
 		R.LengthKm = float(M.lengthKm);
 		if (!M.v.own) { R.GunKm = float(M.gunKm); R.GunMaxKm = float(M.gunMaxKm); }
 		else R.GunMaxKm = float(M.ranges.gunMax_km);
@@ -203,6 +204,17 @@ void ASFBattleManager::GetWeaponsFire(TArray<FSFShot>& Shots, TArray<FSFHit>& Hi
 	{
 		FSFFlak R; R.Location = KmToWorld(FVector2D(I.p.x, I.p.y)); R.SquadronId = I.ship; R.bOwnFire = I.side == Me; Flak.Add(R);
 	}
+}
+
+void ASFBattleManager::GetAirDefence(TArray<FSFShot>& Missiles, TArray<FSFShot>& Ciws) const
+{
+	Missiles.Reset(); Ciws.Reset();
+	if (!HasBattle()) return;
+	const sf::TableFrame F = Remote ? Remote->Frame() : Sim->Table()->frame(0);
+	auto Conv = [this](const sf::TableShell& S) { FSFShot R; R.Location = KmToWorld(FVector2D(S.pos.x, S.pos.y)); R.Origin = KmToWorld(FVector2D(S.origin.x, S.origin.y));
+		R.Aim = KmToWorld(FVector2D(S.aim.x, S.aim.y)); R.bOwn = S.own; return R; };
+	for (const sf::TableShell& S : F.missiles) Missiles.Add(Conv(S));
+	for (const sf::TableShell& S : F.ciws) Ciws.Add(Conv(S));
 }
 
 void ASFBattleManager::SetExactEnemyStatus(bool bExact) { if (Sim && Sim->IsLoaded()) Sim->Table()->exactEnemyStatus = bExact; }

@@ -43,7 +43,7 @@ int World::addShip(int side, const std::string& cls, const std::string& callsign
     if (shipByCallsign(callsign)) { err = "duplicate callsign " + callsign; return -1; }
     Ship s; s.id = nextId_++; s.side = side; s.cls = c; s.callsign = callsign; s.name = name;
     s.pos = pos; s.prevPos = pos; s.heading = heading; s.prevHeading = heading; s.wantHeading = heading; s.skill = skill;
-    s.shield = c->shield; s.hull = c->hull; s.shellLeft = c->shell_t * db_.tuning.t_raw; s.shellSpare = db_.tuning.shell_refit > 0 ? c->shell_spare_t * db_.tuning.t_raw : 0; s.secLeft = c->sec.salvos; s.salvosLeft = c->gun.salvos; s.torpsLeft = c->torp_count; s.armsLeft = c->arm_count; s.marinesLeft = c->marines;
+    s.shield = c->shield; s.hull = c->hull; s.shellLeft = c->shell_t * db_.tuning.t_raw; s.shellSpare = db_.tuning.shell_refit > 0 ? c->shell_spare_t * db_.tuning.t_raw : 0; s.secLeft = c->sec.salvos; s.salvosLeft = c->gun.salvos; s.torpsLeft = c->torp_count; s.samsLeft = c->sam_count; s.armsLeft = c->arm_count; s.marinesLeft = c->marines;
     for (auto& h : s.heldBy) h = side;
     if (c->station && c->garrison > 0) for (Comp p : {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores, Comp::Yard}) s.garrison[size_t(p)] = c->garrison / 5.0;
     if (db_.tuning.coast_guns > 0 && c->station && c->coast.present()) for (double f : c->coast_facings) { CoastBattery b; b.facing = f; b.rounds = c->coast.salvos; s.coast.push_back(b); }
@@ -398,6 +398,10 @@ World::SensorRanges World::sensorRanges(const Ship& s) const {
     r.hearing_km = s.cls->hearing_km * sens; r.ping_km = s.cls->ping_km;
     r.gun_km = s.cls->gun.present() ? s.cls->gun.range_km : 0; r.gunMax_km = s.cls->gun.present() ? s.cls->gun.max_range_km : 0;
     r.aa_km = s.cls->aa_rating > 0 ? s.cls->aa_range_km : 0; r.pd_km = s.cls->pd_rating > 0 ? std::min(s.cls->aa_range_km * 0.5, 3.0) : 0;
+    if (db_.tuning.aa_mix > 0 && s.cls->aaMix()) {   // air defence mix: the longest air layer, and the close-in mounts
+        r.aa_km = std::max(s.cls->sam_launchers > 0 ? s.cls->sam_range_km : 0.0, s.cls->flak_mounts > 0 ? s.cls->flak_range_km : 0.0);
+        r.pd_km = s.cls->ciws_mounts > 0 ? s.cls->ciws_range_km : 0;
+    }
     if (auto tc = db_.torp(s.cls->torp_type)) r.torp_km = tc->range_km;
     return r;
 }
@@ -508,7 +512,7 @@ uint64_t World::stateDigest() const {
     for (auto& s : ships) { i(s.id); i(s.side); i(int(s.status)); d(s.pos.x); d(s.pos.y); d(s.heading); d(s.speed); d(s.hull); d(s.shield); i(s.salvosLeft); i(s.torpsLeft);
         for (auto c : s.comp) i(int(c));
         for (auto& b : s.coast) { i(int(b.state)); i(b.rounds); } }
-    for (auto& q : squads) { i(q.id); i(q.count); d(q.pos.x); d(q.pos.y); }
+    for (auto& q : squads) { i(q.id); i(q.count); d(q.pos.x); d(q.pos.y); i(q.torpsEach); i(q.runsLeft); i(q.swinging); d(q.reloadUntil); i(q.holding); i(q.setupDone); i(q.mainTarget); }
     for (auto& t : torps) { i(t.id); i(t.alive); d(t.pos.x); d(t.pos.y); d(t.hp); }
     for (auto& sd : sides) for (auto& [id, c] : sd.contacts) { i(id); i(int(c.level)); d(c.estPos.x); d(c.estPos.y); }
     i(result_.over); i(result_.winner);

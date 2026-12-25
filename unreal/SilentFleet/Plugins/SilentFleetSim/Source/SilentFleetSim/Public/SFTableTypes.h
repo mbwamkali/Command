@@ -72,6 +72,9 @@ struct SILENTFLEETSIM_API FSFTableMarker
 	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") float PingKm = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") float HullFrac = 1.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") float ShieldFrac = 1.f;
+	// own ships with AA missiles (air defence mix): missiles left and full load. SamsMax 0 = carries none
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") int32 SamsLeft = 0;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") int32 SamsMax = 0;
 	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FString Speed;
 	// ships of known class: hull length, so silhouettes can be drawn to scale when zoomed in close
 	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") float LengthKm = 0.f;

@@ -12,6 +12,7 @@
 #include <vector>
 
 namespace sf {
+struct SensorGrid;
 
 enum class SpeedSet { Stop, Quiet, Cruise, Flank };
 enum class FireMode { Free, Return, Hold };
@@ -86,6 +87,7 @@ struct Ship {
     std::array<double, size_t(Comp::Count)> rebuildProgress{}; // stations: hours of yard work done on each part
     int salvosLeft = 0; double gunReadyT = 0; int gunTarget = -1;
     int torpsLeft = 0; double torpReadyT = 0;
+    int samsLeft = 0; double samNext = 0;   // air defence mix: missiles left, next launch
     int armsLeft = 0; double armReadyT = 0; bool jamming = true;   // anti-radiation missiles; jammer switched on (if fitted)
     bool cloaked = false; double battery_s = 0;
     double lastFiredT = -1e9, lastLaunchT = -1e9, pingReadyT = 0, pingLoudUntil = -1e9;
@@ -124,6 +126,11 @@ struct Squadron {
     int target = -1;      // Strike: enemy object id
     Vec2 point;           // Scout / Strike fallback point
     int torpsEach = 0;
+    int runsLeft = 1;     // bomber passes still to make (tuning bomber_runs): two launchers, fire a pair, reload, fire again
+    bool swinging = false; // between passes: looping wide outside the AA (toward point) while the launchers reload
+    double reloadUntil = -1;   // launchers loaded again at this time
+    bool holding = false, setupDone = false; double holdUntil = -1;   // bomber_together: waiting at the set-up point for the rest of the strike
+    int mainTarget = -1;  // bomber_flak_first: the strike's real target while the first pass goes for its escorts' point defence
     double launchedT = 0, enduranceLeft_s = 0, boostLeft_s = 0;
     int engagedWith = -1; bool arrivedReported = false, bingoReported = false;
     double searchUntil = -1;
@@ -142,6 +149,10 @@ struct Torpedo {
 };
 
 struct ShellImpact { Vec2 p; };
+// An anti-air missile in flight (tuning aa_mix): it chases one squadron and kills one craft on a hit.
+struct AAMissile { int side = 0, firer = -1, target = -1; Vec2 pos, prevPos, from; double t0 = 0; bool alive = true; };   // from = launch point (views draw the trail)
+struct GunStreak { Vec2 from, to; int side = 0, firer = -1; };   // a close-in mount firing at a torpedo (views only)
+
 struct Salvo {
     int side = 0, firer = -1, target = -1;
     double fireT = 0, impactT = 0, damage = 0; DmgType type = DmgType::AP;
@@ -287,7 +298,7 @@ public:
     std::vector<Event> drainEvents() { std::vector<Event> e; e.swap(events_); return e; }
 
     // state access
-    std::vector<Ship> ships; std::vector<Squadron> squads; std::vector<Torpedo> torps; std::vector<Salvo> salvos;
+    std::vector<Ship> ships; std::vector<Squadron> squads; std::vector<Torpedo> torps; std::vector<Salvo> salvos; std::vector<AAMissile> sams;
     // inline (speed-up 2026-12-21): the AI looks ships up by id millions of times a battle
     Ship* ship(int id) { int i = shipIdx_.find(ships, id); return i < 0 ? nullptr : &ships[size_t(i)]; }
     const Ship* ship(int id) const { int i = shipIdx_.find(ships, id); return i < 0 ? nullptr : &ships[size_t(i)]; }
@@ -376,6 +387,7 @@ public:
     std::vector<ViewObject> view(int side) const;       // fog-of-war filtered picture for one side
     std::vector<Impact> impacts;                        // landings during the last step (all sides)
     std::vector<Impact> aaFire;                         // AA fire during the last step: p = squadron under fire, side = firing side, ship = squadron id (views only)
+    std::vector<GunStreak> ciwsFire;                    // close-in mounts firing at torpedoes during the last step (views only)
 
     // space terrain (Jared 2026-12-21): zones, lanes and glare. Views may draw it (it is the same for every side).
     Terrain terrain;
@@ -455,6 +467,8 @@ private:
     void doTorpedoes();
     void doAirCombat();
     void doAA();
+    void doAAMix(Ship& s, const std::vector<int>& live, SensorGrid& grid, std::vector<int>& near);
+    void doMissiles();
     void doShieldsAndRepair();
     void doSupply();
     void doShellRefit();

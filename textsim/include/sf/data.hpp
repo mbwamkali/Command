@@ -47,6 +47,12 @@ struct ShipClass {
     double sec_aa = 0;        // AA the secondary battery adds
     double shell_spare_t = 0; // spare shell modules carried, in T (follow-up 5)
     double aa_rating = 0, aa_range_km = 6, pd_rating = 0;
+    // air defence mix (tuning aa_mix, Jared 2026-12-25): missiles with a magazine, heavy flak, Phalanx-style close-in mounts.
+    // A class with none of these keeps the old aa_rating / pd_rating fire when the switch is on.
+    int sam_count = 0, sam_launchers = 0; double sam_range_km = 30, sam_pk = 0.5, sam_kmh = 3000, sam_cycle_s = 6;
+    int flak_mounts = 0; double flak_range_km = 14, flak_rate = 0.15;      // flak_rate: aa_rating-style kill rate per mount
+    int ciws_mounts = 0; double ciws_range_km = 3, ciws_rate = 1.0, ciws_air = 0.3;   // ciws_rate: torpedo hp per second per mount; ciws_air: aa rate per mount
+    bool aaMix() const { return sam_launchers > 0 || flak_mounts > 0 || ciws_mounts > 0; }
     std::string torp_type; int torp_tubes = 0, torp_count = 0; double torp_reload_s = 120;
     bool can_cloak = false; double cloak_battery_min = 0;
     // electronic warfare: radar jamming. Enemy radars within jam_km of this ship (stand-in jamming), and enemy radars
@@ -122,6 +128,17 @@ struct Tuning {
     double strike_coord = 0, strike_cap_light = 8, strike_cap_capital = 24;       // 1: the fleet caps bombers sent at one target (any battle)
     double deck_reserve = 0, deck_reserve_h = 2;                                                      // > 0: share of carriers holding their deck until enemy carriers are found
     double bb_screen = 0, bb_screen_km = 90;                                      // 1: battleships ride with the carriers and engage only what comes near them
+    double bomber_runs = 1, bomber_swing_km = 22;                                 // 2: two launchers: fire a pair, loop wide and reload, come back for the second pair
+    double bomber_reload_s = 0, bomber_reload_skill_s = 150;                      // > 0: launcher reload time for a 0.5 crew; minus this per 1.0 of skill above 0.5
+    double bomber_together = 0, bomber_setup_km = 20, bomber_hold_s = 120;        // 1: a strike's squadrons gather outside the AA and fire together, from two sides
+    double bomber_setup_outside = 0, bomber_flak_station = 1, bomber_station_one_pass = 0;                    // mix: gather outside the target's missile reach; 0 = no flak-first on stations
+    double bomber_flak_first = 0, bomber_flak_km = 15;                            // 1: the first pass goes for the escorts' point defence, the second for the target
+    double escort_flak = 0;                                                       // 1: escort fighters strafe the AA ship while the bombers reload
+    double aa_mix = 0;                                                            // 1: ships with missile / flak / close-in mount numbers use them instead of aa_rating and pd_rating
+    double bomber_flak_auto_torps = 40;                                           // bomber_flak_first = 2: flak-first only when the strike's first pass has at least this many torpedoes
+    double bomber_release_km = 0;                                                 // > 0: two-launcher bombers fire their pairs from this far out (0: the craft class release_km)
+    double bomber_turn_away = 0;                                                  // 1: after a pass, bombers turn back out the way they came instead of flying on over the target
+    double bomber_breakoff = 0;                                                   // e.g. 0.5: after a pass, a squadron below this share of its planes goes home
     double gun_arcs = 0;                                                          // 1: guns whose turrets can't bear on the target hold fire (class gun_arcs / sec_arcs)
     // coast guns (Jared 2026-12-24, outpost test; plan doc "How stations fight"). 0: no coast guns, stations never turn.
     double coast_guns = 0;

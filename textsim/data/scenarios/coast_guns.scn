@@ -1,0 +1,15 @@
+# Coast guns demo (2026-12-25): an outpost turns its two coast batteries onto a battleship waiting
+# 40 km off its dock side. The batteries face aft-port and aft-starboard and turn only 60 degrees each way,
+# so the whole station has to swing round (3 degrees a minute) before they can fire: about 20 to 30 minutes.
+name Coast guns at Varn Outpost
+brief A Reach battleship has stopped 4 spans east of Varn Outpost, outside its guns, waiting.
+brief The outpost turns to bring its coast batteries to bear.
+seed 5
+limit 90
+side 0 player Hearth Directorate
+side 1 ai Reach Assembly
+ailevel 1 0
+search 0 1 0
+search 1 -1 0
+ship 0 outpost stn 0 0 90 0.5 Varn Outpost
+ship 1 battleship bb1x 4 0 270 0.5 Iron Vow

@@ -47,6 +47,12 @@ struct ShipClass {
     double sec_aa = 0;        // AA the secondary battery adds
     double shell_spare_t = 0; // spare shell modules carried, in T (follow-up 5)
     double aa_rating = 0, aa_range_km = 6, pd_rating = 0;
+    // air defence mix (tuning aa_mix, Jared 2026-12-25): missiles with a magazine, heavy flak, Phalanx-style close-in mounts.
+    // A class with none of these keeps the old aa_rating / pd_rating fire when the switch is on.
+    int sam_count = 0, sam_launchers = 0; double sam_range_km = 30, sam_pk = 0.5, sam_kmh = 3000, sam_cycle_s = 6;
+    int flak_mounts = 0; double flak_range_km = 14, flak_rate = 0.15;      // flak_rate: aa_rating-style kill rate per mount
+    int ciws_mounts = 0; double ciws_range_km = 3, ciws_rate = 1.0, ciws_air = 0.3;   // ciws_rate: torpedo hp per second per mount; ciws_air: aa rate per mount
+    bool aaMix() const { return sam_launchers > 0 || flak_mounts > 0 || ciws_mounts > 0; }
     std::string torp_type; int torp_tubes = 0, torp_count = 0; double torp_reload_s = 120;
     bool can_cloak = false; double cloak_battery_min = 0;
     // electronic warfare: radar jamming. Enemy radars within jam_km of this ship (stand-in jamming), and enemy radars
@@ -127,6 +133,8 @@ struct Tuning {
     double bomber_together = 0, bomber_setup_km = 20, bomber_hold_s = 120;        // 1: a strike's squadrons gather outside the AA and fire together, from two sides
     double bomber_flak_first = 0, bomber_flak_km = 15;                            // 1: the first pass goes for the escorts' point defence, the second for the target
     double escort_flak = 0;                                                       // 1: escort fighters strafe the AA ship while the bombers reload
+    double aa_mix = 0;                                                            // 1: ships with missile / flak / close-in mount numbers use them instead of aa_rating and pd_rating
+    double bomber_flak_auto_torps = 40;                                           // bomber_flak_first = 2: flak-first only when the strike's first pass has at least this many torpedoes
     double bomber_release_km = 0;                                                 // > 0: two-launcher bombers fire their pairs from this far out (0: the craft class release_km)
     double bomber_turn_away = 0;                                                  // 1: after a pass, bombers turn back out the way they came instead of flying on over the target
     double bomber_breakoff = 0;                                                   // e.g. 0.5: after a pass, a squadron below this share of its planes goes home

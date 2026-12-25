@@ -12,6 +12,7 @@
 #include <vector>
 
 namespace sf {
+struct SensorGrid;
 
 enum class SpeedSet { Stop, Quiet, Cruise, Flank };
 enum class FireMode { Free, Return, Hold };
@@ -86,6 +87,7 @@ struct Ship {
     std::array<double, size_t(Comp::Count)> rebuildProgress{}; // stations: hours of yard work done on each part
     int salvosLeft = 0; double gunReadyT = 0; int gunTarget = -1;
     int torpsLeft = 0; double torpReadyT = 0;
+    int samsLeft = 0; double samNext = 0;   // air defence mix: missiles left, next launch
     int armsLeft = 0; double armReadyT = 0; bool jamming = true;   // anti-radiation missiles; jammer switched on (if fitted)
     bool cloaked = false; double battery_s = 0;
     double lastFiredT = -1e9, lastLaunchT = -1e9, pingReadyT = 0, pingLoudUntil = -1e9;
@@ -147,6 +149,9 @@ struct Torpedo {
 };
 
 struct ShellImpact { Vec2 p; };
+// An anti-air missile in flight (tuning aa_mix): it chases one squadron and kills one craft on a hit.
+struct AAMissile { int side = 0, firer = -1, target = -1; Vec2 pos, prevPos; double t0 = 0; bool alive = true; };
+
 struct Salvo {
     int side = 0, firer = -1, target = -1;
     double fireT = 0, impactT = 0, damage = 0; DmgType type = DmgType::AP;
@@ -292,7 +297,7 @@ public:
     std::vector<Event> drainEvents() { std::vector<Event> e; e.swap(events_); return e; }
 
     // state access
-    std::vector<Ship> ships; std::vector<Squadron> squads; std::vector<Torpedo> torps; std::vector<Salvo> salvos;
+    std::vector<Ship> ships; std::vector<Squadron> squads; std::vector<Torpedo> torps; std::vector<Salvo> salvos; std::vector<AAMissile> sams;
     // inline (speed-up 2026-12-21): the AI looks ships up by id millions of times a battle
     Ship* ship(int id) { int i = shipIdx_.find(ships, id); return i < 0 ? nullptr : &ships[size_t(i)]; }
     const Ship* ship(int id) const { int i = shipIdx_.find(ships, id); return i < 0 ? nullptr : &ships[size_t(i)]; }
@@ -460,6 +465,8 @@ private:
     void doTorpedoes();
     void doAirCombat();
     void doAA();
+    void doAAMix(Ship& s, const std::vector<int>& live, SensorGrid& grid, std::vector<int>& near);
+    void doMissiles();
     void doShieldsAndRepair();
     void doSupply();
     void doShellRefit();

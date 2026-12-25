@@ -36,6 +36,13 @@ struct LaunchReq {
     double readyAt = 0; int groupTag = 0;
 };
 
+// One coast battery of a station (tuning coast_guns): its own part, with its own damage, magazine and arc.
+struct CoastBattery {
+    double facing = 0;   // middle of its arc, degrees from the station's bow
+    double readyT = 0; int rounds = 0;
+    CompState state = CompState::Ok; double dmg = 0, hitT = 0, rebuild = 0;
+};
+
 struct Ship {
     int id = -1, side = 0;
     const ShipClass* cls = nullptr;
@@ -67,6 +74,13 @@ struct Ship {
     double supplyLeft = 0, lastRebuildT = 0; bool rearming = false;
     double lastPartWreckT = -1e9; int raidPart = -1; int raidWrecks = 0;   // stations: a raid wrecks only its target (Jared 2026-12-18)
     int aimPart = -1;   // stations: the part the attacker's strikes are aimed at (-1 = any)
+    // coast guns (empty unless tuning coast_guns = 1). In aimPart, raidPart and part events, Comp::Count + i means battery i.
+    std::vector<CoastBattery> coast; bool turning = false; int coastShots = 0, coastHits = 0; double turnedDeg = 0;
+    CompState& partState(int i) { return i < int(Comp::Count) ? comp[size_t(i)] : coast[size_t(i) - size_t(Comp::Count)].state; }
+    double& partDmg(int i) { return i < int(Comp::Count) ? compDmg[size_t(i)] : coast[size_t(i) - size_t(Comp::Count)].dmg; }
+    double& partHitT(int i) { return i < int(Comp::Count) ? compHitT[size_t(i)] : coast[size_t(i) - size_t(Comp::Count)].hitT; }
+    double& partRebuild(int i) { return i < int(Comp::Count) ? rebuildProgress[size_t(i)] : coast[size_t(i) - size_t(Comp::Count)].rebuild; }
+    bool coastWorking(size_t i) const { return i < coast.size() && coast[i].state != CompState::Destroyed && heldBy[size_t(Comp::Guns)] == side; }   // the gun crews' section covers the batteries too
     double repairProgress = 0; int lastRepairIdx = -1;
     std::array<double, size_t(Comp::Count)> compHitT{};       // when each part last got worse (green crews repair in that order)
     std::array<double, size_t(Comp::Count)> rebuildProgress{}; // stations: hours of yard work done on each part
@@ -133,6 +147,7 @@ struct Salvo {
     double fireT = 0, impactT = 0, damage = 0; DmgType type = DmgType::AP;
     Vec2 origin;                       // where the shells left the gun (for tracers: see World::shellPos)
     std::vector<Vec2> points;
+    bool coast = false;                // fired by a station's coast battery
 };
 
 enum class ContactLevel { None = 0, Blip = 1, Contact = 2, Identified = 3 };
@@ -283,6 +298,8 @@ public:
     Ship* shipByCallsign(const std::string& cs);
     Squadron* squadByCallsign(const std::string& cs);
     bool objPos(int id, Vec2& p) const;
+    bool coastBears(const Ship& st, size_t i, Vec2 p, double extraKm = 0) const;   // coast battery i works, and p is in its arc and reach
+    bool coastCovers(const Ship& st, Vec2 p, double extraKm = 0) const { for (size_t i = 0; i < st.coast.size(); ++i) if (coastBears(st, i, p, extraKm)) return true; return false; }
     int baysWorking(const Ship& s) const;   // launch bays still in service (bay_share: per face that was hit)
     bool objAlive(int id) const;
     Vec2 objVel(int id) const;
@@ -442,6 +459,8 @@ private:
     void doSupply();
     void doShellRefit();
     void doSecondaries();
+    void doCoastGuns();
+    void faceThreats();
     void hitBays(Ship& s, int srcObj);
     void doJumps();
     void maintainGroups();
@@ -475,7 +494,7 @@ private:
     void see(int side, int obj, ObjKind kind, ContactLevel lvl, Vec2 pos, Vec2 vel, std::vector<int>& fresh);
     int pickGunTarget(Ship& s);
     std::vector<std::vector<std::pair<int, const Contact*>>> gunCands_; bool gunCandsOn_ = false;   // doGunnery's per-side shortlist (speed-up)
-    bool fireSalvo(Ship& s, int targetObj, const Contact& c, bool secondary = false); // false: no turret bears (tuning gun_arcs), held fire
+    bool fireSalvo(Ship& s, int targetObj, const Contact& c, bool secondary = false, CoastBattery* coast = nullptr); // false: no turret bears (tuning gun_arcs), held fire
     void launchTorps(Ship& s, int targetObj, int n);
     void spawnTorp(int side, int launcher, const TorpClass* tc, Vec2 pos, double heading, int target);
     void landSquadron(Squadron& q, Ship& carrier);

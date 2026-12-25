@@ -1,0 +1,11 @@
+# Air defence mix (Ice 2026-12-25 "go"): AA missiles on AA cruisers and outposts, heavy flak on battleships and carriers,
+# close-in mounts on everything, flak-first automatic for big strikes. Open-space fleet battle, 3 carrier group(s) a side, 24 h.
+# Three ways, same seeds: the old game (one bomber run, old AA); two-run bombers with old AA; both (the new defaults).
+# Watch: carriers sunk, points lost, and whether veteran v green still wins over 80%.
+engine = build/arena
+args = fleet 3 1 24
+seed_env = SIEGE_FIRST
+seeds = 0-15
+show = winner, lost_a_pct, lost_b_pct, cv_sunk_a, cv_sunk_b, found_cv_a_h, found_cv_b_h
+vary SF_TUNE = bomber_runs=1;aa_mix=0;bomber_flak_first=0, aa_mix=0;bomber_flak_first=0, aa_mix=1
+vary FLEET_CREW_A+FLEET_CMD_A|FLEET_CREW_B+FLEET_CMD_B = regular|regular, veteran|green

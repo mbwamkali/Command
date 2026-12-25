@@ -1,0 +1,14 @@
+# Air defence mix (Ice 2026-12-25 "go"), outpost siege, attack plan 1. The outpost gains 48 AA missiles, flak and close-in mounts.
+# Three ways, same seeds: the old game; two-run bombers with old AA; both (the new defaults).
+engine = build/arena
+args = siege 1 10 1
+seed_env = SIEGE_FIRST
+seeds = 0-15
+show = def_lost_pct, att_lost_pct, air_lost_a, air_sorties_a
+set MIDWAY_EW = 1
+set MIDWAY_CONVOY = near
+set MIDWAY_CMD_D = regular
+set MIDWAY_CMD_A = regular
+set MIDWAY_CREW_D = regular
+set MIDWAY_CREW_A = regular
+vary SF_TUNE = bomber_runs=1;aa_mix=0;bomber_flak_first=0, aa_mix=0;bomber_flak_first=0, aa_mix=1

@@ -363,7 +363,7 @@ Proposal: https://claude.ai/artifact/6BKKwi1N4DKvS31BzftC8r. Every number is a f
 - Guess: placed debris (scenario `zone debris`) has the mass of a cruiser wreck (500).
 - Open question for Jared: in a multi-day siege, should debris thin between engagements? Today it stays until worn.
 
-## Coast guns (Jared 2026-12-24, outpost test; tuning `coast_guns`, off by default)
+## Coast guns (Jared 2026-12-24; tuning `coast_guns`, on by default)
 - Guess: 50 km reach, one 900-damage shell per barrel every 2 minutes, 40 rounds a battery, 120 degree arc, 3 degrees a
   minute for the whole station. A battery takes as much damage to wreck as any other station part.
 - Guess: the gun crews' section covers the batteries, so boarders who take the main guns silence them too.

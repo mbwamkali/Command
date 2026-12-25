@@ -191,7 +191,7 @@ void ASFBattleManager::GetWeaponsFire(TArray<FSFShot>& Shots, TArray<FSFHit>& Hi
 	for (const sf::TableShell& S : F.shells)
 	{
 		FSFShot R; R.Location = KmToWorld(FVector2D(S.pos.x, S.pos.y)); R.Origin = KmToWorld(FVector2D(S.origin.x, S.origin.y));
-		R.Aim = KmToWorld(FVector2D(S.aim.x, S.aim.y)); R.bOwn = S.own; Shots.Add(R);
+		R.Aim = KmToWorld(FVector2D(S.aim.x, S.aim.y)); R.bOwn = S.own; R.bCoast = S.coast; Shots.Add(R);
 	}
 	for (const sf::Impact& I : F.impacts)
 	{

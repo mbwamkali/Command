@@ -32,7 +32,7 @@ std::string tableFrameJson(const TableFrame& f, uint64_t logSeqNow, uint64_t cli
            + ",\"shield_est\":" + exact(m.shieldEst) + ",\"status\":" + quote(m.status) + "}";
     }
     o += "],\"shells\":[";
-    for (size_t k = 0; k < f.shells.size(); ++k) { auto& s = f.shells[k]; o += (k ? "," : "") + std::string("{\"pos\":") + v2(s.pos) + ",\"origin\":" + v2(s.origin) + ",\"aim\":" + v2(s.aim) + ",\"own\":" + b(s.own) + "}"; }
+    for (size_t k = 0; k < f.shells.size(); ++k) { auto& s = f.shells[k]; o += (k ? "," : "") + std::string("{\"pos\":") + v2(s.pos) + ",\"origin\":" + v2(s.origin) + ",\"aim\":" + v2(s.aim) + ",\"own\":" + b(s.own) + (s.coast ? ",\"coast\":true" : "") + "}"; }
     o += "],\"flak\":[";
     for (size_t k = 0; k < f.flak.size(); ++k) { auto& i = f.flak[k]; o += (k ? "," : "") + std::string("{\"p\":") + v2(i.p) + ",\"side\":" + std::to_string(i.side) + ",\"squad\":" + std::to_string(i.ship) + "}"; }
     o += "],\"impacts\":[";
@@ -71,7 +71,7 @@ bool tableFrameFromJson(const json::Node& m, TableFrame& f, std::deque<TableLogL
         k.hullEst = n.n("hull_est", -1); k.shieldEst = n.n("shield_est", -1); k.status = n.s("status");
         f.markers.push_back(std::move(k));
     }
-    if (auto a = m.get("shells")) for (auto& n : a->arr) f.shells.push_back({rv(n.get("pos")), rv(n.get("origin")), rv(n.get("aim")), n.flag("own", true)});
+    if (auto a = m.get("shells")) for (auto& n : a->arr) f.shells.push_back({rv(n.get("pos")), rv(n.get("origin")), rv(n.get("aim")), n.flag("own", true), n.flag("coast", false)});
     if (auto a = m.get("impacts")) for (auto& n : a->arr) { Impact i; i.p = rv(n.get("p")); i.side = int(n.n("side")); i.ship = int(n.n("ship", -1)); i.type = DmgType(int(n.n("type"))); f.impacts.push_back(i); }
     if (auto a = m.get("flak")) for (auto& n : a->arr) { Impact i; i.p = rv(n.get("p")); i.side = int(n.n("side")); i.ship = int(n.n("squad", -1)); i.type = DmgType::Beam; f.flak.push_back(i); }
     if (auto a = m.get("wrecks")) for (auto& n : a->arr) { TableWreck w; w.id = int(n.n("id", -1)); w.pos = rv(n.get("pos")); w.own = n.flag("own"); w.typeCode = n.s("type_code");

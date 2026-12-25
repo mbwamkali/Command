@@ -36,6 +36,7 @@ private:
 		FQuat Mount = FQuat::Identity;    // the mount's rest frame in the ship (X along the guns, Z its up)
 		float Min = -180.f, Max = 180.f;  // turn range, models' sign (positive to port)
 		float Angle = 0.f;
+		bool bCoast = false;              // a station's coast battery: aims only where coast shells go
 	};
 	// a ship model in parts: hull and turret meshes, with the mounts from <TYPE>.mounts.json
 	struct FTurretSet
@@ -43,7 +44,8 @@ private:
 		UStaticMesh* Hull = nullptr;
 		double LengthCm = 1.0;
 		double EngineZCm = 0.0; bool bHasEngines = false; // mean height of the Engine_ empties (the drive line)
-		struct FMount { UStaticMesh* Mesh = nullptr; FVector PosCm = FVector::ZeroVector; FQuat Rot = FQuat::Identity; float Min = -180.f, Max = 180.f; };
+		FVector HubCm = FVector::ZeroVector; bool bHasHub = false; // Hub_01 empty: a station turns about it, and it sits on the marker
+		struct FMount { UStaticMesh* Mesh = nullptr; FVector PosCm = FVector::ZeroVector; FQuat Rot = FQuat::Identity; float Min = -180.f, Max = 180.f; bool bCoast = false; };
 		TArray<FMount> Mounts;
 	};
 	struct FModel
@@ -59,9 +61,11 @@ private:
 		TArray<FTurret> Turrets;
 		double LiftZ = 0.0; // root units (ship length = 100): raises an imported model so its middle, not its deck, is at table height
 		FVector AimAt = FVector::ZeroVector; double AimUntil = -1.0; // where its guns last fired (world), and until when to hold it
+		FVector CoastAt = FVector::ZeroVector; double CoastUntil = -1.0; // the same for its coast batteries
+		FVector2D Pivot = FVector2D::ZeroVector; // root units: the point (Hub_01) that sits on the marker and that it turns about
 	};
 	const FTurretSet* TurretSetFor(const FString& Type);
-	void AimTurrets(FModel& M, const FVector* Target, float RealDt);
+	void AimTurrets(FModel& M, const FVector* Target, const FVector* CoastTarget, float RealDt);
 	FModel Acquire(const FString& Type, bool bOwn, bool bWreck);
 	void Paint(FModel& M, bool bOwn, bool bWreck);
 	void Release(int32 Key);

@@ -127,6 +127,8 @@ struct Tuning {
     double bomber_together = 0, bomber_setup_km = 20, bomber_hold_s = 120;        // 1: a strike's squadrons gather outside the AA and fire together, from two sides
     double bomber_flak_first = 0, bomber_flak_km = 15;                            // 1: the first pass goes for the escorts' point defence, the second for the target
     double escort_flak = 0;                                                       // 1: escort fighters strafe the AA ship while the bombers reload
+    double bomber_release_km = 0;                                                 // > 0: two-launcher bombers fire their pairs from this far out (0: the craft class release_km)
+    double bomber_turn_away = 0;                                                  // 1: after a pass, bombers turn back out the way they came instead of flying on over the target
     double bomber_breakoff = 0;                                                   // e.g. 0.5: after a pass, a squadron below this share of its planes goes home
     double gun_arcs = 0;                                                          // 1: guns whose turrets can't bear on the target hold fire (class gun_arcs / sec_arcs)
     // coast guns (Jared 2026-12-24, outpost test; plan doc "How stations fight"). 0: no coast guns, stations never turn.

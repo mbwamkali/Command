@@ -478,7 +478,7 @@ void World::doSquadronMovement() {
                 q.setupDone = true; q.holding = false;
                 for (auto& b : squads) if (b.alive() && b.side == q.side && b.groupTag == q.groupTag && b.holding && dist(b.pos, b.point) < 2) { b.setupDone = true; b.holding = false; }
             }
-            if (ownEyes && q.torpsEach > 0 && dTrue <= q.cls->release_km) {
+            if (ownEyes && q.torpsEach > 0 && dTrue <= (TB.bomber_runs > 1 && TB.bomber_release_km > 0 ? TB.bomber_release_km : q.cls->release_km)) {
                 const TorpClass* tc = db_.torp(q.cls->torp_type);
                 const int drop = q.runsLeft > 1 ? (q.torpsEach + q.runsLeft - 1) / q.runsLeft : q.torpsEach;   // two launchers: a pair per pass
                 int n = drop * q.count;
@@ -492,7 +492,9 @@ void World::doSquadronMovement() {
                     q.swinging = true;
                     q.reloadUntil = TB.bomber_reload_s > 0 ? t_ + std::max(30.0, TB.bomber_reload_s - (q.skill - 0.5) * TB.bomber_reload_skill_s) : t_;
                     q.holdUntil = q.reloadUntil + TB.bomber_hold_s;
-                    q.point = ts->pos + headingVec(normDeg(q.heading + (q.id % 2 ? 50 : -50))) * db_.tuning.bomber_swing_km;
+                    q.point = TB.bomber_turn_away > 0   // drop and turn away, back out of the AA the way they came, or fly on past the target
+                        ? ts->pos + headingVec(normDeg(bearingDeg(ts->pos, q.pos) + (q.id % 2 ? 20 : -20))) * db_.tuning.bomber_swing_km
+                        : ts->pos + headingVec(normDeg(q.heading + (q.id % 2 ? 50 : -50))) * db_.tuning.bomber_swing_km;
                     ev(q.side, 2, Ev::StrikeReleased, q.id, q.target, n);
                     goal = q.point; haveGoal = true; break;
                 }

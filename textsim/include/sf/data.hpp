@@ -131,6 +131,7 @@ struct Tuning {
     double bomber_runs = 1, bomber_swing_km = 22;                                 // 2: two launchers: fire a pair, loop wide and reload, come back for the second pair
     double bomber_reload_s = 0, bomber_reload_skill_s = 150;                      // > 0: launcher reload time for a 0.5 crew; minus this per 1.0 of skill above 0.5
     double bomber_together = 0, bomber_setup_km = 20, bomber_hold_s = 120;        // 1: a strike's squadrons gather outside the AA and fire together, from two sides
+    double bomber_setup_outside = 0, bomber_flak_station = 1, bomber_station_one_pass = 0;                    // mix: gather outside the target's missile reach; 0 = no flak-first on stations
     double bomber_flak_first = 0, bomber_flak_km = 15;                            // 1: the first pass goes for the escorts' point defence, the second for the target
     double escort_flak = 0;                                                       // 1: escort fighters strafe the AA ship while the bombers reload
     double aa_mix = 0;                                                            // 1: ships with missile / flak / close-in mount numbers use them instead of aa_rating and pd_rating

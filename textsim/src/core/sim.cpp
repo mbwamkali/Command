@@ -461,7 +461,7 @@ void World::doSquadronMovement() {
                 if (q.mainTarget >= 0 && q.mainTarget != q.target) if (Ship* m = ship(q.mainTarget)) if (m->alive()) { q.target = q.mainTarget; goal = m->pos; haveGoal = true; break; }
             }
             // first pass of a two-launcher strike: go for the escorts' point defence first (bomber_flak_first)
-            if (TB.bomber_runs > 1 && TB.bomber_flak_first > 0 && q.mainTarget < 0 && q.torpsEach > 0 && dist(q.pos, tp) < 40) {
+            if (TB.bomber_runs > 1 && TB.bomber_flak_first > 0 && q.mainTarget < 0 && q.torpsEach > 0 && dist(q.pos, tp) < 40 && !(ts->cls->station && TB.bomber_flak_station == 0)) {   // a station is its own flak: strike it
                 q.mainTarget = q.target;
                 bool big = true;
                 if (TB.bomber_flak_first >= 2) {   // automatic: only a strike whose first pass can swamp the escort's close-in defence goes for it
@@ -473,11 +473,13 @@ void World::doSquadronMovement() {
                 if (big) if (Ship* fs = flakShip(ts->id, q.side)) if (fs->id != ts->id) { q.target = fs->id; goal = fs->pos; haveGoal = true; break; }
             }
             // the strike gathers outside the AA and fires together, from two sides (bomber_together)
-            if (TB.bomber_runs > 1 && TB.bomber_together > 0 && q.groupTag && q.torpsEach > 0 && !q.setupDone && dist(q.pos, tp) <= TB.bomber_setup_km + 3) {
+            if (TB.bomber_runs > 1 && TB.bomber_together > 0 && q.groupTag && q.torpsEach > 0 && !q.setupDone && dist(q.pos, tp) <= (TB.aa_mix > 0 && TB.bomber_setup_outside > 0 && ts->cls->station && ts->cls->sam_launchers > 0 ? std::max(TB.bomber_setup_km, ts->cls->sam_range_km + 3) : TB.bomber_setup_km) + 3) {
                 if (!q.holding) {
                     int rank = 0; for (auto& b : squads) if (b.alive() && b.side == q.side && b.groupTag == q.groupTag && b.torpsEach > 0 && b.id < q.id) ++rank;
                     q.holding = true; q.holdUntil = t_ + TB.bomber_hold_s;
-                    q.point = tp + headingVec(normDeg(bearingDeg(tp, q.pos) + (rank % 2 ? 45 : -45))) * TB.bomber_setup_km;
+                    double setupKm = TB.bomber_setup_km;   // gather outside the target's missile reach (air defence mix), not under it
+                    if (TB.aa_mix > 0 && TB.bomber_setup_outside > 0 && ts->cls->station && ts->cls->sam_launchers > 0) setupKm = std::max(setupKm, ts->cls->sam_range_km + 3);
+                    q.point = tp + headingVec(normDeg(bearingDeg(tp, q.pos) + (rank % 2 ? 45 : -45))) * setupKm;
                 }
                 bool go = t_ >= q.holdUntil;
                 if (!go) { go = true; for (auto& b : squads) if (&b != &q && b.alive() && b.side == q.side && b.groupTag == q.groupTag && b.mission == Mission::Strike && b.torpsEach > 0 && !b.setupDone && !(b.holding && dist(b.pos, b.point) < 2)) { go = false; break; } }
@@ -488,6 +490,7 @@ void World::doSquadronMovement() {
             }
             if (ownEyes && q.torpsEach > 0 && dTrue <= (TB.bomber_runs > 1 && TB.bomber_release_km > 0 ? TB.bomber_release_km : q.cls->release_km)) {
                 const TorpClass* tc = db_.torp(q.cls->torp_type);
+                if (ts->cls->station && TB.bomber_station_one_pass > 0) q.runsLeft = 1;   // a station can't dodge: reload on the spot and ripple the whole load in one run
                 const int drop = q.runsLeft > 1 ? (q.torpsEach + q.runsLeft - 1) / q.runsLeft : q.torpsEach;   // two launchers: a pair per pass
                 int n = drop * q.count;
                 if (tc) {

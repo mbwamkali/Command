@@ -208,7 +208,7 @@ bool FSFAirDefence::RunTest(const FString& Parameters)
 	if (Session.World()->db().tuning.aa_mix <= 0) { AddInfo(TEXT("aa_mix is off in this data: nothing to check")); return true; }
 	for (auto& Sd : Session.World()->sides) Sd.ai = true;
 	int64 Missiles = 0; int32 MaxSams = 0, MinLeft = 1 << 30;
-	while (Session.World()->time() < 4 * 3600.0 && !Session.World()->result().over && Missiles == 0)
+	while (Session.World()->time() < 4 * 3600.0 && !Session.World()->result().over && (Missiles == 0 || MinLeft >= MaxSams))   // until our own cruiser has fired (the enemy may fire first)
 	{
 		Session.Step();
 		const sf::TableFrame F = Session.Table()->frame(0.0);

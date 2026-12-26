@@ -287,7 +287,7 @@ void World::doShipMovement() {
         double acc = s.cls->accel_kmhps * DT;
         s.speed += std::clamp(target - s.speed, -acc * 2, acc);
         if (s.speed < 0) s.speed = 0;
-        s.pos += headingVec(s.heading) * (kmhToKms(s.speed) * DT);
+        s.pos += s.headingV() * (kmhToKms(s.speed) * DT);
     }
 }
 
@@ -382,7 +382,7 @@ void World::doSquadronMovement() {
         };
         auto nearestEnemyAir = [&](Vec2 around, double radius, bool includeTorps) {
             int best = -1; double bd = radius;
-            for (auto& [id, c] : sides[q.side].contacts) {
+            for (auto& [id, cp] : includeTorps ? contactList(q.side) : airContactList(q.side)) { const Contact& c = *cp;
                 if (c.gone || c.lost || c.level < ContactLevel::Contact) continue;
                 if (c.kind == ObjKind::Air || (includeTorps && c.kind == ObjKind::Torp)) {
                     double d = dist(c.estPos, around); if (d < bd) { bd = d; best = id; }
@@ -1089,14 +1089,16 @@ void World::loseCraft(Squadron& q, int n, int killerSide) {
 void World::doAirCombat() {
     // each squadron fires at the nearest enemy squadron within 4 km
     std::vector<std::pair<int, double>> dmg; // (squad index, damage)
-    for (size_t i = 0; i < squads.size(); ++i) {
-        const Squadron& a = squads[i];
+    const std::vector<int> live = liveSquads();   // nobody is lost until the damage is dealt below
+    for (int li : live) {
+        const Squadron& a = squads[size_t(li)];
         if (!a.alive() || a.cls->air_attack <= 0) continue;
         int best = -1; double bd = 4.0;
-        for (size_t j = 0; j < squads.size(); ++j) {
-            const Squadron& b = squads[j];
-            if (!b.alive() || b.side == a.side) continue;
-            double d = dist(a.pos, b.pos); if (d < bd) { bd = d; best = int(j); }
+        for (int j : live) {
+            const Squadron& b = squads[size_t(j)];
+            if (b.side == a.side || !b.alive()) continue;
+            Vec2 v = a.pos - b.pos; if (v.x * v.x + v.y * v.y > 16.001) continue;
+            double d = len(v); if (d < bd) { bd = d; best = int(j); }
         }
         if (best < 0) continue;
         dmg.push_back({best, a.count * a.cls->air_attack * DT * 0.05 * rng_.range(0.5, 1.5) * db_.tuning.sk(db_.tuning.air_dealt, crewSkill(a.side, a.skill)) * db_.tuning.sk(db_.tuning.air_taken, crewSkill(squads[best].side, squads[best].skill))});
@@ -1203,11 +1205,12 @@ void World::doAAMix(Ship& s, const std::vector<int>& live, SensorGrid& grid, std
     };
     auto pick = [&](double r) -> Squadron* {   // torpedo bombers first, then the nearest
         Squadron* best = nullptr; double bd = 1e18;
-        grid.query(s.pos, r, near); std::sort(near.begin(), near.end());
-        for (int k : near) { auto& q = squads[size_t(live[size_t(k)])]; if (!q.alive() || q.side == s.side) continue;
-            double d = dist(q.pos, s.pos); if (d > r) continue;
+        grid.query(s.pos, r, near); int bk = -1; const double r2 = r * r * (1 + 1e-9);
+        for (int k : near) { auto& q = squads[size_t(live[size_t(k)])]; if (q.side == s.side || !q.alive()) continue;
+            Vec2 v = q.pos - s.pos; if (v.x * v.x + v.y * v.y > r2) continue;
+            double d = len(v); if (d > r) continue;
             double score = d - (q.torpsEach > 0 ? 100 : 0);
-            if (score < bd) { bd = score; best = &q; } }
+            if (score < bd || (score == bd && k < bk)) { bd = score; best = &q; bk = k; } }   // ties go to the first in list order
         return best;
     };
     // close-in mounts: one torpedo each, nearest first; spare mounts shoot planes that came close

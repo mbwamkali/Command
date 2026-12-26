@@ -1,0 +1,24 @@
+Speed-ups round 3 (2026-12-26). Rule: identical results for every seed.
+
+Identity check: main 97901a2 vs this branch, byte-for-byte compare of 21 arena runs with replay files where the mode writes one:
+  fleet 1/3/5/10 carriers (several seeds, veteran v green, temperaments); fleet with the bomber, air defence and search
+  switches off; fleet and siege with hunches, report errors, regroup and vet_cover on; 10-day sieges with attack plans
+  0,1,2,3,4,6,7; siege with all terrain and debris; siege with a gun line; midway 4x; ladder; grades; ai 2 v 1.
+  Also counter_tests output and frame_dump of carrier_duel, first_contact, rock_harbor (4 h). All identical.
+  counter_tests: the same 2 checks fail as on main (commander name/temperament, intent notes).
+
+CPU time, one cloud core, two runs at a time, main -> new (median of 4 runs for fleet 3 and siege, mean of 2 for fleet 10, 1 for 8x):
+  fleet 10 carriers, 24 h              13.6 s -> 5.3 s   (2.6x)
+  fleet 3 carriers, 24 h, 2 seeds       5.1 s -> 2.9 s   (1.7x)
+  siege, plan 6 with jammers            4.0 s -> 2.1 s   (1.9x)
+  Midway 8x scale (~480 ships), 6 h    24.0 s -> 11.5 s  (2.1x)
+
+What changed (none of it changes a decision, only how much work it takes to reach it):
+  - AI plot: one sorted block of memory instead of a std::map, without finished aircraft and torpedoes; decisions about
+    ships walk only the ships, decisions about aircraft only the aircraft
+  - AI: points tallies only on fleet turns, attack counts only when a target is in reach, live squadrons only
+  - contact lists leave out contacts that are gone for good; sensors use lastSeen instead of a set of ids
+  - task group upkeep is skipped while no ship or group has changed
+  - air combat and AA: live squadrons only, cheap range test first, no sort for ties
+  - a ship's heading vector is kept until the heading changes; crewSkill/cmdX inlined
+Tried and left out: link-time optimisation, x86-64-v3 and profile-guided builds (a few percent at most, within noise).

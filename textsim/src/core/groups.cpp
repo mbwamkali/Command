@@ -157,6 +157,14 @@ void World::organize(int side) {
 
 // Keep units consistent as ships are lost, jump out or arrive.
 void World::maintainGroups() {
+    // nothing below can change unless a ship was lost, moved unit or arrived, or a group was edited since a pass that changed nothing
+    auto sig = [&](std::vector<int>& v) { v.clear();
+        for (auto& s : ships) { v.push_back(s.id); v.push_back(s.alive() ? s.unit : -2 - (s.unit < 0)); }
+        for (auto& g : groups) { v.push_back(g.alive ? int(g.level) : -1); v.push_back(g.parent); v.push_back(g.leader); v.push_back(g.airDefence); v.push_back(g.stealthHunt); v.push_back(g.strike); v.push_back(int(g.ships.size())); v.insert(v.end(), g.ships.begin(), g.ships.end()); }
+    };
+    sig(groupSigNow_);
+    if (t_ > 1 && groupSigNow_ == groupSig_) return;
+    groupSig_ = groupSigNow_;   // the state this pass starts from: if it changes anything, the next step's signature differs and it runs again
     for (auto& g : groups) {
         if (!g.alive || g.level != GroupLevel::Unit) continue;
         std::vector<int> keep;

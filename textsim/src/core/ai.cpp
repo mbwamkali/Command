@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cctype>
-#include <unordered_map>
 
 namespace sf {
 
@@ -63,7 +62,7 @@ int AIController::bestTarget(World& w, const Ship& s, double maxKm, bool preferC
     bool pressing = false;
     if (plan == 6 && takeObjective >= 0) if (const Ship* st = w.ship(takeObjective)) for (Comp c : {Comp::Guns, Comp::Bays, Comp::ShieldGen, Comp::Stores}) if (st->comp[size_t(c)] == CompState::Destroyed) pressing = true;
     int best = -1; double bs = -1e18;
-    for (auto& [id, c] : plot_) {
+    for (auto& [id, c] : plot_.ships()) {
         if (c.kind != ObjKind::Ship || c.gone || c.best < ContactLevel::Contact || w.time() - c.lastSeen > 900) continue;
         double d = dist(s.pos, c.estPos); if (d > maxKm) continue;
         if (auto dt = doubted_.find(id); dt != doubted_.end() && dt->second > w.time()) continue;   // a report the commander doubts: confirm first
@@ -95,8 +94,9 @@ void AIController::rebuildPlot(World& w) {
     std::vector<Vec2> posts, mine;   // command ships (station, carriers, capital ships) relay reports; any ship sees what is close
     for (auto& o : w.ships) if (o.alive() && o.side == side_) { mine.push_back(o.pos); if (o.cls->station || o.cls->bays > 0 || o.cls->tier <= Tier::Capital) posts.push_back(o.pos); }
     for (auto& [id, c] : w.sides[side_].contacts) {
+        if (c.kind != ObjKind::Ship) { if (!c.gone) plot_.emplace(id, c); continue; }   // air and torpedo tracks come from the air plot at once (finished ones are never read)
         bool local = false; for (auto& p : mine) if (dist(p, c.estPos) < T.local_km) { local = true; break; }
-        if (local || c.kind != ObjKind::Ship) { plot_.emplace(id, c); continue; }   // air and torpedo tracks come from the air plot at once
+        if (local) { plot_.emplace(id, c); continue; }
         double dPost = 1e18; for (auto& p : posts) dPost = std::min(dPost, dist(p, c.estPos));
         double delay = T.report_min_s + (T.report_max_s - T.report_min_s) * std::min(1.0, (posts.empty() ? T.report_far_km : dPost) / T.report_far_km);
         if (radioSilence) delay *= T.silence_mult;
@@ -107,6 +107,7 @@ void AIController::rebuildPlot(World& w) {
         plot_.emplace(id, r);
     }
     for (auto& [id, g] : guessCls_) { auto it = plot_.find(id); if (it != plot_.end()) it->second.cls = g; }   // the commander's own read wins
+    plot_.index();
 }
 
 // ---------------------------------------------------------------- experienced commanders (history lessons, 2026-12-18)
@@ -155,7 +156,7 @@ bool AIController::runPicket(World& w, Ship& s) {
     double now = w.time();
     Vec2 post = pickets_[s.id];
     int heavy = 0, near = -1; double nd = 1e18;
-    for (auto& [id, c] : plot_) {
+    for (auto& [id, c] : plot_.ships()) {
         if (c.kind != ObjKind::Ship || c.gone || now - c.lastSeen > 600) continue;
         double d = dist(c.estPos, s.pos); if (d > 70) continue;
         const Ship* t = w.ship(id); if (!t) continue;
@@ -188,7 +189,7 @@ void AIController::vectorFighters(World& w) {
     for (auto& q : w.squads) if (q.alive() && q.side == side_ && q.mission == Mission::CAP && q.vectorTo >= 0) claimed[q.vectorTo] += q.count;
     // vet_vector (veterans only; regulars sending patrols out stripped the station of cover, tested 2026-12-20): bombers first and lets an escort-only raid come on to the guns
     std::vector<int> order; bool bombersIn = false;
-    for (int pass = 0; pass < 2; ++pass) for (auto& [id, c] : plot_) {
+    for (int pass = 0; pass < 2; ++pass) for (auto& [id, c] : plot_.air()) {
         if (c.kind != ObjKind::Air || c.gone || now - c.lastSeen > 60) continue;
         const Squadron* r = w.squad(id); if (!r) continue;
         bool bomb = r->mission == Mission::Strike && isBomberKey(r->cls->key);
@@ -196,7 +197,7 @@ void AIController::vectorFighters(World& w) {
         if ((pass == 0) == bomb) { order.push_back(id); bombersIn |= bomb; }
     }
     for (int id : order) {
-        const Contact& c = plot_.at(id);
+        const Contact& c = plot_.find(id)->second;
         const Squadron* r = w.squad(id); if (!r || r->mission == Mission::Return || r->mission == Mission::Scout) continue;
         if (sharp && bombersIn && r->mission == Mission::Escort) continue;
         if (claimed[id] >= std::max(8, r->count)) continue;
@@ -219,7 +220,7 @@ int AIController::huntTarget(World& w, const Ship& cv) {
     const Ship* st = enemyStation(w); if (!st) return -1;
     double now = w.time(); const auto& T = w.db().tuning;
     int best = -1; double bd = 1e18;
-    for (auto& [id, c] : plot_) {
+    for (auto& [id, c] : plot_.ships()) {
         if (c.kind != ObjKind::Ship || c.gone || c.best < ContactLevel::Contact || now - c.lastSeen > 600) continue;
         const Ship* t = w.ship(id); if (!t || !picketClass(*t)) continue;
         if (dist(c.estPos, st->pos) > T.hunt_km || dist(c.estPos, st->pos) < st->cls->aa_range_km + 20) continue;
@@ -234,10 +235,10 @@ int AIController::huntTarget(World& w, const Ship& cv) {
 // shield to recover them. An experienced commander times a strike for that window.
 int AIController::bayWindowTarget(World& w) const {
     double now = w.time();
-    for (auto& [cid, cc] : plot_) {
+    for (auto& [cid, cc] : plot_.ships()) {
         if (cc.kind != ObjKind::Ship || cc.gone || now - cc.lastSeen > 900) continue;
         const Ship* cv = w.ship(cid); if (!cv || !cv->alive() || !cv->cls->carrier || cv->cls->flank_kmh <= 0) continue;
-        for (auto& [aid, ac] : plot_) {
+        for (auto& [aid, ac] : plot_.air()) {
             if (ac.kind != ObjKind::Air || ac.gone || now - ac.lastSeen > 120) continue;
             double v = std::sqrt(ac.estVel.x * ac.estVel.x + ac.estVel.y * ac.estVel.y); if (v < 1e-6) continue;
             Vec2 to = cc.estPos - ac.estPos; double d = std::sqrt(to.x * to.x + to.y * to.y); if (d < 1 || d / v > w.db().tuning.bay_window_s) continue;
@@ -282,7 +283,7 @@ void AIController::runConvoy(World& w, Ship& s) {
     for (auto& o : w.ships) if (o.alive() && o.side == s.side && o.convoyTo == s.convoyTo && !o.delivered && (o.cargoFighters > 0 || o.cls->supply > 0) && (!lead || dist(o.pos, s.pos) < dist(lead->pos, s.pos))) lead = &o;
     if (!lead) { if (s.order.kind != ShipOrder::Move || dist(s.order.dest, st->pos) > 1) w.orderMove(s.id, st->pos); return; }
     int threat = -1; double td = 30;
-    for (auto& [id, c] : plot_) if (c.kind == ObjKind::Ship && !c.gone && c.best >= ContactLevel::Contact && w.time() - c.lastSeen < 300) { double d = dist(c.estPos, lead->pos); if (d < td) { td = d; threat = id; } }
+    for (auto& [id, c] : plot_.ships()) if (c.kind == ObjKind::Ship && !c.gone && c.best >= ContactLevel::Contact && w.time() - c.lastSeen < 300) { double d = dist(c.estPos, lead->pos); if (d < td) { td = d; threat = id; } }
     if (threat >= 0) { attackIfNew(w, s, threat); return; }
     if (s.order.kind != ShipOrder::Follow || s.order.target != lead->id) w.orderFollow(s.id, lead->id, 3);
     if (s.speedSet != SpeedSet::Flank) w.orderSpeed(s.id, SpeedSet::Flank);
@@ -298,14 +299,15 @@ static bool gunsCanHurt(const Ship& s, const Ship& t) { return s.cls->gun.presen
 
 int AIController::focusTarget(World& w, const Ship& s, double maxKm) {
     // pick the target the whole side should pile onto: one we can hurt, already hurt, valuable, close
-    std::unordered_map<int, int> friendsOn;   // speed-up (2026-12-21): a hash map, read with find (same counts as before)
-    for (auto& o : w.ships) if (o.alive() && o.side == side_ && o.order.kind == ShipOrder::Attack) friendsOn[o.order.target]++;
-    auto friendsAt = [&](int id) { auto it = friendsOn.find(id); return it == friendsOn.end() ? 0 : it->second; };
+    std::vector<int> friendsOn; bool counted = false;   // targets our ships are attacking; gathered only if some contact passes the checks
+    auto friendsAt = [&](int id) {
+        if (!counted) { counted = true; for (auto& o : w.ships) if (o.side == side_ && o.order.kind == ShipOrder::Attack && o.alive()) friendsOn.push_back(o.order.target); }
+        return int(std::count(friendsOn.begin(), friendsOn.end(), id)); };
     int best = -1; double bs = -1e18;
-    for (auto& [id, c] : plot_) {
+    for (auto& [id, c] : plot_.ships()) {
         if (c.kind != ObjKind::Ship || c.gone || c.best < ContactLevel::Contact || w.time() - c.lastSeen > 900) continue;
-        const Ship* t = w.ship(id); if (!t) continue;
         double d = dist(s.pos, c.estPos); if (d > maxKm) continue;
+        const Ship* t = w.ship(id); if (!t) continue;
         bool canHurt = gunsCanHurt(s, *t) || (s.torpsLeft > 0);
         if (s.cls->bays == 0 && outsideHold(w, c.estPos)) continue;
         if (plan > 0 && holdOff(w)) { const Ship* st = enemyStation(w); if (st && dist(c.estPos, st->pos) < 45) continue; }
@@ -321,7 +323,7 @@ bool AIController::nurseDamaged(World& w, Ship& s) {
     if (s.hull > 0.3 * s.cls->hull || s.cls->can_cloak) return false;
     // nearest known enemy gun ship
     double nd = 1e18; Vec2 from;
-    for (auto& [id, c] : plot_) {
+    for (auto& [id, c] : plot_.ships()) {
         if (c.kind != ObjKind::Ship || c.gone || w.time() - c.lastSeen > 300) continue;
         const Ship* t = w.ship(id); if (!t || !t->cls->gun.present()) continue;
         double d = dist(c.estPos, s.pos); if (d < nd) { nd = d; from = c.estPos; }
@@ -348,7 +350,7 @@ void AIController::hunches(World& w) {
     if (x == 0) return;   // a regular commander goes by the book
     if (fleetPts_ < 0) { fleetPts_ = 0; for (auto& o : w.ships) if (o.alive() && o.side == side_ && !o.cls->station) fleetPts_ += o.cls->cost; }
     int seenPts = 0; bool fresh = false;
-    for (auto& [id, c] : plot_) if (c.kind == ObjKind::Ship && !c.gone && now - c.lastSeen < 1800) if (const Ship* t = w.ship(id)) {
+    for (auto& [id, c] : plot_.ships()) if (c.kind == ObjKind::Ship && !c.gone && now - c.lastSeen < 1800) if (const Ship* t = w.ship(id)) {
         seenPts += cl(t, id)->cost; lastEnemyT_ = std::max(lastEnemyT_, c.lastSeen);
         if (!hunchSeen_.count(id)) { hunchSeen_.insert(id); fresh = true; }
     }
@@ -365,7 +367,7 @@ void AIController::hunches(World& w) {
     if (distraction_ && now > distractionUntil_) distraction_ = false;
     // Gut roll on each new ship report: a veteran may feel a wrong report is wrong (and sometimes read it right);
     // a green commander may doubt a good one. Only the roll touches the truth; the AI acts on the result.
-    if (T.hunch_doubt > 0) for (auto& [id, c] : plot_) if (c.kind == ObjKind::Ship && !c.gone && c.cls && !doubtSeen_.count(id)) if (const Ship* t = w.ship(id)) {
+    if (T.hunch_doubt > 0) for (auto& [id, c] : plot_.ships()) if (c.kind == ObjKind::Ship && !c.gone && c.cls && !doubtSeen_.count(id)) if (const Ship* t = w.ship(id)) {
         doubtSeen_.insert(id);
         const bool wrongReport = c.cls != t->cls;
         if (x > 0 && wrongReport && hunchRoll(w, true)) {
@@ -387,7 +389,7 @@ void AIController::hunches(World& w) {
 }
 
 void AIController::trackRaids(World& w) {
-    for (auto& [id, c] : plot_) {
+    for (auto& [id, c] : plot_.air()) {
         if (c.kind != ObjKind::Air || c.gone || raidSeen_.count(id)) continue;
         double v = std::sqrt(c.estVel.x * c.estVel.x + c.estVel.y * c.estVel.y);
         if (v < 1e-4) continue;   // need a heading to back-track
@@ -395,7 +397,7 @@ void AIController::trackRaids(World& w) {
         raidGuess_ = c.estPos - c.estVel * (150.0 / v); haveRaidGuess_ = true;
     }
     // a known enemy carrier beats any guess
-    for (auto& [id, c] : plot_) if (c.kind == ObjKind::Ship && !c.gone) if (auto t = w.ship(id)) if (cl(t, id)->bays > 0 && c.best >= ContactLevel::Contact) { raidGuess_ = c.estPos; haveRaidGuess_ = true; }
+    for (auto& [id, c] : plot_.ships()) if (c.kind == ObjKind::Ship && !c.gone) if (auto t = w.ship(id)) if (cl(t, id)->bays > 0 && c.best >= ContactLevel::Contact) { raidGuess_ = c.estPos; haveRaidGuess_ = true; }
 }
 
 void AIController::runShade2(World& w, Ship& s) {
@@ -405,7 +407,7 @@ void AIController::runShade2(World& w, Ship& s) {
     double trange = tc ? tc->range_km : 30;
     // nearest known enemy ship, and nearest one that can ping
     double nearest = 1e18, nearPinger = 1e18; Vec2 nearPos, pingerPos;
-    for (auto& [id, c] : plot_) {
+    for (auto& [id, c] : plot_.ships()) {
         if (c.kind != ObjKind::Ship || c.gone || now - c.lastSeen > 900) continue;
         const Ship* t = w.ship(id); if (!t) continue;
         double d = dist(c.estPos, s.pos);
@@ -462,17 +464,15 @@ void AIController::runShade2(World& w, Ship& s) {
 bool AIController::finishCarrier(World& w, Ship& s) {
     if (s.torpsLeft <= 0 || s.cls->bays > 0 || s.cls->can_cloak || isAAEscort(s)) return false;
     // our own carriers must be out of bombers (aboard and aloft), or we have none
-    int bombers = 0;
-    for (auto& o : w.ships) if (o.alive() && o.side == side_ && o.cls->bays > 0) for (auto& [k, n] : o.hangar) if (k == "bomber" || k == "heavy_bomber") bombers += n;
-    for (auto& q : w.squads) if (q.alive() && q.side == side_ && (q.cls->key == "bomber" || q.cls->key == "heavy_bomber")) bombers += q.count;
-    if (bombers > 0) return false;
+    for (auto& o : w.ships) if (o.side == side_ && o.cls->bays > 0 && o.alive()) for (auto& [k, n] : o.hangar) if (n > 0 && (k == "bomber" || k == "heavy_bomber")) return false;
+    for (int i : w.liveSquadsRef()) { auto& q = w.squads[size_t(i)]; if (q.alive() && q.side == side_ && (q.cls->key == "bomber" || q.cls->key == "heavy_bomber") && q.count > 0) return false; }
     int best = -1; double bd = 200;
-    for (auto& [id, c] : plot_) {
+    for (auto& [id, c] : plot_.ships()) {
         if (c.kind != ObjKind::Ship || c.gone || w.time() - c.lastSeen > 1200) continue;
         const Ship* t = w.ship(id); if (!t || cl(t, id)->bays <= 0 || c.best < ContactLevel::Contact) continue;
         // don't run torpedo boats into a battle line
         bool guarded = false;
-        for (auto& [id2, c2] : plot_) if (c2.kind == ObjKind::Ship && !c2.gone) if (auto g = w.ship(id2)) if (cl(g, id2)->tier <= Tier::Capital && cl(g, id2)->bays == 0 && dist(c2.estPos, c.estPos) < 40) guarded = true;
+        for (auto& [id2, c2] : plot_.ships()) if (c2.kind == ObjKind::Ship && !c2.gone) if (auto g = w.ship(id2)) if (cl(g, id2)->tier <= Tier::Capital && cl(g, id2)->bays == 0 && dist(c2.estPos, c.estPos) < 40) guarded = true;
         if (guarded) continue;
         double d = dist(c.estPos, s.pos); if (d < bd) { bd = d; best = id; }
     }
@@ -508,9 +508,9 @@ void AIController::update(World& w) {
         for (auto& q : w.squads) if (q.alive() && q.side == side_ && q.mission != Mission::Return && q.mission != Mission::CAP && q.mission != Mission::Scout && (abort.count(q.groupTag ? q.groupTag : -q.id))) w.orderRecall(q.id);
     }
     // Withdraw when badly beaten and the enemy still looks strong.
-    int mine = w.sidePoints(side_, true);
+    int mine = fleetTurn ? w.sidePoints(side_, true) : 0;
     int seenEnemy = 0;
-    for (auto& [id, c] : plot_) if (c.kind == ObjKind::Ship && !c.gone) if (auto t = w.ship(id)) seenEnemy += cl(t, id)->cost;
+    if (fleetTurn) for (auto& [id, c] : plot_.ships()) if (c.kind == ObjKind::Ship && !c.gone) if (auto t = w.ship(id)) seenEnemy += cl(t, id)->cost;
     if (fleetTurn && has(HuntRaids)) trackRaids(w);
     if (fleetTurn && experienced(w)) { if (!picketsSet_) postPickets(w); vectorFighters(w); }
     if (fleetTurn && w.db().tuning.regroup > 0 && takeObjective >= 0) regroupCheck(w);
@@ -536,11 +536,12 @@ void AIController::update(World& w) {
         if (rgPhase_ && regroupShip(w, s)) continue;
         if (doctrineHunt(w, s)) continue;
         // card 9: an experienced attacker's destroyers go after enemy pickets they come near
+        const bool hunter = takeObjective >= 0 && experienced(w) && s.cls->tier == Tier::Destroyer && s.cls->bays == 0 && s.cls->arm_count == 0 && s.cls->jam_km <= 0 && !isAAEscort(s);
         bool screening = false;   // destroyers screening our carriers stay with them: hunting leaves the carriers open
-        for (auto& o : w.ships) if (o.alive() && o.side == side_ && o.cls->bays > 0 && o.cls->flank_kmh > 0 && !decoy.count(o.id) && dist(o.pos, s.pos) < 40) screening = true;
-        if (takeObjective >= 0 && experienced(w) && !screening && s.cls->tier == Tier::Destroyer && s.cls->bays == 0 && s.cls->arm_count == 0 && s.cls->jam_km <= 0 && !isAAEscort(s)) {
+        if (hunter) for (auto& o : w.ships) if (o.alive() && o.side == side_ && o.cls->bays > 0 && o.cls->flank_kmh > 0 && !decoy.count(o.id) && dist(o.pos, s.pos) < 40) screening = true;
+        if (hunter && !screening) {
             int prey = -1; double pd = w.db().tuning.hunt_ship_km;
-            for (auto& [id, c] : plot_) if (c.kind == ObjKind::Ship && !c.gone && now - c.lastSeen < 300) if (const Ship* t = w.ship(id)) if (picketClass(*t)) { double d = dist(c.estPos, s.pos); if (d < pd) { pd = d; prey = id; } }
+            for (auto& [id, c] : plot_.ships()) if (c.kind == ObjKind::Ship && !c.gone && now - c.lastSeen < 300) if (const Ship* t = w.ship(id)) if (picketClass(*t)) { double d = dist(c.estPos, s.pos); if (d < pd) { pd = d; prey = id; } }
             if (prey >= 0) { attackIfNew(w, s, prey); if (s.speedSet != SpeedSet::Flank) w.orderSpeed(s.id, SpeedSet::Flank); continue; }
         }
         if (const Group* g = w.group(s.unit)) if (g->alive && g->order.kind != GroupOrder::None) {
@@ -572,7 +573,7 @@ void AIController::runCarrier(World& w, Ship& s) {
     double now = w.time();
     auto& sd = w.sides[side_];
     int capUp = 0, strikeUp = 0, scoutUp = 0;
-    for (auto& q : w.squads) {
+    for (int qi : w.liveSquadsRef()) { auto& q = w.squads[size_t(qi)];
         if (!q.alive() || q.side != side_ || q.home != s.id) continue;
         if (q.mission == Mission::CAP) capUp += q.count;
         if (q.mission == Mission::Strike || q.mission == Mission::Escort) strikeUp += q.count;
@@ -612,7 +613,7 @@ void AIController::runCarrier(World& w, Ship& s) {
     // Strike a carrier or battleship if one is on the plot; otherwise send scouts off the decoy's bearing to find it.
     if (distraction_ && holdObjective >= 0 && w.db().tuning.hunch_distract >= 2) {
         int cap = -1; double cd = reach;
-        for (auto& [id, c] : plot_) if (c.kind == ObjKind::Ship && !c.gone) if (const Ship* t = w.ship(id)) {
+        for (auto& [id, c] : plot_.ships()) if (c.kind == ObjKind::Ship && !c.gone) if (const Ship* t = w.ship(id)) {
             const ShipClass* k = cl(t, id); if (!(k->carrier || k->abbrev == "BB") || k->station) continue;
             if (auto dt = doubted_.find(id); dt != doubted_.end() && dt->second > now) continue;
             if (double d = dist(c.estPos, s.pos); d < cd) { cd = d; cap = id; }
@@ -696,7 +697,7 @@ void AIController::runCarrier(World& w, Ship& s) {
     // 3. scouting: keep looking until the enemy carriers are tracked (knowing other ships is not enough).
     // Search where carriers were last seen, else where raids came from, else fan out along the search direction.
     bool carrierTracked = false; double lastCvT = -1; Vec2 lastCv;
-    for (auto& [id, c] : plot_) {
+    for (auto& [id, c] : plot_.ships()) {
         if (c.kind != ObjKind::Ship || c.gone) continue;
         const Ship* t = w.ship(id); if (!t || !cl(t, id)->carrier || cl(t, id)->flank_kmh <= 0) continue;
         if (now - c.lastSeen < 600) carrierTracked = true;
@@ -730,7 +731,7 @@ void AIController::carrierKeepClear(World& w, Ship& s) {
     double now = w.time();
     // keep away from enemy gun ships
     bool danger = false;
-    for (auto& [id, c] : plot_) {
+    for (auto& [id, c] : plot_.ships()) {
         if (c.kind != ObjKind::Ship || c.gone || now - c.lastSeen > 600) continue;
         const Ship* t = w.ship(id);
         if (t && cl(t, id)->gun.present() && cl(t, id)->tier <= Tier::Cruiser && dist(c.estPos, s.pos) < 90) danger = true;
@@ -746,7 +747,7 @@ void AIController::carrierKeepClear(World& w, Ship& s) {
     }
     // close to strike range of a known enemy carrier, but no nearer than needed (stay at ~280 km)
     double bestD = 1e18; Vec2 cv;
-    for (auto& [id, c] : plot_) {
+    for (auto& [id, c] : plot_.ships()) {
         if (c.kind != ObjKind::Ship || c.gone || now - c.lastSeen > 3600) continue;
         const Ship* t = w.ship(id); if (!t || !cl(t, id)->carrier || cl(t, id)->flank_kmh <= 0) continue;
         double d = dist(c.estPos, s.pos); if (d < bestD) { bestD = d; cv = c.estPos; }
@@ -771,7 +772,7 @@ void AIController::runShade(World& w, Ship& s) {
     double now = w.time();
     if (!s.cloaked) {
         double nearest = 1e18;
-        for (auto& [id, c] : plot_) if (c.kind == ObjKind::Ship && !c.gone && now - c.lastSeen < 600) nearest = std::min(nearest, dist(c.estPos, s.pos));
+        for (auto& [id, c] : plot_.ships()) if (c.kind == ObjKind::Ship && !c.gone && now - c.lastSeen < 600) nearest = std::min(nearest, dist(c.estPos, s.pos));
         bool threatened = nearest < 110;
         if ((threatened && s.battery_s > 120) || (s.battery_s > 3000 && shadeRunUntil_[s.id] <= now) || (shadeRunUntil_[s.id] <= now && s.battery_s > 600)) {
             w.orderCloak(s.id, true);
@@ -781,7 +782,7 @@ void AIController::runShade(World& w, Ship& s) {
     // never let the battery run flat near the enemy: slip away and recharge far out
     if (s.battery_s < 1800 && s.cloaked) {
         double nearest = 1e18;
-        for (auto& [id, c] : plot_) if (c.kind == ObjKind::Ship && !c.gone && now - c.lastSeen < 1800) nearest = std::min(nearest, dist(c.estPos, s.pos));
+        for (auto& [id, c] : plot_.ships()) if (c.kind == ObjKind::Ship && !c.gone && now - c.lastSeen < 1800) nearest = std::min(nearest, dist(c.estPos, s.pos));
         if (nearest > 120) { w.orderCloak(s.id, false); w.orderStop(s.id); shadeRunUntil_[s.id] = now + 3600; return; } // recharge far from anyone
         // enemy close: lie still and silent until they move off
         if (s.speedSet != SpeedSet::Stop) w.orderStop(s.id);
@@ -811,7 +812,7 @@ void AIController::runEscort(World& w, Ship& s) {
     Ship* cap = nearestCapital(w, s, s.cls->aa_rating >= 1.5);
     // stealth hunting for ships with a ping
     if (s.cls->ping_km > 0) {
-        for (auto& [id, c] : plot_) {
+        for (auto& [id, c] : plot_.ships()) {
             if (c.kind != ObjKind::Ship || c.gone || w.time() - c.lastSeen > 300) continue;
             const Ship* t = w.ship(id);
             if (!t || !cl(t, id)->can_cloak) continue;
@@ -837,7 +838,7 @@ void AIController::runTorpShip(World& w, Ship& s) {
     const TorpClass* tc = w.db().torp(s.cls->torp_type);
     // stealth hunting first
     if (s.cls->ping_km > 0) {
-        for (auto& [id, c] : plot_) {
+        for (auto& [id, c] : plot_.ships()) {
             if (c.kind != ObjKind::Ship || c.gone || now - c.lastSeen > 300) continue;
             const Ship* t = w.ship(id); if (!t || !cl(t, id)->can_cloak) continue;
             double d = dist(c.estPos, s.pos);
@@ -874,7 +875,7 @@ bool AIController::goRearm(World& w, Ship& s) {
     bool full = (c->air_torps == 0 || s.airTorps >= c->air_torps * 9 / 10) && s.torpsLeft >= c->torp_count && (!c->gun.present() || s.salvosLeft >= c->gun.salvos * 4 / 5);
     if (low) s.rearming = true; else if (full) s.rearming = false;
     if (!s.rearming) return false;
-    for (auto& e : plot_) if (e.second.kind == ObjKind::Ship && !e.second.gone && w.time() - e.second.lastSeen < 300 && dist(e.second.estPos, s.pos) < 50) return false;
+    for (auto& [id, c] : plot_.ships()) if (w.time() - c.lastSeen < 300 && dist(c.estPos, s.pos) < 50) return false;
     const Ship* best = nullptr; double bd = 1e18;
     for (auto& x : w.ships) {
         if (!x.alive() || x.side != side_ || x.supplyLeft <= 0 || x.id == s.id) continue;
@@ -909,7 +910,7 @@ bool AIController::holdStrikes(World& w, const Ship& s) const {
     if (plan == 6 && now < 12 * 3600) return !overext_;
     if (plan == 3 && now < 6 * 3600) {
         int enemyAir = 0;
-        for (auto& [id, c] : plot_) if (c.kind == ObjKind::Air && !c.gone && now - c.lastSeen < 120) if (auto q = w.squad(id)) for (int d : decoy) if (auto ds = w.ship(d)) if (ds->alive() && dist(c.estPos, ds->pos) < 150) { enemyAir += q->count; break; }
+        for (auto& [id, c] : plot_.air()) if (c.kind == ObjKind::Air && !c.gone && now - c.lastSeen < 120) if (auto q = w.squad(id)) for (int d : decoy) if (auto ds = w.ship(d)) if (ds->alive() && dist(c.estPos, ds->pos) < 150) { enemyAir += q->count; break; }
         return enemyAir < 16;
     }
     return false;
@@ -922,7 +923,7 @@ bool AIController::keepWithCarriers(World& w, Ship& s) {
     for (auto& x : w.ships) if (x.alive() && x.side == side_ && x.cls->bays > 0 && x.cls->flank_kmh > 0 && !decoy.count(x.id)) { double d = dist(x.pos, s.pos); if (d < bd) { bd = d; cv = &x; } }
     if (!cv) return false;
     // still fight anything that comes close to the carriers
-    for (auto& [id, c] : plot_) if (c.kind == ObjKind::Ship && !c.gone && w.time() - c.lastSeen < 300 && dist(c.estPos, cv->pos) < 40) { attackIfNew(w, s, id); return true; }
+    for (auto& [id, c] : plot_.ships()) if (c.kind == ObjKind::Ship && !c.gone && w.time() - c.lastSeen < 300 && dist(c.estPos, cv->pos) < 40) { attackIfNew(w, s, id); return true; }
     if (s.order.kind != ShipOrder::Follow || s.order.target != cv->id) w.orderFollow(s.id, cv->id, 6 + (s.id % 5) * 2);
     return true;
 }
@@ -931,7 +932,7 @@ bool AIController::keepWithCarriers(World& w, Ship& s) {
 bool AIController::advanceDecoy(World& w, Ship& s) {
     if (w.time() > 10 * 3600) return false;
     Vec2 to; bool have = false; double bd = 1e18;
-    for (auto& [id, c] : plot_) if (c.kind == ObjKind::Ship && !c.gone) if (auto t = w.ship(id)) if (cl(t, id)->carrier && cl(t, id)->flank_kmh > 0) { double d = dist(c.estPos, s.pos); if (d < bd) { bd = d; to = c.estPos; have = true; } }
+    for (auto& [id, c] : plot_.ships()) if (c.kind == ObjKind::Ship && !c.gone) if (auto t = w.ship(id)) if (cl(t, id)->carrier && cl(t, id)->flank_kmh > 0) { double d = dist(c.estPos, s.pos); if (d < bd) { bd = d; to = c.estPos; have = true; } }
     if (!have) { const Ship* st = enemyStation(w); if (!st) return false; to = st->pos; bd = dist(to, s.pos); }
     if (bd < 80) return false;   // close enough: fight as usual
     Vec2 spot = to + (s.pos - to) * (70 / bd);
@@ -987,7 +988,7 @@ void AIController::assaultCheck(World& w) {
 }
 
 bool AIController::enemyCarriersKnown(World& w) const {
-    for (auto& [id, c] : plot_) {
+    for (auto& [id, c] : plot_.ships()) {
         if (c.kind != ObjKind::Ship || c.gone || w.time() - c.lastSeen > 3 * 3600) continue;
         if (c.best < ContactLevel::Identified && c.lastSeen - c.firstSeen < w.db().tuning.doubt_s) continue;   // a plan changes only on confirmed carriers, not a lone report
         const Ship* t = w.ship(id); if (t && t->alive() && cl(t, id)->carrier && cl(t, id)->flank_kmh > 0) return true;
@@ -1042,7 +1043,7 @@ void AIController::runGunShip(World& w, Ship& s) {
     // battleships as carrier screen (WWII fast carrier task force): ride with the carriers and fight only what comes near them
     if (FT.bb_screen > 0 && openSpace() && isCapital(s) && !s.cls->carrier) if (Ship* cv = nearestOwnCarrier(w, s)) {
         int best = -1; double bd = 1e18;
-        for (auto& [id, c] : plot_) {
+        for (auto& [id, c] : plot_.ships()) {
             if (c.kind != ObjKind::Ship || c.gone || c.best < ContactLevel::Contact || w.time() - c.lastSeen > 900) continue;
             const Ship* t = w.ship(id); if (!t || cl(t, id)->tier > Tier::Destroyer) continue;
             double dc = dist(c.estPos, cv->pos), ds = dist(c.estPos, s.pos);
@@ -1057,7 +1058,7 @@ void AIController::runGunShip(World& w, Ship& s) {
     int tgt = -1;
     if (light) {
         double bd = 1e18;
-        for (auto& [id, c] : plot_) {
+        for (auto& [id, c] : plot_.ships()) {
             if (c.kind != ObjKind::Ship || c.gone) continue;
             const Ship* t = w.ship(id); if (!t || cl(t, id)->tier < Tier::Destroyer) continue;
             double d = dist(c.estPos, s.pos); if (d < bd) { bd = d; tgt = id; }
@@ -1103,7 +1104,7 @@ void AIController::runAirTask(World& w, Ship& s) {
     double now = w.time();
     auto aboard = [&](const std::string& k) { auto it = s.hangar.find(k); return it == s.hangar.end() ? 0 : it->second; };
     int capUp = 0, strikeUp = 0, scoutUp = 0;
-    for (auto& q : w.squads) {
+    for (int qi : w.liveSquadsRef()) { auto& q = w.squads[size_t(qi)];
         if (!q.alive() || q.side != side_ || q.home != s.id) continue;
         if (q.mission == Mission::CAP) capUp += q.count;
         if (q.mission == Mission::Strike || q.mission == Mission::Escort) strikeUp += q.count;
@@ -1457,7 +1458,7 @@ bool AIController::doctrineHunt(World& w, Ship& s) {
     if (s.cls->tier != Tier::Destroyer || s.cls->bays > 0 || isAAEscort(s) || !s.cls->gun.present()) return false;
     const Ship* home = w.ship(holdObjective); if (!home || !home->alive()) return false;
     double now = w.time(); int prey = -1; double pd = 1e18;
-    for (auto& [id, c] : plot_) if (c.kind == ObjKind::Ship && !c.gone && now - c.lastSeen < 300) if (const Ship* t = w.ship(id)) {
+    for (auto& [id, c] : plot_.ships()) if (c.kind == ObjKind::Ship && !c.gone && now - c.lastSeen < 300) if (const Ship* t = w.ship(id)) {
         const ShipClass* k = cl(t, id); if (k->arm_count == 0 && k->jam_km <= 0) continue;
         if (dist(c.estPos, home->pos) > T.vet_doctrine_km) continue;
         double d = dist(c.estPos, s.pos); if (d < pd) { pd = d; prey = id; }

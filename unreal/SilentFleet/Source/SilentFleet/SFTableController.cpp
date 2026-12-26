@@ -7,6 +7,7 @@
 #include "SFBattleManager.h"
 #include "SFTableHUD.h"
 #include "SFTablePawn.h"
+#include "SFTableStage.h"
 #include "Misc/DateTime.h"
 #include "Misc/Paths.h"
 #include "Engine/Engine.h"
@@ -67,9 +68,47 @@ void ASFTableController::SetRate(float Rate)
 void ASFTableController::UpdateMap()
 {
 	int32 W = 0, H = 0; GetViewportSize(W, H);
+	if (bTableView)
+	{
+		Stand.W = FMath::Max(W, 1); Stand.H = FMath::Max(H, 1);
+		Stand.Place(Around, Lean, GlanceYaw, GlancePitch);
+		Map.W = FSFTableStand::GlassPxW; Map.H = FSFTableStand::GlassPxH;
+		Map.Center = Center; Map.UnitsPerPixel = UnitsPerPixel; Map.Tilt = 1.0;
+		if (ASFTablePawn* P = Cast<ASFTablePawn>(GetPawn())) P->SetStand(Stand);
+		return;
+	}
 	Map.W = FMath::Max(W, 1); Map.H = FMath::Max(H, 1);
 	Map.Center = Center; Map.UnitsPerPixel = UnitsPerPixel; Map.Tilt = FMath::Cos(FMath::DegreesToRadians(TiltDeg));
 	if (ASFTablePawn* P = Cast<ASFTablePawn>(GetPawn())) P->SetView(Center, UnitsPerPixel * Map.W, TiltDeg);
+}
+
+void ASFTableController::SetTableView(bool bTable)
+{
+	TActorIterator<ASFTableStage> It(GetWorld());
+	if (bTable && (!It || !It->GlassTarget())) { bTable = false; Say(TEXT("The table could not be built, so this stays the straight-down plot.")); }
+	const double Was = Map.W;
+	bTableView = bTable; bBoxing = bPanning = bGlancing = bPressed = false; GlanceYaw = GlancePitch = 0.0;
+	if (It) It->SetShown(bTable);
+	UpdateMap();
+	UnitsPerPixel *= Was / Map.W; // the same stretch of space across the picture
+	UpdateMap();
+}
+
+void ASFTableController::MoveStand(float DeltaTime)
+{
+	ASFBattleManager* B = Battle(); if (!B) return;
+	// lean in as the map is zoomed: upright from 250 km across the glass, fully over it at 8 km
+	const double Km = UnitsPerPixel * Map.W / B->UnitsPerKm;
+	const double Want = FMath::Clamp(FMath::Loge(250.0 / FMath::Max(Km, 0.1)) / FMath::Loge(250.0 / 8.0), 0.0, 1.0);
+	Lean = FMath::FInterpTo(Lean, Want * Want * (3.0 - 2.0 * Want), double(DeltaTime), 4.0);
+	const bool bCtrlDown = IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl);
+	if (!bGameMenu && !bCtrlDown)
+	{
+		if (IsInputKeyDown(EKeys::Z)) Around += 70.0 * DeltaTime; // to your left
+		if (IsInputKeyDown(EKeys::X)) Around -= 70.0 * DeltaTime;
+		Around = FMath::Fmod(Around, 360.0);
+	}
+	if (!bGlancing) { GlanceYaw = FMath::FInterpTo(GlanceYaw, 0.0, double(DeltaTime), 8.0); GlancePitch = FMath::FInterpTo(GlancePitch, 0.0, double(DeltaTime), 8.0); }
 }
 
 void ASFTableController::FitAll()
@@ -83,14 +122,15 @@ void ASFTableController::FitAll()
 	// never closer than about 40 spans across: ranges here are long, and the first contacts sit 10-25 spans out
 	Size.Y = FMath::Max(Size.Y, 400.0 * B->UnitsPerKm);
 	Center = Box.GetCenter();
-	UnitsPerPixel = FMath::Max(Size.Y / FMath::Max(Map.W - 360.0, 200.0), Size.X / FMath::Max(Map.H - 120.0, 200.0));
+	const double PadX = bTableView ? 240.0 : 360.0, PadY = bTableView ? 240.0 : 120.0; // the plot leaves room for its panels
+	UnitsPerPixel = FMath::Max(Size.Y / FMath::Max(Map.W - PadX, 200.0), Size.X / FMath::Max(Map.H - PadY, 200.0));
 	UpdateMap();
 }
 
 void ASFTableController::ZoomAt(const FVector2D& Screen, double Factor)
 {
 	const FVector Before = Map.ToWorld(Screen);
-	UnitsPerPixel = FMath::Clamp(UnitsPerPixel * Factor, 0.125, 20000.0); // 0.125 uu/px: a battleship about 560 px long, for the 3D ships
+	UnitsPerPixel = FMath::Clamp(UnitsPerPixel * Factor, bTableView ? 200.0 / Map.W : 0.125, 20000.0); // 0.125 uu/px: a battleship about 560 px long, for the 3D ships
 	UpdateMap();
 	const FVector After = Map.ToWorld(Screen);
 	Center += FVector2D(Before.X - After.X, Before.Y - After.Y);
@@ -104,7 +144,10 @@ int32 ASFTableController::Pick(const FVector2D& Screen) const
 	for (const FSFTableMarker& M : B->GetMarkers())
 	{
 		if (M.FoldedInto >= 0 || M.Kind == ESFObjKind::Torpedo) continue;
-		const double D = FVector2D::Distance(Map.ToScreen(M.Location), Screen);
+		FVector2D At;
+		const FVector2D On = Map.ToScreen(M.Location);
+		if ((bTableView && !FSFTableStand::OnGlass(On)) || !PictureToScreen(On, At)) continue;
+		const double D = FVector2D::Distance(At, Screen);
 		if (D < BestD) { BestD = D; Best = M.Id; }
 	}
 	return Best;
@@ -144,7 +187,13 @@ void ASFTableController::ClickTable(const FVector2D& Mouse)
 		if (SelectedId != Was) OpenCategory.Reset();
 		return;
 	}
-	if (PendingItem.Target == ESFTargetKind::Point) { bPending = false; Issue(PendingItem, PendingSpec, B->PointToken(Map.ToWorld(Mouse))); return; }
+	if (PendingItem.Target == ESFTargetKind::Point)
+	{
+		FVector2D On;
+		if (!ScreenToPicture(Mouse, On)) { Say(TEXT("That's off the glass. Click a point on the map, or Esc to cancel.")); return; }
+		bPending = false; Issue(PendingItem, PendingSpec, B->PointToken(Map.ToWorld(On)));
+		return;
+	}
 	const int32 Id = Pick(Mouse);
 	for (const FSFTableMarker& M : B->GetMarkers())
 	{
@@ -203,12 +252,25 @@ void ASFTableController::MenuAction(EMenu Action)
 void ASFTableController::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+	if (bTableView) MoveStand(DeltaTime);
 	UpdateMap();
 	ASFBattleManager* B = Battle();
 	if (!B) return;
 	if (!bFitted && B->GetMarkers().Num())
 	{
+		// the close-up test hooks and -SFPlot use the straight-down plot; otherwise you start beside the table
+		static bool bFirst = true;
+		if (bFirst)
+		{
+			bFirst = false;
+			const TCHAR* Cmd = FCommandLine::Get(); double Num = 0.0; FString Str;
+			SetTableView(!(FParse::Param(Cmd, TEXT("SFPlot")) || FParse::Value(Cmd, TEXT("SFTour="), Str, false) || FParse::Value(Cmd, TEXT("SFZoom="), Num) || FParse::Value(Cmd, TEXT("SFTilt="), Num)));
+			FParse::Value(Cmd, TEXT("SFAround="), Around);
+		}
 		FitAll(); bFitted = true;
+		// -SFSpan=20: that many km across the picture, in either view
+		double Span = 0.0;
+		if (FParse::Value(FCommandLine::Get(), TEXT("SFSpan="), Span) && Span > 0.0) { UnitsPerPixel = Span * B->UnitsPerKm / Map.W; UpdateMap(); }
 		// test hooks: -SFSelect=bb1 -SFOpen=Attack -SFOrder="move bb1 5 2"
 		FString Arg;
 		if (FParse::Value(FCommandLine::Get(), TEXT("SFSelect="), Arg))
@@ -277,7 +339,7 @@ void ASFTableController::PlayerTick(float DeltaTime)
 		bPressed = false;
 		return;
 	}
-	B->FoldKm = 40.0 * UnitsPerPixel / B->UnitsPerKm; // escorts within ~40 px of their leader fold into it
+	B->FoldKm = 40.0 * (bTableView ? GlassMark * 0.8 : 1.0) * UnitsPerPixel / B->UnitsPerKm; // escorts within ~40 px of their leader fold into it
 	if (B->GetExactEnemyStatus() != bExactEnemy) B->SetExactEnemyStatus(bExactEnemy);
 	{
 		// drop ships that are gone from the selection
@@ -298,7 +360,8 @@ void ASFTableController::PlayerTick(float DeltaTime)
 	if (WasInputKeyJustPressed(EKeys::R)) bAllRadar = !bAllRadar;
 	if (WasInputKeyJustPressed(EKeys::G)) bAllGuns = !bAllGuns;
 	if (WasInputKeyJustPressed(EKeys::N)) bNames = !bNames;
-	if (WasInputKeyJustPressed(EKeys::T)) TiltTarget = TiltTarget > 0.0 ? 0.0 : TiltMaxDeg; // tilt the table to see the ships' sides
+	if (!bCtrl && WasInputKeyJustPressed(EKeys::V)) SetTableView(!bTableView);
+	if (!bTableView && WasInputKeyJustPressed(EKeys::T)) TiltTarget = TiltTarget > 0.0 ? 0.0 : TiltMaxDeg; // tilt the table to see the ships' sides
 	if (!FMath::IsNearlyEqual(TiltDeg, TiltTarget))
 	{
 		// lean over smoothly, keeping the screen centre on the same spot of the table
@@ -323,7 +386,8 @@ void ASFTableController::PlayerTick(float DeltaTime)
 		if (IsInputKeyDown(EKeys::D) || IsInputKeyDown(EKeys::Right)) Pan.X += 1;
 		if (!bCtrl && !Pan.IsZero())
 		{
-			const FVector2D Px = Pan.GetSafeNormal() * 900.0 * DeltaTime;
+			FVector2D Px = Pan.GetSafeNormal() * 900.0 * DeltaTime;
+			if (bTableView) Px = Px.GetRotated(Around) * GlassLine; // away from you, whichever side you stand on (yaw 90 = facing east)
 			Center += FVector2D(-Px.Y * UnitsPerPixel / Map.Tilt, Px.X * UnitsPerPixel); // screen right = east (+Y), screen up = north (+X)
 			UpdateMap();
 		}
@@ -342,17 +406,33 @@ void ASFTableController::PlayerTick(float DeltaTime)
 
 	ASFTableHUD* Hud = TableHUD();
 
+	// the map under the cursor; off the glass the wheel zooms on the middle
+	FVector2D OnMap; const bool bOnMap = ScreenToPicture(Mouse, OnMap);
+	const FVector2D ZoomOn = bOnMap ? OnMap : FVector2D(Map.W * 0.5, Map.H * 0.5);
 	// wheel: over the plot log it scrolls the log, elsewhere it zooms at the cursor
 	const bool bOverLog = Hud && Hud->LogBox.bIsValid && Hud->LogBox.IsInside(Mouse);
-	if (WasInputKeyJustPressed(EKeys::MouseScrollUp)) { if (bOverLog) LogSkip = FMath::Min(LogSkip + 3, FMath::Max(B->GetLogCount() - 1, 0)); else ZoomAt(Mouse, 1.0 / 1.25); }
-	if (WasInputKeyJustPressed(EKeys::MouseScrollDown)) { if (bOverLog) LogSkip = FMath::Max(LogSkip - 3, 0); else ZoomAt(Mouse, 1.25); }
+	if (WasInputKeyJustPressed(EKeys::MouseScrollUp)) { if (bOverLog) LogSkip = FMath::Min(LogSkip + 3, FMath::Max(B->GetLogCount() - 1, 0)); else ZoomAt(ZoomOn, 1.0 / 1.25); }
+	if (WasInputKeyJustPressed(EKeys::MouseScrollDown)) { if (bOverLog) LogSkip = FMath::Max(LogSkip - 3, 0); else ZoomAt(ZoomOn, 1.25); }
 
 	// middle drag pans
-	if (WasInputKeyJustPressed(EKeys::MiddleMouseButton)) { bPanning = true; PanLast = Mouse; }
+	if (WasInputKeyJustPressed(EKeys::MiddleMouseButton) && bOnMap) { bPanning = true; PanLast = OnMap; }
 	if (bPanning)
 	{
 		if (!IsInputKeyDown(EKeys::MiddleMouseButton)) bPanning = false;
-		else { const FVector2D D = Mouse - PanLast; Center += FVector2D(D.Y * UnitsPerPixel / Map.Tilt, -D.X * UnitsPerPixel); PanLast = Mouse; UpdateMap(); }
+		else if (bOnMap) { const FVector2D D = OnMap - PanLast; Center += FVector2D(D.Y * UnitsPerPixel / Map.Tilt, -D.X * UnitsPerPixel); PanLast = OnMap; UpdateMap(); }
+	}
+
+	// table view: Alt + left drag looks about, and your head comes back when you let go
+	if (bTableView && WasInputKeyJustPressed(EKeys::LeftMouseButton) && (IsInputKeyDown(EKeys::LeftAlt) || IsInputKeyDown(EKeys::RightAlt))) { bGlancing = true; GlanceLast = Mouse; }
+	if (bGlancing)
+	{
+		if (!IsInputKeyDown(EKeys::LeftMouseButton)) bGlancing = false;
+		else
+		{
+			const FVector2D D = Mouse - GlanceLast; GlanceLast = Mouse;
+			GlanceYaw = FMath::Clamp(GlanceYaw - D.X * 0.08, -60.0, 60.0); GlancePitch = FMath::Clamp(GlancePitch + D.Y * 0.08, -35.0, 45.0);
+		}
+		return;
 	}
 
 	// left button: click selects (or presses a HUD button), drag draws a selection box
@@ -377,7 +457,10 @@ void ASFTableController::PlayerTick(float DeltaTime)
 			const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
 			if (!bShift) SelectedIds.Reset();
 			for (const FSFTableMarker& M : B->GetMarkers())
-				if (M.bOwn && M.Kind == ESFObjKind::Ship && Box.IsInside(Map.ToScreen(M.Location))) SelectedIds.AddUnique(M.Id);
+			{
+				FVector2D At; const FVector2D On = Map.ToScreen(M.Location);
+				if (M.bOwn && M.Kind == ESFObjKind::Ship && (!bTableView || FSFTableStand::OnGlass(On)) && PictureToScreen(On, At) && Box.IsInside(At)) SelectedIds.AddUnique(M.Id);
+			}
 			const int32 Was = SelectedId;
 			SelectedId = SelectedIds.Num() ? SelectedIds[0] : -1;
 			if (SelectedId != Was) OpenCategory.Reset();
@@ -414,15 +497,15 @@ void ASFTableController::PlayerTick(float DeltaTime)
 	}
 
 	// right click: course for the selected own ship
-	if (WasInputKeyJustPressed(EKeys::RightMouseButton) && SelectedId >= 0)
+	if (WasInputKeyJustPressed(EKeys::RightMouseButton) && SelectedId >= 0 && bOnMap)
 	{
 		bool bOwn = false;
 		for (const FSFTableMarker& M : B->GetMarkers()) if (M.Id == SelectedId) { bOwn = M.bOwn && M.Kind == ESFObjKind::Ship; break; }
 		if (bOwn)
 		{
 			const FString Spec = SelectionSpec(FString());
-			const FString Why = Spec.IsEmpty() ? B->OrderMove(SelectedId, Map.ToWorld(Mouse))
-			                                   : B->ExecCommand(TEXT("move ") + Spec + TEXT(" ") + B->PointToken(Map.ToWorld(Mouse)));
+			const FString Why = Spec.IsEmpty() ? B->OrderMove(SelectedId, Map.ToWorld(OnMap))
+			                                   : B->ExecCommand(TEXT("move ") + Spec + TEXT(" ") + B->PointToken(Map.ToWorld(OnMap)));
 			if (!Why.IsEmpty()) Say(Why);
 		}
 	}

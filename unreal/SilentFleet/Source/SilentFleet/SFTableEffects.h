@@ -15,7 +15,7 @@ class FSFTableEffects
 public:
 	// call once per HUD frame before Draw: takes this step's fire and hits from the battle
 	void Update(const ASFBattleManager& B, const TArray<FSFTableMarker>& Markers, double RealTime);
-	void Draw(UCanvas* Canvas, const FSFTableMap& Map, double PxPerKm, const TArray<FSFTableMarker>& Markers, const TArray<FSFWreck>& Wrecks, double RealTime, bool bModels);
+	void Draw(UCanvas* Canvas, const FSFTableMap& Map, double PxPerKm, const TArray<FSFTableMarker>& Markers, const TArray<FSFWreck>& Wrecks, double RealTime, bool bModels, float Scale = 1.f); // Scale: the picture's pixels per monitor pixel (the glass is finer)
 	int32 LiveEffects() const { return Bursts.Num(); }
 
 private:

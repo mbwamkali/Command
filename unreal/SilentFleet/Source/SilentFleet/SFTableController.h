@@ -9,6 +9,7 @@
 //   R: all radar rings.  G: all gun rings.  N: names.  O: fold / unfold the orders panel.  Home: fit everything.
 //   Esc: cancel a waiting order, else open / close the game menu (pauses the battle).  Ctrl+Q: quit at once.
 //   H: show / hide the full key list.
+//   V: stand beside the table / straight-down plot.  In the table view Z and X walk around it, Alt + left drag looks about.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -30,7 +31,15 @@ public:
 	virtual void PlayerTick(float DeltaTime) override;
 	virtual void BeginPlay() override;
 
-	FSFTableMap Map;
+	FSFTableMap Map;                  // world <-> the picture of the map: the monitor in the plot view, the glass in the table view
+	FSFTableStand Stand;              // table view: glass <-> monitor
+	bool bTableView = true;           // standing beside the table (V), else the straight-down plot
+	// a point of the map picture on the monitor (the same point in the plot view); false when it can't be seen from here
+	bool PictureToScreen(const FVector2D& P, FVector2D& Out) const { Out = P; return !bTableView || Stand.GlassToScreen(P, Out); }
+	// the map picture under a monitor point; false off the glass
+	bool ScreenToPicture(const FVector2D& S, FVector2D& Out) const { Out = S; return !bTableView || (Stand.ScreenToGlass(S, Out) && FSFTableStand::OnGlass(Out)); }
+	// how much bigger lines and marks are drawn on the glass: its picture is finer than the monitor and seen from further off
+	static constexpr float GlassLine = 1.8f, GlassMark = 3.0f;
 	int32 SelectedId = -1;            // the ship or contact the card shows (the first of a box selection)
 	TArray<int32> SelectedIds;        // own ships under orders together (box or Shift-click); empty or one = just SelectedId
 	bool bBoxing = false; FVector2D BoxStart, BoxEnd; // box selection being dragged
@@ -75,6 +84,11 @@ private:
 	FString ShotPath;
 	int32 ShotInFrames = -1; // screenshot a couple of frames after the menu closes, so the menu isn't in it
 	void Quit();
+	double Around = 0.0, Lean = 0.0;             // where you stand (degrees around the table) and how far you lean in
+	double GlanceYaw = 0.0, GlancePitch = 0.0;   // looking about with Alt + drag; springs back on release
+	bool bGlancing = false; FVector2D GlanceLast;
+	void SetTableView(bool bTable);
+	void MoveStand(float DeltaTime);
 	void UpdateMap();
 	void ZoomAt(const FVector2D& Screen, double Factor);
 	int32 Pick(const FVector2D& Screen) const;

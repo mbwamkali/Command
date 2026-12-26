@@ -2,6 +2,7 @@
 
 #include "Camera/CameraComponent.h"
 #include "Components/SceneComponent.h"
+#include "SFTableMap.h"
 
 ASFTablePawn::ASFTablePawn()
 {
@@ -22,13 +23,25 @@ ASFTablePawn::ASFTablePawn()
 	Camera->AspectRatioAxisConstraint = EAspectRatioAxisConstraint::AspectRatio_MaintainXFOV;
 	Camera->OrthoNearClipPlane = 10.f;
 	Camera->OrthoFarClipPlane = 300000.f;
+	// lines sweep across the glass as you pan: blur would smear them
+	Camera->PostProcessSettings.bOverride_MotionBlurAmount = true;
+	Camera->PostProcessSettings.MotionBlurAmount = 0.f;
 }
 
 void ASFTablePawn::SetView(const FVector2D& Center, double OrthoWidth, double TiltDeg)
 {
 	// the camera looks at the table centre from 1000 m away along its view line, pitched -90 + tilt
+	Camera->SetProjectionMode(ECameraProjectionMode::Orthographic);
 	const FRotator Rot(-90.0 + TiltDeg, 0.0, 0.0);
 	SetActorLocation(FVector(Center.X, Center.Y, 0.0) - Rot.Vector() * 100000.0);
 	Camera->SetRelativeRotation(Rot);
 	Camera->SetOrthoWidth(float(OrthoWidth));
+}
+
+void ASFTablePawn::SetStand(const FSFTableStand& Stand)
+{
+	Camera->SetProjectionMode(ECameraProjectionMode::Perspective);
+	Camera->SetFieldOfView(float(Stand.FovXDeg())); // horizontal; the aspect rule above keeps it so
+	SetActorLocation(Stand.Eye);
+	Camera->SetRelativeRotation(Stand.Look);
 }

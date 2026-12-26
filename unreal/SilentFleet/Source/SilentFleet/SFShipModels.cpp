@@ -349,6 +349,15 @@ void ASFShipModels::Tick(float DeltaSeconds)
 	ASFTableController* PC = Cast<ASFTableController>(GetWorld()->GetFirstPlayerController());
 	ASFBattleManager* B = PC ? PC->Battle() : nullptr;
 	if (!B) return;
+	// the table view shows flat outlines only: the ships stay in the plot until they can stand on the glass
+	Backdrop->SetVisibility(!PC->bTableView);
+	if (PC->bTableView)
+	{
+		TArray<int32> All; Live.GetKeys(All);
+		for (int32 K : All) Release(K);
+		LastRealTime = -1.0;
+		return;
+	}
 	const FSFTableMap& Map = PC->Map;
 	const double PxPerKm = B->UnitsPerKm / Map.UnitsPerPixel;
 

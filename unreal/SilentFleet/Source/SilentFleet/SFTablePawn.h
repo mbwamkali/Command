@@ -7,6 +7,7 @@
 #include "SFTablePawn.generated.h"
 
 class UCameraComponent;
+struct FSFTableStand;
 
 UCLASS()
 class SILENTFLEET_API ASFTablePawn : public APawn
@@ -20,4 +21,6 @@ public:
 
 	// TiltDeg: how far the camera leans back from looking straight down (it looks north, so ship sides show)
 	void SetView(const FVector2D& Center, double OrthoWidth, double TiltDeg = 0.0);
+	// the table view: a normal lens at the eye of someone standing beside the table
+	void SetStand(const FSFTableStand& Stand);
 };

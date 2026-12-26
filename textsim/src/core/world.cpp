@@ -70,37 +70,23 @@ void World::start() {
 
 Squadron* World::squad(int id) { int i = squadIdx_.find(squads, id); return i < 0 ? nullptr : &squads[size_t(i)]; }
 const Squadron* World::squad(int id) const { int i = squadIdx_.find(squads, id); return i < 0 ? nullptr : &squads[size_t(i)]; }
-const std::vector<std::pair<int, Contact*>>& World::contactList(int side) {
-    if (flat_.size() < sides.size()) flat_.resize(sides.size());
-    auto& m = sides[size_t(side)].contacts; auto& f = flat_[size_t(side)];
-    if (f.of != &m || f.n != m.size() || f.ver != contactsVer_) {
-        f.v.clear(); f.v.reserve(m.size());
-        for (auto& [id, c] : m) f.v.emplace_back(id, &c);
-        f.of = &m; f.n = m.size(); f.ver = contactsVer_;
-    }
-    return f.v;
-}
-const std::vector<std::pair<int, Contact*>>& World::shipContactList(int side) {
-    if (flatShips_.size() < sides.size()) flatShips_.resize(sides.size());
-    auto& m = sides[size_t(side)].contacts; auto& f = flatShips_[size_t(side)];
+// The four flat lists: all contacts, or one kind only. Contacts gone for good are left out when a list is built (gone is
+// never undone); one may still turn gone before the next rebuild, so readers keep their own check.
+template <class Keep> const std::vector<std::pair<int, Contact*>>& World::flatList(std::vector<FlatContacts>& lists, int side, Keep keep) {
+    if (lists.size() < sides.size()) lists.resize(sides.size());
+    auto& m = sides[size_t(side)].contacts; auto& f = lists[size_t(side)];
     if (f.of != &m || f.n != m.size() || f.ver != contactsVer_) {
         f.v.clear();
-        for (auto& [id, c] : m) if (c.kind == ObjKind::Ship) f.v.emplace_back(id, &c);
+        for (auto& [id, c] : m) if (!c.gone && keep(c)) f.v.emplace_back(id, &c);
         f.of = &m; f.n = m.size(); f.ver = contactsVer_;
     }
     return f.v;
 }
-const std::vector<std::pair<int, Contact*>>& World::torpContactList(int side) {
-    if (flatTorps_.size() < sides.size()) flatTorps_.resize(sides.size());
-    auto& m = sides[size_t(side)].contacts; auto& f = flatTorps_[size_t(side)];
-    if (f.of != &m || f.n != m.size() || f.ver != contactsVer_) {
-        f.v.clear();
-        for (auto& [id, c] : m) if (c.kind == ObjKind::Torp) f.v.emplace_back(id, &c);
-        f.of = &m; f.n = m.size(); f.ver = contactsVer_;
-    }
-    return f.v;
-}
-std::vector<int> World::liveSquads() const {
+const std::vector<std::pair<int, Contact*>>& World::contactList(int side) { return flatList(flat_, side, [](const Contact&) { return true; }); }
+const std::vector<std::pair<int, Contact*>>& World::shipContactList(int side) { return flatList(flatShips_, side, [](const Contact& c) { return c.kind == ObjKind::Ship; }); }
+const std::vector<std::pair<int, Contact*>>& World::airContactList(int side) { return flatList(flatAir_, side, [](const Contact& c) { return c.kind == ObjKind::Air; }); }
+const std::vector<std::pair<int, Contact*>>& World::torpContactList(int side) { return flatList(flatTorps_, side, [](const Contact& c) { return c.kind == ObjKind::Torp; }); }
+const std::vector<int>& World::liveSquadsRef() const {
     if (squads.size() < liveSqSeen_) { liveSq_.clear(); liveSqSeen_ = 0; }
     size_t k = 0;   // drop the ones that landed or were lost (a squadron never becomes active again)
     for (int i : liveSq_) if (squads[size_t(i)].alive()) liveSq_[k++] = i;
@@ -124,7 +110,7 @@ bool World::objAlive(int id) const {
     return false;
 }
 Vec2 World::objVel(int id) const { // km/s
-    if (auto s = ship(id)) return headingVec(s->heading) * kmhToKms(s->speed);
+    if (auto s = ship(id)) return s->headingV() * kmhToKms(s->speed);
     if (auto q = squad(id)) return headingVec(q->heading) * kmhToKms(q->cls->speed_kmh);
     for (auto& t : torps) if (t.id == id) return headingVec(t.heading) * kmhToKms(t.cls->speedAt(t.cls->range_km - t.rangeLeft, t.homing));
     return {};

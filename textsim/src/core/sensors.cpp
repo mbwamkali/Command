@@ -64,10 +64,9 @@ void World::doSensors() {
         int S = int(si);
         auto& sd = sides[si];
         std::vector<int> freshShips, freshAir, freshTorps, dummy;
-        std::set<int> seen;
         auto mark = [&](int obj, ObjKind k, ContactLevel l, Vec2 p, Vec2 v) {
             std::vector<int>& fr = k == ObjKind::Ship ? freshShips : k == ObjKind::Air ? freshAir : freshTorps;
-            see(S, obj, k, l, p, v, fr); seen.insert(obj);
+            see(S, obj, k, l, p, v, fr);
         };
         // enemy jammers switched on (usually none or a few)
         std::vector<const Ship*> jammers;
@@ -205,7 +204,7 @@ void World::doSensors() {
         }
         // --- contacts not seen this step
         for (auto& [id, cp] : contactList(S)) { Contact& c = *cp;
-            if (seen.count(id) || c.gone) continue;
+            if (c.gone || c.lastSeen == t_) continue;   // seen this step
             c.level = ContactLevel::None;
             if (!c.lost && t_ - c.lastSeen > 60) {
                 c.lost = true;
@@ -270,8 +269,6 @@ void World::believe(int side, const Ship& e, ContactLevel level, double crewSk, 
         c.cls = e.cls; ++sides[size_t(side)].reportsFixed;
     }
 }
-double World::cmdX(int side) const { return side < 0 || side >= int(sides.size()) ? 0 : std::clamp((sides[side].cmdSkill - 0.5) / 0.2, -1.5, 1.5); }
-double World::crewSkill(int side, double skill) const { return db_.tuning.cmd_lift == 0 ? skill : std::clamp(skill + db_.tuning.cmd_lift * cmdX(side), 0.0, 1.0); }
 double World::dcMul(int side) const { return db_.tuning.vet_dc == 0 ? 1 : std::clamp(1 + db_.tuning.vet_dc * cmdX(side), 0.4, 2.5); }
 double World::deckMul(int side) const { return db_.tuning.cmd_deck == 0 ? 1 : std::clamp(1 - db_.tuning.cmd_deck * cmdX(side), 0.3, 2.5); }
 // Passive listening: a radar is heard well beyond the range at which it can see you.

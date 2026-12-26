@@ -2,6 +2,7 @@
 // (plus a general search direction from the scenario), so it plays under the same fog of war.
 #pragma once
 #include "sf/world.hpp"
+#include <algorithm>
 #include <map>
 #include <set>
 #include <string>
@@ -40,7 +41,36 @@ public:
     // pickets, timing strikes for an open bay shield); temperament decides what they chase and how far.
     enum Temper { Balanced = 0, Aggressive = 1, Cautious = 2 };
     double cmdSkill = 0.5; int temper = Balanced;
-    const std::map<int, Contact>& plot() const { return plot_; }
+    // The commander's plot (speed-up 2026-12-26): contacts in id order in one block of memory, so walking it is cheap.
+    // clear() keeps the storage, and emplace() must be called in rising id order.
+    class Plot {
+        using Entry = std::pair<int, Contact>;
+        std::vector<Entry> v_; size_t n_ = 0;
+        std::vector<int> ships_, air_;
+        size_t lower(int id) const { return size_t(std::lower_bound(v_.begin(), v_.begin() + long(n_), id, [](const Entry& e, int k) { return e.first < k; }) - v_.begin()); }
+    public:
+        const Entry* begin() const { return v_.data(); }
+        const Entry* end() const { return v_.data() + n_; }
+        const Entry* find(int id) const { size_t i = lower(id); return i < n_ && v_[i].first == id ? v_.data() + i : end(); }
+        Entry* find(int id) { size_t i = lower(id); return i < n_ && v_[i].first == id ? v_.data() + i : v_.data() + n_; }
+        size_t count(int id) const { return find(id) != end() ? 1 : 0; }
+        void clear() { n_ = 0; }
+        void emplace(int id, const Contact& c) { if (n_ < v_.size()) { v_[n_].first = id; v_[n_].second = c; } else v_.emplace_back(id, c); ++n_; }
+        // The enemy ships (or aircraft) that aren't gone, in the same order. Kept as positions, so a copied commander is safe.
+        struct View {
+            const Entry* base; const std::vector<int>& at;
+            struct It { const Entry* base; const int* p; const Entry& operator*() const { return base[*p]; } It& operator++() { ++p; return *this; } bool operator!=(const It& o) const { return p != o.p; } };
+            It begin() const { return {base, at.data()}; }
+            It end() const { return {base, at.data() + at.size()}; }
+        };
+        View ships() const { return {v_.data(), ships_}; }
+        View air() const { return {v_.data(), air_}; }
+        void index() {   // call once the plot is filled
+            ships_.clear(); air_.clear();
+            for (size_t i = 0; i < n_; ++i) if (const Contact& c = v_[i].second; !c.gone) { if (c.kind == ObjKind::Ship) ships_.push_back(int(i)); else if (c.kind == ObjKind::Air) air_.push_back(int(i)); }
+        }
+    };
+    const Plot& plot() const { return plot_; }
     bool radioSilence = false;
     // card 1: what an experienced base commander asks HQ for before the siege (class keys); a green one asks for nothing
     std::vector<std::string> requests(const World& w) const;   // reports go by lamp or courier: much slower (card 3)
@@ -58,7 +88,7 @@ private:
     // card 3: the commander's plot. What this side's sensors know reaches the commander after a report delay, and a
     // commander who isn't experienced doesn't act on a lone, unconfirmed report. Contacts close to one of our ships
     // are seen by its own crew at once. Every decision below reads this plot, not the raw sensor picture.
-    std::map<int, Contact> plot_; bool plotBuilt_ = false;
+    Plot plot_; bool plotBuilt_ = false;
     void rebuildPlot(World& w);
     double nextT_ = 0;
     // regroup (tuning regroup): 0 normal, 1 pulling back and rearming, 2 pushing in

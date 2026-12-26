@@ -6,6 +6,7 @@
 #include "sf/math.hpp"
 #include <array>
 #include <deque>
+#include <algorithm>
 #include <map>
 #include <set>
 #include <string>
@@ -107,6 +108,9 @@ struct Ship {
     std::string intent;   // the commander's note on why this ship has its current order (World::noteIntent); never read by the rules
     bool alive() const { return status == Status::Active; }
     double maxSpeed() const;
+    // unit vector of the heading (speed-up 2026-12-26): worked out again only when the heading changes
+    mutable double headingVFor = -1e9; mutable Vec2 headingV_;
+    const Vec2& headingV() const { if (headingVFor != heading) { headingVFor = heading; headingV_ = headingVec(heading); } return headingV_; }
 };
 
 enum class Mission { CAP, Strike, Escort, Scout, Return };
@@ -305,7 +309,8 @@ public:
     Squadron* squad(int id); const Squadron* squad(int id) const;
     // positions in `squads` of squadrons still flying, in vector order. Finished squadrons stay in `squads`
     // (reports and contacts refer to them) and never fly again, so hot loops can walk this short list instead.
-    std::vector<int> liveSquads() const;
+    std::vector<int> liveSquads() const { return liveSquadsRef(); }
+    const std::vector<int>& liveSquadsRef() const;   // no copy: don't call either again while walking it
     Ship* shipByCallsign(const std::string& cs);
     Squadron* squadByCallsign(const std::string& cs);
     bool objPos(int id, Vec2& p) const;
@@ -443,11 +448,13 @@ private:
     // call per entry; the hot loops (gun targets, torpedo dodging, screening) walk it every ship every step.
     // Rebuilt whenever an entry is added or removed (map nodes don't move, so the pointers stay good).
     struct FlatContacts { std::vector<std::pair<int, Contact*>> v; const void* of = nullptr; size_t n = size_t(-1); uint64_t ver = ~0ull; };
-    std::vector<FlatContacts> flat_, flatShips_, flatTorps_; uint64_t contactsVer_ = 0;
+    std::vector<FlatContacts> flat_, flatShips_, flatTorps_, flatAir_; uint64_t contactsVer_ = 0;
     struct FollowCentre { Vec2 at, c; int n; };
     std::map<std::pair<int, int>, FollowCentre> followCentre_;   // doShipMovement: threat centre per (side, leader) this step
+    template <class Keep> const std::vector<std::pair<int, Contact*>>& flatList(std::vector<FlatContacts>& lists, int side, Keep keep);
     const std::vector<std::pair<int, Contact*>>& contactList(int side);
     const std::vector<std::pair<int, Contact*>>& shipContactList(int side);   // the same, ship contacts only (same order)
+    const std::vector<std::pair<int, Contact*>>& airContactList(int side);    // the same, aircraft contacts only (same order)
     const std::vector<std::pair<int, Contact*>>& torpContactList(int side);   // the same, torpedo contacts only (same order)
 
     void emit(Event e) { e.t = t_; events_.push_back(std::move(e)); }
@@ -478,6 +485,7 @@ private:
     void hitBays(Ship& s, int srcObj);
     void doJumps();
     void maintainGroups();
+    std::vector<int> groupSig_, groupSigNow_;   // maintainGroups: ships and groups as the last full pass found them (speed-up 2026-12-26)
     int nextGroupName_[8] = {0};
     std::string nextName(int side);
     int newGroup(int side, GroupLevel lv, int parent, const std::string& number);
@@ -518,4 +526,6 @@ private:
     double gunAimError(const Ship& s, const Contact& c, double rangeKm, double dispersion = -1) const;
 };
 
+inline double World::cmdX(int side) const { return side < 0 || side >= int(sides.size()) ? 0 : std::clamp((sides[side].cmdSkill - 0.5) / 0.2, -1.5, 1.5); }
+inline double World::crewSkill(int side, double skill) const { return db_.tuning.cmd_lift == 0 ? skill : std::clamp(skill + db_.tuning.cmd_lift * cmdX(side), 0.0, 1.0); }
 } // namespace sf

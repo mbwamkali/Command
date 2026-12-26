@@ -102,7 +102,7 @@ TableFrame TableView::frame(double foldKm) const {
         const Ship* tgt = w_.ship(sv.target);
         if (!own && !(tgt && tgt->side == side_)) continue;
         for (int k = 0; k < int(sv.points.size()); ++k)
-            f.shells.push_back({w_.shellPos(sv, k, w_.time()), sv.origin, sv.points[size_t(k)], own});
+            f.shells.push_back({w_.shellPos(sv, k, w_.time()), sv.origin, sv.points[size_t(k)], own, sv.coast});
     }
     // impacts: own fire, and anything landing near something we can see
     for (auto& im : w_.impacts) {

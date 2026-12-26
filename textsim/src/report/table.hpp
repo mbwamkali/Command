@@ -43,7 +43,7 @@ struct TableMarker {
 // A ship destroyed during the battle, where it died (own losses, and enemy ships this side saw go).
 struct TableWreck { int id = -1; Vec2 pos; bool own = false; std::string typeCode, label; double heading = 0, sunkT = 0; };
 
-struct TableShell { Vec2 pos; Vec2 origin; Vec2 aim; bool own = true; }; // one shell in flight (tracer)
+struct TableShell { Vec2 pos; Vec2 origin; Vec2 aim; bool own = true; bool coast = false; }; // one shell in flight (tracer); coast = from a station's coast battery
 
 struct TableLogLine { double t = 0; int prio = 1; Ev kind = Ev::Note; std::string text; };
 

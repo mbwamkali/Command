@@ -7,6 +7,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "SFShipRecipes.h"
+#include "SFTableTypes.h"
 #include "SFShipModels.generated.h"
 
 class UMaterialInstanceDynamic;
@@ -28,6 +29,8 @@ public:
 	int32 ShownModels() const { return Shown; }
 	// the table colour the backdrop aims for (the HUD's own)
 	static FLinearColor TableColor();
+	// coast shells leave from the station's centre in the sim: start them at the battery muzzle (Coast_ empty) nearest their aim
+	void MoveCoastShots(TArray<FSFShot>& Shots) const;
 
 private:
 	struct FTurret
@@ -36,6 +39,8 @@ private:
 		FQuat Mount = FQuat::Identity;    // the mount's rest frame in the ship (X along the guns, Z its up)
 		float Min = -180.f, Max = 180.f;  // turn range, models' sign (positive to port)
 		float Angle = 0.f;
+		bool bCoast = false;              // a station's coast battery: aims only where coast shells go
+		FVector Muzzle = FVector::ZeroVector; bool bHasMuzzle = false; // its Coast_ muzzle in the turret part's own space, so it turns with it
 	};
 	// a ship model in parts: hull and turret meshes, with the mounts from <TYPE>.mounts.json
 	struct FTurretSet
@@ -43,7 +48,9 @@ private:
 		UStaticMesh* Hull = nullptr;
 		double LengthCm = 1.0;
 		double EngineZCm = 0.0; bool bHasEngines = false; // mean height of the Engine_ empties (the drive line)
-		struct FMount { UStaticMesh* Mesh = nullptr; FVector PosCm = FVector::ZeroVector; FQuat Rot = FQuat::Identity; float Min = -180.f, Max = 180.f; };
+		TArray<FVector> CoastCm; // Coast_ empties: the coast batteries' muzzles
+		FVector HubCm = FVector::ZeroVector; bool bHasHub = false; // Hub_01 empty: a station turns about it, and it sits on the marker
+		struct FMount { UStaticMesh* Mesh = nullptr; FVector PosCm = FVector::ZeroVector; FQuat Rot = FQuat::Identity; float Min = -180.f, Max = 180.f; bool bCoast = false; };
 		TArray<FMount> Mounts;
 	};
 	struct FModel
@@ -59,9 +66,13 @@ private:
 		TArray<FTurret> Turrets;
 		double LiftZ = 0.0; // root units (ship length = 100): raises an imported model so its middle, not its deck, is at table height
 		FVector AimAt = FVector::ZeroVector; double AimUntil = -1.0; // where its guns last fired (world), and until when to hold it
+		FVector CoastAt = FVector::ZeroVector; double CoastUntil = -1.0; // the same for its coast batteries
+		TArray<FVector> CoastWorld; // where the coast muzzles are now (they turn with their turrets)
+		FVector MarkerAt = FVector::ZeroVector;
+		FVector2D Pivot = FVector2D::ZeroVector; // root units: the point (Hub_01) that sits on the marker and that it turns about
 	};
 	const FTurretSet* TurretSetFor(const FString& Type);
-	void AimTurrets(FModel& M, const FVector* Target, float RealDt);
+	void AimTurrets(FModel& M, const FVector* Target, const FVector* CoastTarget, float RealDt);
 	FModel Acquire(const FString& Type, bool bOwn, bool bWreck);
 	void Paint(FModel& M, bool bOwn, bool bWreck);
 	void Release(int32 Key);

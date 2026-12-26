@@ -125,6 +125,7 @@ struct SILENTFLEETSIM_API FSFShot   // a shell in flight
 	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FVector Origin = FVector::ZeroVector;   // where it was fired from
 	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") FVector Aim = FVector::ZeroVector;      // where it will land
 	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") bool bOwn = true;
+	UPROPERTY(BlueprintReadOnly, Category = "Silent Fleet") bool bCoast = false;  // fired by a station's coast battery (origin is still the station's centre)
 };
 
 UENUM(BlueprintType)

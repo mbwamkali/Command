@@ -13,7 +13,9 @@ cd "$(dirname "$0")"
 SERVICE=0; if [ "${1:-}" = "--service" ]; then SERVICE=1; shift; fi
 SCN="${1:-cruiser_clash}"; shift || true
 UE="${UE_ROOT:-$HOME/UnrealEngine}"
-GAME=("$UE/Engine/Binaries/Linux/UnrealEditor" "$PWD/SilentFleet.uproject" -game -windowed -ResX=1600 -ResY=900 -SFScenario="$SCN" -SFRate=1)
+GAME=("$UE/Engine/Binaries/Linux/UnrealEditor" "$PWD/SilentFleet.uproject" -game -windowed -ResX=1600 -ResY=900 -SFScenario="$SCN")
+# FParse takes the first -SFRate= it finds, so add the default only when the caller gave none
+case " $* " in *" -SFRate="*) ;; *) GAME+=(-SFRate=1) ;; esac
 if [ "$SERVICE" = 0 ]; then
     SDL_VIDEODRIVER=x11 SDL_VIDEO_DRIVER=x11 exec "${GAME[@]}" "$@"
 fi

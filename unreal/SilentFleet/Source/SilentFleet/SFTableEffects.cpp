@@ -155,7 +155,7 @@ void FSFTableEffects::Draw(UCanvas* C, const FSFTableMap& Map, double PxPerKm, c
 		{
 			const FLinearColor Eng = M.bOwn ? FLinearColor(0.45f, 0.8f, 1.f) : FLinearColor(1.f, 0.5f, 0.3f);
 			// small on screen: the engines merge, so one dim glow; up close each bell glows with its plume
-			const TArray<FVector> Pts = SFShips::EnginePoints(M.TypeCode);
+			const TArray<FVector> Pts = SFShips::EnginePoints(M.TypeCode, bModels);   // the model's own nozzles when it is shown
 			const float Near = FMath::Clamp((LenPx - 12.f) / 80.f, 0.f, 1.f);
 			for (int32 e = 0; e < Pts.Num(); ++e)
 			{

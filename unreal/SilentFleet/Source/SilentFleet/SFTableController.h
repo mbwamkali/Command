@@ -66,6 +66,9 @@ private:
 	static constexpr double TiltMaxDeg = 40.0;
 	FString FocusWanted;
 	int32 FollowId = -1; // -SFFocus: keep this ship in the middle (screenshots of the 3D ships)
+	// -SFTour=all or -SFTour=bb1,cv1,...: one launch visits each own ship close up, screenshots it as SFTour-<callsign>.png, then quits
+	TArray<FString> Tour; int32 TourAt = -1; float TourClock = 0.f; double TourFill = 0.6; bool bTourShot = false;
+	void TickTour(float DeltaTime);
 	bool bPanning = false; FVector2D PanLast;
 	FVector2D PressPos, LastPos;
 	float RateBeforeMenu = 1.f;

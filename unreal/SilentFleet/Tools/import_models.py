@@ -84,6 +84,12 @@ def import_one(src, code):
     b = mesh.get_bounds()
     ext = b.box_extent
     slots = [str(s.material_slot_name) for s in mesh.static_materials]
+    side_json = os.path.splitext(src)[0] + ".json"   # its empties (Engine_ points for the engine glow)
+    if os.path.exists(side_json) and "_" not in code:
+        import shutil
+        content = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir())
+        os.makedirs(os.path.join(content, "Ships"), exist_ok=True)
+        shutil.copyfile(side_json, os.path.join(content, "Ships", code + ".model.json"))
     print("SFIMPORT %s <- %s size %.0f x %.0f x %.0f uu (X Y Z), %d meshes found, slots %s"
           % (code, os.path.basename(src), ext.x * 2, ext.y * 2, ext.z * 2, len(meshes), ",".join(slots)))
 

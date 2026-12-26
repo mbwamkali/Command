@@ -10,6 +10,7 @@
 #include "SFTableHUD.h"
 #include "SFTablePawn.h"
 #include "SFShipModels.h"
+#include "SFTableStage.h"
 #include "UnrealClient.h"
 
 ASFTableGameMode::ASFTableGameMode()
@@ -33,6 +34,7 @@ void ASFTableGameMode::StartPlay()
 		if (FParse::Value(FCommandLine::Get(), TEXT("SFScenario="), Scenario)) B->Scenario = Scenario;
 	}
 	GetWorld()->SpawnActor<ASFShipModels>(ASFShipModels::StaticClass(), FTransform::Identity); // 3D ships up close
+	GetWorld()->SpawnActor<ASFTableStage>(ASFTableStage::StaticClass(), FTransform::Identity); // the table you stand beside
 	Super::StartPlay(); // BeginPlay on actors: the manager loads its scenario here
 	float Rate = 0.f;
 	if (FParse::Value(FCommandLine::Get(), TEXT("SFRate="), Rate)) B->SetTimeRate(Rate);

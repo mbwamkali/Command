@@ -16,6 +16,8 @@ namespace
 	const FLinearColor FireC = FLinearColor(1.f, 0.55f, 0.15f);
 	const FLinearColor Smoke = FLinearColor(0.42f, 0.44f, 0.43f);
 
+	float GScale = 1.f; // this draw's line and spark scale
+
 	float Hash(uint32 X) { X ^= X >> 16; X *= 0x7feb352dU; X ^= X >> 15; X *= 0x846ca68bU; X ^= X >> 16; return float(X & 0xffffff) / float(0xffffff); }
 
 	// a soft round glow: bright centre fading to nothing at radius R. Additive (light) or translucent (smoke).
@@ -65,7 +67,7 @@ namespace
 	void Streak(UCanvas* C, const FVector2D& A, const FVector2D& B, float Width, const FLinearColor& Col, float Alpha)
 	{
 		const FVector2D D = B - A; const double L = D.Size(); if (L < 0.5) return;
-		const FVector2D N = FVector2D(-D.Y, D.X) / L * Width * 0.5f;
+		const FVector2D N = FVector2D(-D.Y, D.X) / L * Width * GScale * 0.5f;
 		const FLinearColor Head(Col.R * Alpha, Col.G * Alpha, Col.B * Alpha, 1.f), Tail(0, 0, 0, 1.f);
 		TArray<FCanvasUVTri> Tris;
 		FCanvasUVTri T;
@@ -137,9 +139,10 @@ void FSFTableEffects::Update(const ASFBattleManager& B, const TArray<FSFTableMar
 	bPrimed = true;
 }
 
-void FSFTableEffects::Draw(UCanvas* C, const FSFTableMap& Map, double PxPerKm, const TArray<FSFTableMarker>& Markers, const TArray<FSFWreck>& Wrecks, double Now, bool bModels)
+void FSFTableEffects::Draw(UCanvas* C, const FSFTableMap& Map, double PxPerKm, const TArray<FSFTableMarker>& Markers, const TArray<FSFWreck>& Wrecks, double Now, bool bModels, float Scale)
 {
 	if (!C) return;
+	GScale = Scale;
 	const float W = Map.W, H = Map.H;
 	auto Visible = [&](const FVector2D& P, float M) { return P.X > -M && P.Y > -M && P.X < W + M && P.Y < H + M; };
 	const float Flick = 0.85f + 0.15f * FMath::Sin(float(Now) * 31.f);
@@ -215,7 +218,7 @@ void FSFTableEffects::Draw(UCanvas* C, const FSFTableMap& Map, double PxPerKm, c
 			if (!Visible(B, 50)) continue;
 			Streak(C, A, B, 2.f, Col, 0.5f * float(i) / T.Value.Num());
 		}
-		if (M) Glow(C, Map.ToScreen(M->Location), 5.f, Col, 0.8f * Flick);
+		if (M) Glow(C, Map.ToScreen(M->Location), 5.f * GScale, Col, 0.8f * Flick);
 	}
 	// shells in flight: a bright head and a short tail toward the gun
 	for (const FSFShot& S : Shots)
@@ -223,10 +226,10 @@ void FSFTableEffects::Draw(UCanvas* C, const FSFTableMap& Map, double PxPerKm, c
 		const FVector2D P = Map.ToScreen(S.Location), O = Map.ToScreen(S.Origin);
 		if (!Visible(P, 20)) continue;
 		const FVector2D D = (P - O).GetSafeNormal();
-		const float Tail = FMath::Clamp(float(FVector2D::Distance(P, O)), 0.f, 26.f);
+		const float Tail = FMath::Clamp(float(FVector2D::Distance(P, O)), 0.f, 26.f * GScale);
 		const FLinearColor& Col = S.bOwn ? OwnFire : FoeFire;
 		Streak(C, P - D * Tail, P, 2.f, Col, 0.7f);
-		Glow(C, P, 2.5f, Col, 0.6f);
+		Glow(C, P, 2.5f * GScale, Col, 0.6f);
 	}
 	// AA missiles: a pale smoke trail back toward the launcher (a few km at most) and a hot head
 	for (const FSFShot& S : Missiles)
@@ -234,11 +237,11 @@ void FSFTableEffects::Draw(UCanvas* C, const FSFTableMap& Map, double PxPerKm, c
 		const FVector2D P = Map.ToScreen(S.Location), O = Map.ToScreen(S.Origin);
 		if (!Visible(P, 60)) continue;
 		const FVector2D D = (P - O).GetSafeNormal();
-		const float Tail = FMath::Min(float(FVector2D::Distance(P, O)), FMath::Max(18.f, float(5.0 * PxPerKm)));
+		const float Tail = FMath::Min(float(FVector2D::Distance(P, O)), FMath::Max(18.f * GScale, float(5.0 * PxPerKm)));
 		const FLinearColor Trail = S.bOwn ? FLinearColor(0.75f, 0.9f, 1.f) : FLinearColor(1.f, 0.8f, 0.7f);
 		Streak(C, P - D * Tail, P - D * (Tail * 0.4f), 1.5f, Trail, 0.18f);
 		Streak(C, P - D * (Tail * 0.4f), P, 2.f, Trail, 0.45f);
-		Glow(C, P, 3.5f, FLinearColor(1.f, 0.95f, 0.75f), 0.9f * Flick);
+		Glow(C, P, 3.5f * GScale, FLinearColor(1.f, 0.95f, 0.75f), 0.9f * Flick);
 	}
 	// close-in mounts: short bright bursts of fire from the ship at the torpedo, shown for a moment each step
 	if (CiwsAt >= 0.0 && Now - CiwsAt < 0.35)
@@ -255,7 +258,7 @@ void FSFTableEffects::Draw(UCanvas* C, const FSFTableMap& Map, double PxPerKm, c
 				const float A = (float(k) + FMath::Fmod(float(Now) * 9.f, 1.f)) / 4.f, B2 = FMath::Min(1.f, A + 0.12f);
 				Streak(C, O + D * A, O + D * B2, 1.5f, Col, 0.8f * Fade);
 			}
-			Glow(C, P, 4.f, FLinearColor(1.f, 0.85f, 0.5f), 0.7f * Fade * Flick);
+			Glow(C, P, 4.f * GScale, FLinearColor(1.f, 0.85f, 0.5f), 0.7f * Fade * Flick);
 		}
 	}
 	// bursts
@@ -264,7 +267,7 @@ void FSFTableEffects::Draw(UCanvas* C, const FSFTableMap& Map, double PxPerKm, c
 		const float T = float((Now - X.Start) / X.Life); if (T < 0.f || T > 1.f) continue;
 		FVector2D P = Map.ToScreen(X.At);
 		const FSFTableMarker* Ship = X.ShipId >= 0 && X.Kind != EBurst::Flak ? Markers.FindByPredicate([&](const FSFTableMarker& M) { return M.Id == X.ShipId; }) : nullptr;
-		const float LenPx = Ship ? FMath::Max(14.f, float(Ship->LengthKm * PxPerKm)) : 14.f;
+		const float LenPx = Ship ? FMath::Max(14.f * GScale, float(Ship->LengthKm * PxPerKm)) : 14.f * GScale;
 		if (!Visible(P, LenPx * 1.5f)) continue;
 		const float Fade = 1.f - T;
 		const float Many = FMath::Sqrt(float(FMath::Min(X.Count, 9))); // 1 .. 3
@@ -273,40 +276,40 @@ void FSFTableEffects::Draw(UCanvas* C, const FSFTableMap& Map, double PxPerKm, c
 		case EBurst::Shield:
 			// the shield lights up around the ship and a ripple runs out from where it was hit
 			if (Ship) { const FVector2D SP = Map.ToScreen(Ship->Location); Halo(C, SP, LenPx * (0.6f + 0.15f * T), LenPx * 0.08f + 2.f, ShieldC, FMath::Min(1.f, 0.5f + 0.15f * Many) * Fade * Fade); }
-			Glow(C, P, (5.f + LenPx * 0.1f) * (0.6f + T) * Many, ShieldC, 0.45f * Fade);
+			Glow(C, P, (5.f * GScale + LenPx * 0.1f) * (0.6f + T) * Many, ShieldC, 0.45f * Fade);
 			break;
 		case EBurst::Hull:
-			Glow(C, P, (5.f + LenPx * 0.1f) * (0.5f + T) * Many, FireC, 0.7f * Fade);
+			Glow(C, P, (5.f * GScale + LenPx * 0.1f) * (0.5f + T) * Many, FireC, 0.7f * Fade);
 			for (int32 i = 0; i < 4 + X.Count; ++i)
 			{
-				const float A = 2 * PI * Hash(X.Seed + i), D = (8.f + LenPx * 0.2f) * T * (0.5f + Hash(X.Seed + 7 * i));
+				const float A = 2 * PI * Hash(X.Seed + i), D = (8.f * GScale + LenPx * 0.2f) * T * (0.5f + Hash(X.Seed + 7 * i));
 				const FVector2D Q = P + FVector2D(FMath::Cos(A), FMath::Sin(A)) * D;
 				Streak(C, P + (Q - P) * 0.6f, Q, 1.6f, FireC, Fade);
 			}
 			break;
 		case EBurst::Torpedo:
-			Glow(C, P, (10.f + LenPx * 0.3f) * (0.4f + T) * Many, FLinearColor(1.f, 0.85f, 0.6f), 0.8f * Fade);
-			Glow(C, P, (6.f + LenPx * 0.2f) * (0.8f + T) * Many, FireC, 0.7f * Fade);
+			Glow(C, P, (10.f * GScale + LenPx * 0.3f) * (0.4f + T) * Many, FLinearColor(1.f, 0.85f, 0.6f), 0.8f * Fade);
+			Glow(C, P, (6.f * GScale + LenPx * 0.2f) * (0.8f + T) * Many, FireC, 0.7f * Fade);
 			break;
 		case EBurst::Miss:
-			Glow(C, P, 4.f + 5.f * T, X.bOwnFire ? OwnFire : FoeFire, 0.5f * Fade);
+			Glow(C, P, (4.f + 5.f * T) * GScale, X.bOwnFire ? OwnFire : FoeFire, 0.5f * Fade);
 			break;
 		case EBurst::Muzzle:
-			Glow(C, P, 4.f + FMath::Clamp(float(PxPerKm * 0.06), 0.f, 18.f), X.bOwnFire ? OwnFire : FoeFire, 0.75f * Fade * Fade);
+			Glow(C, P, 4.f * GScale + FMath::Clamp(float(PxPerKm * 0.06), 0.f, 18.f), X.bOwnFire ? OwnFire : FoeFire, 0.75f * Fade * Fade);
 			break;
 		case EBurst::Launch:
-			Glow(C, P, 7.f + 6.f * T, X.bOwnFire ? FLinearColor(0.6f, 0.9f, 1.f) : FLinearColor(1.f, 0.65f, 0.45f), Fade);
+			Glow(C, P, (7.f + 6.f * T) * GScale, X.bOwnFire ? FLinearColor(0.6f, 0.9f, 1.f) : FLinearColor(1.f, 0.65f, 0.45f), Fade);
 			break;
 		case EBurst::Flak:
 			// a few puffs around the squadron, each a quick flash then a dark smudge
 			for (int32 i = 0; i < 3; ++i)
 			{
-				const float A = 2 * PI * Hash(X.Seed + 3 * i), D = (6.f + float(PxPerKm) * 0.8f) * Hash(X.Seed + 11 * i);
+				const float A = 2 * PI * Hash(X.Seed + 3 * i), D = (6.f * GScale + float(PxPerKm) * 0.8f) * Hash(X.Seed + 11 * i);
 				const float Dl = 0.25f * i, Ti = FMath::Clamp((T - Dl) / (1.f - Dl), 0.f, 1.f);
 				if (Ti <= 0.f) continue;
-				const FVector2D Q = P + FVector2D(FMath::Cos(A), FMath::Sin(A)) * FMath::Min(D, 40.f);
-				if (Ti < 0.3f) Glow(C, Q, 3.f + 4.f * Ti, X.bOwnFire ? OwnFire : FoeFire, 1.f - Ti / 0.3f);
-				Glow(C, Q, 3.f + 5.f * Ti, Smoke * 0.6f, 0.55f * (1.f - Ti), false);
+				const FVector2D Q = P + FVector2D(FMath::Cos(A), FMath::Sin(A)) * FMath::Min(D, 40.f * GScale);
+				if (Ti < 0.3f) Glow(C, Q, (3.f + 4.f * Ti) * GScale, X.bOwnFire ? OwnFire : FoeFire, 1.f - Ti / 0.3f);
+				Glow(C, Q, (3.f + 5.f * Ti) * GScale, Smoke * 0.6f, 0.55f * (1.f - Ti), false);
 			}
 			break;
 		}

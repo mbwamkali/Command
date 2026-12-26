@@ -55,6 +55,20 @@ Or run it by hand:
 # test hooks: -SFSelect=bb1  -SFOpen=Move  -SFOrder="move bb1 5 2"  -SFFold (start with the orders panel folded)  -SFMenu (start with the game menu open)
 ```
 
+### Standing beside the table
+
+The game opens standing at the south side of a table with the map on its glass; `V` switches to the straight-down plot
+and back. `Z` / `X` walk around it, Alt + left drag looks about, and you lean in as you zoom in. Everything else
+(click, box select, right-click, wheel, WASD, middle drag) works on the glass as it does in the plot.
+
+- `ASFTableStage` builds the table from the engine's basic shapes and owns the glass picture (a render target).
+- Each frame `ASFTableHUD::Tick` draws the marks (grid, symbols, rings, effects) onto the glass, and `DrawHUD` draws the
+  labels straight at you. Both run the same `DrawPlot`, so the plot view and the glass can't drift apart.
+- `FSFTableStand` (SFTableMap.h) maps glass to monitor and back; test `SilentFleet.Table.PointAtTheGlass`.
+- For now ships stay flat outlines in this view; the 3D models show in the plot.
+- Hooks: `-SFPlot` (start in the plot), `-SFAround=90` (degrees around the table), `-SFSpan=20` (km across the map),
+  `-SFGlassGain=1` (brightness of the glass). `-SFTour`, `-SFZoom` and `-SFTilt` start in the plot.
+
 ## Build and test on Linux
 
 ```sh

@@ -16,7 +16,9 @@ class SILENTFLEET_API ASFTableHUD : public AHUD
 	GENERATED_BODY()
 
 public:
+	ASFTableHUD();
 	virtual void DrawHUD() override;
+	virtual void Tick(float DeltaSeconds) override; // table view: draws the map's picture onto the glass
 	enum class EButton : uint8 { Rate, Fit, Scope, Category, Item, Cancel, Collapse, GameMenu, MenuAction, LogLatest };
 	struct FButton { FBox2D Box; EButton Kind = EButton::Rate; int32 Index = 0; float Rate = 0.f; };
 	// the button under the point, if any
@@ -36,6 +38,13 @@ private:
 	void DrawGameMenu(float W, float H);
 	TArray<FBox2D> Placed; // label boxes drawn this frame, to keep labels from landing on each other
 
+	// the map itself. The plot view draws it in one go; the table view draws the marks onto the glass (Tick) and the
+	// words over the room (DrawHUD), so they face you at one readable size. Positions are always in the map's picture.
+	void DrawPlot(class ASFTableController* PC, class ASFBattleManager* B, const TArray<FSFTableMarker>& Markers);
+	bool bMarks = true, bWords = true;    // what this pass draws
+	float LineK = 1.f, MarkK = 1.f;       // picture pixels per monitor pixel, for lines and for ship symbols
+	bool Eye(const FVector2D& P, FVector2D& Out) const; // picture -> monitor; false when off the glass or out of sight
+	void Words(const FString& T, const FLinearColor& Col, const FVector2D& P, const FVector2D& Off, UFont* Font);
 	void Line(double X0, double Y0, double X1, double Y1, const FLinearColor& Col, float Thick = 1.f);
 	void Ring(const FVector2D& C, double R, const FLinearColor& Col, bool bDashed, const FString& Label);
 	void Fill(const TArray<FVector2D>& Poly, const FVector2D& About, const FLinearColor& Col);

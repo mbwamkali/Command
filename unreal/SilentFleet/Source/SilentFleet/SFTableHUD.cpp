@@ -378,6 +378,7 @@ void ASFTableHUD::Tick(float DeltaSeconds)
 		LineK = MarkK = 1.f; bWords = true;
 	}
 	UKismetRenderingLibrary::EndDrawCanvasToRenderTarget(this, Context);
+	Stage->GlassTarget()->UpdateResourceImmediate(false); // the canvas only writes the full-size picture: remake its smaller copies
 }
 
 void ASFTableHUD::DrawPlot(ASFTableController* PC, ASFBattleManager* B, const TArray<FSFTableMarker>& Markers)
@@ -550,14 +551,18 @@ void ASFTableHUD::DrawPlot(ASFTableController* PC, ASFBattleManager* B, const TA
 			}
 		}
 	}
-	// scale bar and north mark
+	// scale bar and north mark: bottom right in the plot; on the glass at the middle of the south edge, as the corners near you
+	// lie outside the view, and shortened to stay on it up close
 	{
-		const float Bar = float(G / Map.UnitsPerPixel), X0 = W - Bar - 24 * LineK, Y0 = H - (LineK > 1.f ? 24 * LineK : 70);
+		const bool bGlass = LineK > 1.f;
+		double Spans = Step;
+		if (bGlass) while (Spans * SpanUU / Map.UnitsPerPixel > W * 0.3) Spans *= 0.5;
+		const float Bar = float(Spans * SpanUU / Map.UnitsPerPixel), X0 = bGlass ? (W - Bar) * 0.5f : W - Bar - 24, Y0 = H - (bGlass ? 24 * LineK : 70);
 		Line(X0, Y0 - 5 * LineK, X0, Y0, Ink, 2); Line(X0, Y0, X0 + Bar, Y0, Ink, 2); Line(X0 + Bar, Y0, X0 + Bar, Y0 - 5 * LineK, Ink, 2);
-		const FString T = FString::Printf(TEXT("%g %s"), Step, Step == 1.0 ? TEXT("span") : TEXT("spans"));
+		const FString T = FString::Printf(TEXT("%g %s"), Spans, Spans <= 1.0 ? TEXT("span") : TEXT("spans"));
 		float TW, TH; GetTextSize(T, TW, TH, GEngine->GetSmallFont());
 		Words(T, Ink, FVector2D(X0 + Bar * 0.5f, Y0), FVector2D(-TW * 0.5f, -22), GEngine->GetSmallFont());
-		const FVector2D No(W - 25 * LineK, H - (LineK > 1.f ? 70 * LineK : 119)); // the north arrow
+		const FVector2D No = bGlass ? FVector2D(X0 - 24 * LineK, Y0 - 6 * LineK) : FVector2D(W - 25, H - 119); // the north arrow
 		Words(TEXT("N"), Ink, FVector2D(No.X, No.Y - 9 * LineK), FVector2D(-5, -22), GEngine->GetMediumFont());
 		Fill({No + FVector2D(0, -9) * LineK, No + FVector2D(-6, 5) * LineK, No + FVector2D(6, 5) * LineK}, No, Ink);
 	}
